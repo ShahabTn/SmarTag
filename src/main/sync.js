@@ -1,12 +1,13 @@
-// Keeps the themes on this Mac and the themes file in kDrive the same.
+// Keeps the themes on this Mac and the themes file in kDrive (and, if switched on, Google Drive) the same.
 // On start: whichever is newer wins (the other side is backed up first).
 // After each change: saves to kDrive a few seconds later (several quick changes = one save).
 
 const { normalize } = require('./themes');
 
 class RemoteSync {
-  constructor({ kd, store, folderId, getFileInfo, setFileInfo, onStatus = () => {}, delayMs = 3000, retryMs = 30000 }) {
+  constructor({ kd, store, folderId, getFileInfo, setFileInfo, onStatus = () => {}, delayMs = 3000, retryMs = 30000, label = 'kDrive' }) {
     this.kd = kd;
+    this.label = label;
     this.store = store;
     this.folderId = folderId; // the chosen library folder: where a new themes file goes
     this.getFileInfo = getFileInfo; // () => { id, parentId } | null   (remembered between runs)
@@ -44,12 +45,12 @@ class RemoteSync {
 
   // returns 'downloaded' | 'uploaded' | 'same' | 'none' | 'offline'
   async start() {
-    this._status('syncing', 'Checking themes in kDrive…');
+    this._status('syncing', `Checking themes in ${this.label}…`);
     let remote;
     try {
       remote = await this._findRemote();
     } catch (e) {
-      this._status('error', e.status === 0 ? 'Offline — themes saved on this Mac' : 'Could not read themes from kDrive: ' + e.message);
+      this._status('error', e.status === 0 ? 'Offline — themes saved on this Mac' : `Could not read themes from ${this.label}: ` + e.message);
       return 'offline';
     }
     if (!remote) {
@@ -64,27 +65,27 @@ class RemoteSync {
     try {
       rd = normalize(JSON.parse(remote.text));
     } catch (e) {
-      this._status('error', 'The themes file in kDrive is damaged — kept the copy on this Mac');
+      this._status('error', `The themes file in ${this.label} is damaged — kept the copy on this Mac`);
       return 'none';
     }
     const local = this.store.data.updatedAt || 0;
     if (rd.updatedAt > local || (this.store.isEmpty && local === 0)) {
       this.store.replaceWith(remote.text, 'download');
-      this._status('ok', 'Themes loaded from kDrive');
+      this._status('ok', `Themes loaded from ${this.label}`);
       return 'downloaded';
     }
     if (local > rd.updatedAt) {
       await this.saveNow();
       return 'uploaded';
     }
-    this._status('ok', 'Themes saved in kDrive');
+    this._status('ok', `Themes saved in ${this.label}`);
     return 'same';
   }
 
   // call after every change
   schedule() {
     this.dirty = true;
-    this._status('pending', 'Saving themes to kDrive…');
+    this._status('pending', `Saving themes to ${this.label}…`);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.saveNow().catch(() => {}), this.delayMs);
   }
@@ -97,19 +98,19 @@ class RemoteSync {
       if (!this.dirty) return;
     }
     this.dirty = false;
-    this._status('saving', 'Saving themes to kDrive…');
+    this._status('saving', `Saving themes to ${this.label}…`);
     this.saving = (async () => {
       const info = this.getFileInfo();
       const folder = (info && info.parentId) || this.folderId;
-      const r = await this.kd.saveThemesFile(folder, this.store.toText());
-      if (r.id) this.setFileInfo({ id: r.id, parentId: folder });
-      this._status('ok', 'Themes saved in kDrive');
+      const r = await this.kd.saveThemesFile(folder, this.store.toText(), info);
+      if (r.id) this.setFileInfo({ id: r.id, parentId: r.parentId || folder });
+      this._status('ok', `Themes saved in ${this.label}`);
     })();
     try {
       await this.saving;
     } catch (e) {
       this.dirty = true;
-      this._status('error', (e.status === 0 ? 'Offline' : 'Not saved to kDrive (' + e.message + ')') + ' — will retry. Safe on this Mac.');
+      this._status('error', (e.status === 0 ? 'Offline' : `Not saved to ${this.label} (` + e.message + ')') + ' — will retry. Safe on this Mac.');
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this.saveNow().catch(() => {}), this.retryMs);
       throw e;
@@ -132,4 +133,48 @@ class RemoteSync {
   }
 }
 
-module.exports = { RemoteSync };
+// The kDrive sync plus the optional Google Drive sync, used as one.
+class SyncSet {
+  constructor(main, google = null) {
+    this.main = main; // kDrive (null in Google-library mode)
+    this.google = google;
+  }
+  get list() {
+    return [this.main, this.google].filter(Boolean);
+  }
+  get status() {
+    return (this.main || this.google || { status: null }).status;
+  }
+  get dirty() {
+    return this.list.some((s) => s.dirty);
+  }
+  get timer() {
+    return this.list.find((s) => s.timer) ? 1 : null;
+  }
+  get saving() {
+    return this.list.find((s) => s.saving) ? 1 : null;
+  }
+  async start() {
+    let r = 'none';
+    if (this.main) r = await this.main.start();
+    if (this.google) {
+      const g = await this.google.start();
+      if (g === 'downloaded' && this.main) await this.main.saveNow().catch(() => {}); // Google had newer themes: give them to kDrive too
+      if (!this.main) r = g;
+    }
+    return r;
+  }
+  schedule() {
+    this.list.forEach((s) => s.schedule());
+  }
+  async saveNow() {
+    let err = null;
+    for (const s of this.list) await s.saveNow().catch((e) => (err = err || e));
+    if (err) throw err;
+  }
+  async flush() {
+    for (const s of this.list) await s.flush();
+  }
+}
+
+module.exports = { RemoteSync, SyncSet };

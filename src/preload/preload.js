@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('api', {
   syncStart: () => call('sync:start'),
   syncStatus: () => call('sync:status'),
   syncNow: () => call('sync:now'),
+  googleSync: (on) => call('google:sync', { on }),
+  googleSyncNow: () => call('google:syncNow'),
   setPrefetch: (on) => call('prefetch:set', { on }),
   refreshSession: (id) => call('lib:refreshSession', { id }),
 
@@ -64,4 +66,5 @@ contextBridge.exposeInMainWorld('api', {
   onProgress: (cb) => ipcRenderer.on('lib:progress', (_e, p) => cb(p)),
   onQueue: (cb) => ipcRenderer.on('net:queue', (_e, n) => cb(n)),
   onSync: (cb) => ipcRenderer.on('sync:status', (_e, s) => cb(s)),
+  onGsync: (cb) => ipcRenderer.on('gsync:status', (_e, s) => cb(s)),
 });

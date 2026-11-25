@@ -11,7 +11,7 @@
     mode: 'loading', // loading | setup | app
     status: null,
     snap: { sessions: [], files: {}, categories: [] },
-    view: 'session', // session | theme | untagged | manage | settings
+    view: 'home', // home | session | theme | untagged | manage | settings
     sid: null,
     tids: [],
     sel: new Set(),
@@ -381,7 +381,7 @@
     if (m[g.key] !== undefined) return m[g.key];
     if (total === 1) return true;
     const first = window.SmarGroups.buildGroups(S.snap.sessions, groupRules())[0];
-    return (first && first.key === g.key) || g.sessions.some((s) => s.id === S.sid); // first group and the open session's group start open
+    return (first && first.key === g.key) || (S.view === 'session' && g.sessions.some((s) => s.id === S.sid)); // first group and the open session's group start open
   }
 
   // ----- left column width -----
@@ -404,9 +404,9 @@
 
   function renderApp() {
     if (sideHidden()) {
-      return `<div class="app"><div class="side-rail"><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}`;
+      return `<div class="app"><div class="side-rail"><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}`;
   }
 
   function statusText() {
@@ -457,7 +457,7 @@
     <aside class="side" style="width:${sideWidth()}px">
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
       <div class="side-scroll">
-        <div class="brand"><b><img src="logo.svg" alt="" class="logo">SmarTag</b>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}<span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span></div>
+        <div class="brand" title="Start page (or click any free space here)"><b><img src="logo.svg" alt="" class="logo">SmarTag</b>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}<span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span></div>
         <div class="sec">
           <div class="sec-head"><span>SESSIONS</span><span>${S.snap.sessions.length}</span></div>
           ${sessions || '<div class="hint" style="padding:0 8px">No sessions yet</div>'}
@@ -471,6 +471,7 @@
       <div class="side-foot">
         <div class="status ${S.progress || S.busy || S.queue ? 'busy' : ''}" id="netStatus">${esc(st)}</div>
         <div class="status sync ${S.sync ? 'st-' + S.sync.state : ''}" id="syncStatus" title="Your themes are saved on this Mac and in kDrive (_SmarTag-themes.json)">${esc(syncText())}</div>
+        ${S.google && S.google.syncOn ? `<div class="status sync ${S.gsync ? 'st-' + S.gsync.state : ''}" id="gsyncStatus" title="Also saved in Google Drive: My Drive / SmarTag / _SmarTag-themes.json">${esc(gsyncText())}</div>` : ''}
         <div class="foot-row">
           <button class="btn small" data-action="refresh" ${S.progress ? 'disabled' : ''} title="Check kDrive for new sessions and pictures">↻ Refresh</button>
           <button class="btn small ${S.view === 'settings' ? 'primary' : ''}" data-action="open-settings">Settings</button>
@@ -509,6 +510,10 @@
     if (S.view === 'compare') {
       const pr = S.cmp && S.cmp.pair;
       return renderTop('Backup check', pr ? `kDrive: ${pr.kPath}  ↔  Google Drive: ${pr.gPath}` + (S.cmp.result ? ' · ' + new Date(S.cmp.result.at).toLocaleString() : '') : '', '') + `<div class="content" id="content">${renderCompare()}</div>`;
+    }
+    if (S.view === 'home') {
+      S.visibleIds = [];
+      return renderHome();
     }
     if (S.view === 'allnotes') return renderTop('All notes', `${plural(noteCount(), 'video or picture', 'videos and pictures')} with notes · click a time to open the video right there`, '') + `<div class="content" id="content">${renderAllNotes()}</div>`;
 
@@ -549,8 +554,101 @@
         .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span></div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
         .join('');
     }
-    body += `<div class="hint">Click the picture = select · Shift-click = range · ⌘A = all · Click the grey area = open (videos play, with notes) · Type a theme number (1 2 = theme 12) · T = find theme by name · Esc = clear</div>`;
+    body += `<div class="hint">Click the picture = select · Shift-click = range · ⌘A = all · Click the grey area = open (videos play, with notes) · Type a theme number (1 2 = theme 12) · T = find theme by name · Esc = clear · <button class="link" data-action="keys-open">⌨ All shortcuts (?)</button></div>`;
     return renderTop(title, sub, right) + renderToolbar() + `<div class="content" id="content">${body}</div>`;
+  }
+
+  // the start page: nothing open, an overview of every session (and how much of it is tagged)
+  // every keyboard shortcut in one place (? or the ⌨ button)
+  const KEYS = [
+    ['Everywhere', [
+      ['?', 'Show / hide this list'],
+      ['⌘Z', 'Undo the last tagging'],
+      ['Esc', 'Close / clear the selection'],
+      ['Click free space on the left', 'Start page'],
+    ]],
+    ['Pictures grid', [
+      ['Click picture', 'Select / unselect'],
+      ['Shift + click', 'Select a range'],
+      ['⌘A', 'Select all'],
+      ['Click grey area · Enter', 'Open large'],
+      ['1 – 9', 'Theme on / off for the selection (number keys ON)'],
+      ['1 then 2 quickly', 'Theme 12 (two digits)'],
+      ['T', 'Find a theme by name, Enter = apply'],
+    ]],
+    ['Large picture', [
+      ['← →', 'Previous / next item'],
+      ['+  −', 'Zoom in / out'],
+      ['0', 'Zoom back to fit'],
+      ['Mouse wheel · pinch', 'Zoom where the pointer is'],
+      ['Double-click', 'Zoom 2.5× / back'],
+      ['Drag', 'Move the zoomed picture'],
+      ['1 – 9 · 1 2', 'Theme on / off'],
+      ['T', 'Find a theme by name'],
+      ['R', 'Copy themes from the previous picture'],
+    ]],
+    ['Video', [
+      ['Space', 'Play / pause'],
+      ['← →', '5 seconds back / forward'],
+      ['Shift + ← →', 'Previous / next item'],
+      ['Shift + 0 · Shift + 1', 'Normal speed 1×'],
+      ['Shift + 2', 'Speed 1.5×'],
+      ['Shift + 3', 'Speed 2×'],
+      ['S', 'Next speed (1× → 1.5× → 2×)'],
+      ['Time in a note (01:28:00)', 'Click = jump there'],
+      ['1 – 9 · T', 'Theme on / off · find by name'],
+    ]],
+  ];
+  function renderKeys() {
+    const kbd = (k) => k.split(' · ').map((x) => `<kbd>${esc(x)}</kbd>`).join(' ');
+    return `<div class="picker-back" data-action="keys-close"></div><div class="keys-pop" role="dialog" aria-label="Keyboard shortcuts">
+      <div class="row" style="justify-content:space-between"><b style="font-size:17px">⌨ Shortcuts</b><button class="btn small" data-action="keys-close">Close (Esc)</button></div>
+      <div class="keys-grid">${KEYS.map(([h, rows]) => `<div><div class="sub-title">${esc(h)}</div><table>${rows.map(([k, d]) => `<tr><td>${kbd(k)}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>`).join('')}</div>
+    </div>`;
+  }
+
+  function renderHome() {
+    const vis = new Set(visCats().map((c) => c.id));
+    let items = 0;
+    let tagged = 0;
+    const per = new Map();
+    S.snap.sessions.forEach((s) => {
+      const fs = S.snap.files[s.id] || [];
+      const t = fs.filter((f) => f.categories.some((c) => vis.has(c))).length;
+      per.set(s.id, t);
+      items += fs.length;
+      tagged += t;
+    });
+    const last = session(S.sid);
+    const groups = window.SmarGroups.buildGroups(S.snap.sessions, groupRules());
+    const tiles = groups
+      .map((g) => {
+        const t = g.sessions
+          .map((s) => {
+            const n = s.count || 0;
+            const k = per.get(s.id) || 0;
+            const pct = n ? Math.round((k / n) * 100) : 0;
+            const d = sessionDate(s.name);
+            return `<button class="stile ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}" title="${esc(s.name)}">
+              <span class="st-name">${esc(s.name)}</span>
+              <span class="st-meta">${s.videos && s.videos === n ? plural(n, 'video') : plural(n, 'item')}${d ? ' · ' + d : ''}</span>
+              <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+              <span class="st-meta">${k ? `${k} tagged` : 'nothing tagged yet'}</span>
+            </button>`;
+          })
+          .join('');
+        return `<div class="home-group"><div class="hg-head">${esc(g.name)} <span class="hint">${plural(g.sessions.length, 'session')}</span></div><div class="stiles">${t || '<div class="hint">empty</div>'}</div></div>`;
+      })
+      .join('');
+    const right = last ? `<button class="btn primary" data-action="open-session" data-id="${last.id}">▶ Continue: ${esc(last.name)}</button>` : '';
+    const sub = `${plural(S.snap.sessions.length, 'session')} · ${plural(items, 'item')} · ${tagged} tagged · ${plural(noteCount(), 'note')}`;
+    return renderTop('SmarTag', sub, right) + `<div class="content home" id="content">${tiles || '<div class="hint">No sessions yet — add your folders in Settings.</div>'}</div>`;
+  }
+
+  function goHome() {
+    S.q = '';
+    S.noteQ = '';
+    openView('home', { tids: [] });
   }
 
   function renderTop(title, sub, right) {
@@ -714,6 +812,22 @@
     <div class="sec-head" style="padding:0;max-width:760px"><span>YOUR THEMES · click the dot to change color · type to rename</span></div>
     ${rows || '<div class="hint">No themes yet.</div>'}
     <div class="hint" style="max-width:760px">“Show” hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>`;
+  }
+
+  function gsyncText() {
+    const g = S.gsync;
+    if (!g || !g.text) return '';
+    const icon = { ok: '✓', saving: '↑', pending: '↑', syncing: '↻', error: '!' }[g.state] || '';
+    return icon + ' ' + g.text;
+  }
+  function renderGsyncRow() {
+    const g = S.google || {};
+    if (!g.connected) return `<div class="row"><label class="toggle" style="font-size:13px;opacity:.6"><input type="checkbox" disabled> Also save to Google Drive</label><span class="hint">Connect Google Drive first (Backup check).</span></div>`;
+    return `<div class="row">
+      <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="gsync-toggle" ${g.syncOn ? 'checked' : ''} ${S.gsyncBusy ? 'disabled' : ''}> Also save to Google Drive <span class="hint">(My Drive / SmarTag / _SmarTag-themes.json)</span></label>
+      ${g.syncOn ? `<span>${esc(gsyncText()) || '—'}</span><button class="btn small" data-action="gsync-now">Save to Google Drive now</button>` : ''}
+    </div>
+    ${g.syncOn ? '' : `<div class="hint">Switching on asks Google once for one more permission: “files created by SmarTag”. Google only lets that permission touch SmarTag's own file — your pictures and videos stay read-only.</div>`}`;
   }
 
   // fold-away panels in Settings (remembered)
@@ -1046,10 +1160,10 @@
       .join('');
     const advSum = `<span class="chip none">${esc(syncText() || 'account, backups, cache')}</span>`;
     return `
-    <div class="panel">
-      <div class="p-title">📁 Your folders</div>
-      <div class="hint">Each folder inside these becomes one session in the left column. Add your pictures folder and your videos folder.</div>
-      ${folders || '<div class="hint">No folders yet.</div>'}
+    <div class="panel fold">
+      ${foldHead('folders', '📁 Your folders', `<span class="chip none">${plural(roots.length, 'folder')}</span>`)}
+      ${panelOpen('folders') ? `<div class="hint">Each folder inside these becomes one session in the left column. Add your pictures folder and your videos folder.</div>
+      ${folders || '<div class="hint">No folders yet.</div>'}` : ''}
       <div class="row">
         <button class="btn primary" data-action="add-from-mac">Choose on my Mac…</button>
         <button class="btn" data-action="add-folder">Choose in kDrive…</button>
@@ -1081,11 +1195,13 @@
         <span>kDrive</span><span>${esc(st.driveName || '')} #${esc(st.driveId)}</span>
         <span>Sessions / items</span><span>${S.snap.sessions.length} / ${byId.size}</span>
         <span>Token</span><span>${st.secureToken ? 'Encrypted in macOS Keychain' : 'Not encrypted on this system'}</span>
+        <span>Google Drive</span><span>${S.google && S.google.connected ? esc(S.google.email || 'connected') + (S.google.canWrite ? ' · can save the themes file' : ' · read only') : 'not connected'}</span>
       </div>
 
       <div class="sub-title">Themes &amp; notes — saving and backups</div>
-      <div class="hint">Saved on this Mac and in kDrive as <b>_SmarTag-themes.json</b>. On a new Mac just connect and they come back. This Mac also keeps a backup every day and before every delete.</div>
+      <div class="hint">Saved on this Mac and in kDrive as <b>_SmarTag-themes.json</b> — and in Google Drive too, if you switch it on below. On a new Mac just connect and they come back. This Mac also keeps a backup every day and before every delete.</div>
       <div class="row"><span>${esc(syncText()) || '—'}</span><button class="btn small" data-action="sync-now">Save to kDrive now</button></div>
+      ${renderGsyncRow()}
       <div class="row">
         <button class="btn small" data-action="export-themes">Save a copy…</button>
         <button class="btn small" data-action="import-themes">Restore from backup…</button>
@@ -1259,8 +1375,9 @@
           return isVid(f) ? notesHtml + themesHtml : themesHtml + notesHtml;
         })()}
         <div class="hint" style="margin-top:8px">${isVid(f)
-          ? 'Space play/pause · ← → 5 s · Shift+0 = 1× · Shift+2 = 1.5× · Shift+3 = 2× (S cycles) · Shift+← → previous/next · times like 01:28:00 in notes are jump links · theme number or T to tag'
-          : '← → next item · + / − / 0 or mouse wheel = zoom · drag = move · type a theme number (1 2 = 12) · T = find by name · R = copy themes from previous picture'}</div>
+          ? 'Space play/pause · ← → 5 s back/forward · Shift+← → previous/next item · Shift+0 or Shift+1 = 1× · Shift+2 = 1.5× · Shift+3 = 2× · S = next speed · times like 01:28:00 in notes = jump · 1–9 (1 2 = 12) or T = tag · ⌘Z undo · Esc close'
+          : '← → previous/next · + − zoom · 0 fit · wheel/pinch zoom · double-click 2.5× · drag = move · 1–9 (1 2 = 12) or T = tag · R = copy themes from previous · ⌘Z undo · Esc close'}
+          <button class="link" data-action="keys-open" style="display:block;margin-top:6px">⌨ All shortcuts (?)</button></div>
         <div class="vside-foot"><button class="btn small" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">» Hide panel</button></div>
       </div>`}
     </div>`;
@@ -1726,6 +1843,20 @@
       return;
     }
     if (S.mode !== 'app') return;
+    if (S.keys) {
+      if (e.key === 'Escape' || e.key === '?') {
+        e.preventDefault();
+        S.keys = false;
+        render();
+      }
+      return;
+    }
+    if (e.key === '?' && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      S.keys = true;
+      render();
+      return;
+    }
     if (S.confirmUndo) {
       if (e.key === 'Enter') undoLast();
       else if (e.key === 'Escape') {
@@ -1878,6 +2009,7 @@
 
   document.addEventListener('click', async (e) => {
     const el = e.target.closest('[data-action]');
+    if (!el && e.target.closest('aside.side') && !e.target.closest('.side-foot, .side-grip, input, select, textarea, label, a')) return goHome(); // free space on the left = start page
     if (!el || el.disabled) return;
     const a = el.dataset.action;
     const id = el.dataset.id !== undefined ? Number(el.dataset.id) : null;
@@ -1889,6 +2021,29 @@
       case 'view':
         e.stopPropagation();
         return openViewer(id);
+      case 'gsync-toggle': {
+        const on = el.checked;
+        S.gsyncBusy = true;
+        if (on && !(S.google || {}).canWrite) toast('Google opens in your browser — allow “files created by SmarTag”, then come back');
+        try {
+          S.gsync = await api.googleSync(on);
+          toast(on ? 'Themes are now saved to Google Drive too' : 'Stopped saving to Google Drive (the file there stays)');
+        } catch (err) {
+          toast(err.message, true);
+        }
+        S.gsyncBusy = false;
+        await loadGoogle();
+        return render();
+      }
+      case 'gsync-now':
+        S.gsync = await api.googleSyncNow();
+        return render();
+      case 'keys-open':
+        S.keys = true;
+        return render();
+      case 'keys-close':
+        S.keys = false;
+        return render();
       case 'open-session':
         return openView('session', { sid: id });
       case 'open-theme':
@@ -2495,6 +2650,14 @@
     const c2 = document.getElementById('cmpCount');
     if (c2) c2.textContent = S.cmpFolders + ' folders read';
   });
+  api.onGsync((st) => {
+    S.gsync = st;
+    const el = document.getElementById('gsyncStatus');
+    if (el) {
+      el.textContent = gsyncText();
+      el.className = 'status sync ' + (st ? 'st-' + st.state : '');
+    }
+  });
   api.onSync((st) => {
     S.sync = st;
     const el = document.getElementById('syncStatus');
@@ -2519,6 +2682,7 @@
       return render();
     }
     S.mode = 'app';
+    loadGoogle().then(() => S.google && S.google.syncOn && render()); // shows the Google Drive save line on the left
     try {
       S.snap = await api.load();
     } catch (e) {
@@ -2526,15 +2690,16 @@
     }
     reindex();
     S.sid = S.snap.sessions.length ? S.snap.sessions[S.snap.sessions.length - 1].id : null;
-    S.view = 'session';
+    S.view = 'home';
     render();
     try {
       const r = await api.syncStart();
       S.sync = r.status;
+      if (r.gstatus) S.gsync = r.gstatus;
       if (r.result === 'downloaded') {
         S.snap = r.snap;
         reindex();
-        toast('Your themes were loaded from kDrive');
+        toast('Your themes were loaded from ' + (r.gstatus && /Google/.test(r.gstatus.text || '') && /loaded/.test(r.gstatus.text) ? 'Google Drive' : 'kDrive'));
       }
     } catch (e) {
       /* themes stay as they are on this Mac */

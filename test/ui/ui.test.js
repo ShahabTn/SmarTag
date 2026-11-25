@@ -42,7 +42,29 @@ const assert = require('assert');
   await page.waitForSelector('.dirs button:has-text("02_260105")');
   await page.screenshot({ path: shots + '/1-setup-folder.png' });
   await page.click('[data-action=setup-save]');
+  // the app opens on the start page: nothing open, one tile per session
+  await page.waitForSelector('.home .stile');
+  assert.strictEqual(await page.locator('.home .stile').count(), 8);
+  assert.strictEqual(await page.locator('.side .nav.sess.on').count(), 0, 'no session open');
+  await page.screenshot({ path: shots + '/0-start-page.png' });
+  await page.click('.top .btn.primary[data-action=open-session]'); // ▶ Continue
   await page.waitForSelector('.card');
+  assert.strictEqual(await page.locator('.side .nav.sess.on').count(), 1);
+  // free space on the left = back to the start page
+  const sideB = await page.locator('.side-scroll').boundingBox();
+  await page.mouse.click(sideB.x + sideB.width / 2, sideB.y + sideB.height - 20);
+  await page.waitForSelector('.home .stile');
+  await page.click('.side .brand');
+  await page.waitForSelector('.home .stile');
+  await page.click('.home .stile:has-text("07_260530")');
+  await page.waitForSelector('.card');
+  // every shortcut in one list
+  await page.keyboard.press('?');
+  await page.waitForSelector('.keys-pop');
+  assert.ok((await page.textContent('.keys-pop')).includes('Shift + 0 · Shift + 1') || (await page.locator('.keys-pop kbd:has-text("Shift + 1")').count()) === 1);
+  await page.screenshot({ path: shots + '/0-shortcuts.png' });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.keys-pop'));
   const saved = await page.evaluate(() => window.__calls.find((c) => c[0] === 'save')[1]);
   assert.deepStrictEqual(saved, { driveId: '7', driveName: 'Shahab kDrive', rootId: 100, rootPath: 'My folder / 01_Pictures (1-30)', mode: 'replace' });
 
@@ -503,13 +525,17 @@ const assert = require('assert');
   await page.click('[data-action=export-report][data-format=docx]');
   await page.waitForSelector('.toast:has-text("SmarTag export.docx")');
 
+  // the folder list folds away (closed by default), the buttons stay
+  assert.strictEqual(await page.locator('.folder-row').count(), 0, 'folder list folded');
+  assert.ok(await page.locator('.fold-head[data-key=folders] .chip:has-text("2 folders")').count());
+  await page.click('[data-action=toggle-panel][data-key=folders]');
   assert.ok((await page.textContent('.panel')).includes('02_Videos'), 'folders listed');
   await page.click('[data-action=add-folder]');
   await page.waitForSelector('text=Pick folders to add');
   await page.click('.dirs button:has-text("My folder")');
   await page.click('[data-action=setup-save]');
   await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'save').pop()[1].mode === 'add');
-  await page.waitForSelector('.card');
+  await page.waitForSelector('.home .stile');
   await page.screenshot({ path: shots + '/6-settings.png' });
 
   assert.deepStrictEqual(errors, []);

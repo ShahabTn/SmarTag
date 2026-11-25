@@ -1,5 +1,11 @@
 # SmarTag — changes
 
+## 0.8.0
+- **Start page**: the app opens with nothing selected — one tile per session (grouped like the left column) with how much is tagged, and **▶ Continue** to the last session. Click the SmarTag logo or any free space in the left column to come back here.
+- **Save themes to Google Drive too** (Settings → Advanced): keeps `_SmarTag-themes.json` in *My Drive / SmarTag* as well as in kDrive. Asks Google once for the permission “files created by SmarTag” — Google lets that permission touch only SmarTag's own file; your pictures stay read-only. The app also blocks every other change before it leaves the Mac (tested).
+- **All shortcuts**: press **?** (or ⌨ All shortcuts) for the full list. The hints in the large view now include Shift+1, ← → 5 s, ⌘Z and Esc.
+- **Your folders** in Settings folds away (closed by default); the Choose / Re-read buttons stay visible.
+
 ## 0.7.0
 - **Session groups** in the left column: fold open and closed. Default: groups of 10 by the session's leading number (01–10, 11–20 …), video-only sessions in “Videos”, the rest in “Other”. The first group and the open session's group start open; your open/closed choice is remembered.
 - **Settings → Session groups**: your own rules — number range, “name contains”, picked by hand, or one per library folder. First matching rule wins; ↑ ↓ change the order. “Back to groups of 10” resets.

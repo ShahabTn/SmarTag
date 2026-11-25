@@ -121,8 +121,15 @@
     syncNow: async () => ({ state: 'ok', text: 'Themes saved in kDrive' }),
     setPrefetch: async (on) => on,
     onSync: () => {},
+    onGsync: () => {},
+    googleSync: async (on) => {
+      G.syncOn = !!on;
+      G.canWrite = G.canWrite || !!on;
+      return on ? { state: 'ok', text: 'Themes saved in Google Drive' } : null;
+    },
+    googleSyncNow: async () => ({ state: 'ok', text: 'Themes saved in Google Drive' }),
     // --- Google / backup check ---
-    googleStatus: async () => ({ hasClient: !!G.clientId, clientId: G.clientId, connected: G.connected, email: G.connected ? 'me@gmail.com' : '', pairs: G.pairs.map((p) => Object.assign({}, p, { last: G.results[p.id] ? { at: G.results[p.id].at, counts: G.results[p.id].counts } : null })) }),
+    googleStatus: async () => ({ hasClient: !!G.clientId, clientId: G.clientId, connected: G.connected, email: G.connected ? 'me@gmail.com' : '', canWrite: !!G.canWrite, syncOn: !!G.syncOn, pairs: G.pairs.map((p) => Object.assign({}, p, { last: G.results[p.id] ? { at: G.results[p.id].at, counts: G.results[p.id].counts } : null })) }),
     googleSetClient: async (id) => {
       if (!/\.apps\.googleusercontent\.com$/.test(id)) throw new Error('That does not look like a Google client ID');
       G.clientId = id;

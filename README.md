@@ -72,6 +72,9 @@ right-click the app → **Open** → **Open**.
 | In the large view | ← → next picture · 1–9 toggle theme · **R** copy themes from the previous picture · Esc close |
 | Zoom a picture (large view) | 🔍 − / + at the top · mouse wheel or pinch · **+ / −** keys · drag to move · double-click = 2.5× / back · **0** = fit |
 | Hide the right panel (large view) | **» Hide panel** at its bottom · **«** on the right edge brings it back |
+| Start page | Opens first · click the logo or free space on the left to return · **▶ Continue** = last session |
+| All shortcuts | Press **?** |
+| Themes also in Google Drive | Settings → Advanced → *Also save to Google Drive* (My Drive / SmarTag) |
 | Session groups | Sessions fold into groups (01–10, 11–20 …, Videos). Click a group to open/close it. Own rules: **Settings → Session groups** |
 | Wider left column | Drag its right edge |
 | See one theme everywhere | Click it on the left, or type it in the search box |
@@ -101,7 +104,7 @@ Google only lets an app read your Drive with a "client ID" that you create yours
    Copy the **Client ID** and **Client secret**.
 7. SmarTag → **Settings** → **Backup check** → paste both → **Save** → **Sign in with Google**.
 8. In the browser Google shows *"Google hasn't verified this app"* — that is normal, it is your own app:
-   **Advanced** → **Go to SmarTag** → allow *"See and download all your Google Drive files"* (read-only — SmarTag cannot change or delete anything).
+   **Advanced** → **Go to SmarTag** → allow *"See and download all your Google Drive files"* (read-only — SmarTag cannot change or delete anything). Only if you later switch on *Also save to Google Drive*, Google asks once more for *"files created by SmarTag"* — that permission reaches only SmarTag's own themes file.
 9. Back in SmarTag: **+ Add folder pair** → pick the kDrive folder → SmarTag finds the folder with the same name in Google Drive → confirm → **Compare now**.
 
 ### Google Drive as library (if kDrive is not available)

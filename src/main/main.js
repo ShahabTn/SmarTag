@@ -6,7 +6,7 @@ const path = require('path');
 const { KDrive } = require('./kdrive');
 const { Library } = require('./library');
 const { ThemeStore } = require('./themes');
-const { RemoteSync } = require('./sync');
+const { RemoteSync, SyncSet } = require('./sync');
 const report = require('./report');
 const docs = require('./docs');
 const { GDrive, numId } = require('./gdrive');
@@ -102,7 +102,7 @@ function startLibrary() {
   kd = makeClient(token, config.driveId);
   src = kd;
   store = new ThemeStore({ file: path.join(userDir(), `themes-${config.driveId}.json`), backupDir: backupDir() }).load();
-  sync = new RemoteSync({
+  const ksync = new RemoteSync({
     kd,
     store,
     folderId: config.roots[0].id,
@@ -113,6 +113,7 @@ function startLibrary() {
     },
     onStatus: (st) => win && !win.isDestroyed() && win.webContents.send('sync:status', st),
   });
+  sync = new SyncSet(ksync, makeGoogleSync());
   store.onChange = () => sync.schedule();
   lib = new Library({
     kd,
@@ -137,10 +138,11 @@ function startGoogleLibrary() {
   }
   const ktoken = readToken();
   kd = ktoken && config.driveId ? makeClient(ktoken, config.driveId) : null; // still needed for the backup check
-  sync = null;
   src = g;
   store = new ThemeStore({ file: path.join(userDir(), `themes-${config.driveId || 'google'}.json`), backupDir: backupDir() }).load();
-  store.onChange = null; // stays on this Mac until kDrive is used again
+  const gs = makeGoogleSync();
+  sync = gs ? new SyncSet(null, gs) : null;
+  store.onChange = sync ? () => sync.schedule() : null; // without Google sync: stays on this Mac until kDrive is used again
   const roots = groots.map((r) => {
     const id = numId(r.gid);
     g.idmap.set(id, { gid: r.gid });
@@ -194,6 +196,51 @@ function googleClient({ forLibrary = false } = {}) {
       return (sz.width > width ? im.resize({ width, quality: 'good' }) : im).toJPEG(78);
     },
   });
+}
+
+// Optional: keep SmarTag's own themes file in Google Drive too (My Drive / SmarTag / _SmarTag-themes.json)
+let gsyncStatus = null;
+function sendGsync(st) {
+  gsyncStatus = st;
+  if (win && !win.isDestroyed()) win.webContents.send('gsync:status', st);
+}
+function makeGoogleSync() {
+  if (!config.googleSync || !store) return null;
+  const g = googleClient();
+  if (!g || !g.canWrite()) {
+    sendGsync({ state: 'error', text: 'Google Drive: sign in again to allow saving', at: Date.now() });
+    return null;
+  }
+  return new RemoteSync({
+    kd: g,
+    store,
+    folderId: null, // SmarTag's own folder in My Drive (made on first save)
+    label: 'Google Drive',
+    getFileInfo: () => (config.gthemesFile && config.gthemesFile.email === (config.google || {}).email ? config.gthemesFile : null),
+    setFileInfo: (fi) => {
+      config.gthemesFile = Object.assign({ email: (config.google || {}).email }, fi);
+      saveConfig();
+    },
+    onStatus: sendGsync,
+  });
+}
+// switch it on or off while the app runs
+async function restartGoogleSync() {
+  if (sync && sync.google) await sync.google.flush();
+  const gs = makeGoogleSync();
+  if (!gs) {
+    if (!config.googleSync) sendGsync(null);
+  }
+  if (!store) return null;
+  if (sync) sync.google = gs;
+  else if (gs) sync = new SyncSet(null, gs);
+  if (sync && !sync.list.length) sync = null;
+  store.onChange = sync ? () => sync.schedule() : null;
+  if (gs) {
+    const r = await gs.start();
+    if (r === 'downloaded' && sync.main) await sync.main.saveNow().catch(() => {});
+  }
+  return gs ? gs.status : gsyncStatus;
 }
 
 const resultFile = (id) => path.join(userDir(), `backup-check-${id}.json`);
@@ -352,13 +399,14 @@ handle('sync:start', async () => {
   needLib();
   if (!sync) return { result: 'none', snap: lib.snapshot(), status: { state: 'pending', text: 'Google Drive mode — saved on this Mac' } };
   const result = await sync.start();
-  return { result, snap: lib.snapshot(), status: sync.status };
+  const status = sync.main ? sync.main.status : { state: 'pending', text: 'Google Drive mode — saved on this Mac' };
+  return { result, snap: lib.snapshot(), status, gstatus: gsyncStatus };
 });
-handle('sync:status', async () => (sync ? sync.status : null));
+handle('sync:status', async () => (sync && sync.main ? sync.main.status : null));
 handle('sync:now', async () => {
-  if (!sync) return null;
-  await sync.saveNow().catch(() => {});
-  return sync.status;
+  if (!sync || !sync.main) return null;
+  await sync.main.saveNow().catch(() => {});
+  return sync.main.status;
 });
 
 // Load sharp grid pictures for every session in the background, one at a time,
@@ -495,6 +543,9 @@ handle('google:status', async () => {
     clientId: g.clientId || '',
     connected: !!(g.tokens && googleClient() && googleClient().tokens),
     email: g.email || '',
+    canWrite: !!(googleClient() && googleClient().canWrite()),
+    syncOn: !!config.googleSync,
+    syncStatus: gsyncStatus,
     pairs: (config.pairs || []).map((p) => {
       const r = lastResult(p.id);
       return Object.assign({}, p, { last: r ? { at: r.at, counts: r.counts } : null });
@@ -520,8 +571,35 @@ handle('google:login', async () => {
   return me;
 });
 
+handle('google:sync', async ({ on }) => {
+  if (on) {
+    let g = googleClient();
+    if (!g) throw new Error('Connect Google Drive first (Settings → Backup check).');
+    if (!g.canWrite()) {
+      const me = await g.login((url) => shell.openExternal(url), { write: true });
+      config.google.email = me.email || config.google.email || '';
+      if (win && !win.isDestroyed()) win.focus();
+      g = googleClient();
+      if (!g.canWrite()) throw new Error('Google did not give the permission to save the themes file. Tick the box on Google’s page and try again.');
+    }
+  }
+  config.googleSync = !!on;
+  saveConfig();
+  return restartGoogleSync();
+});
+
+handle('google:syncNow', async () => {
+  if (!sync || !sync.google) return gsyncStatus;
+  await sync.google.saveNow().catch(() => {});
+  return sync.google.status;
+});
+
 handle('google:logout', async () => {
   if (config.google) {
+    if (config.googleSync) {
+      config.googleSync = false;
+      await restartGoogleSync().catch(() => {});
+    }
     config.google.tokens = null;
     config.google.email = '';
     saveConfig();
@@ -530,6 +608,10 @@ handle('google:logout', async () => {
 });
 
 handle('google:forget', async () => {
+  if (config.googleSync) {
+    config.googleSync = false;
+    await restartGoogleSync().catch(() => {});
+  }
   delete config.google;
   saveConfig();
   return true;

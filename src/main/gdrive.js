@@ -1,9 +1,15 @@
-// Google Drive client — READ ONLY. Used for the backup check and as a second library source.
-// Permission asked from Google: drive.readonly = "see and download your files" (no changes possible).
+// Google Drive client. Reads your files; the ONLY thing it can ever write is SmarTag's own themes file.
+// Permissions asked from Google:
+//   drive.readonly = "see and download your files" (always)
+//   drive.file     = "only files this app created" (only if you switch on "Save themes to Google Drive").
+//                    Google itself blocks this permission from touching any file SmarTag did not create.
 // On top of that, this client only ever sends:
-//   GET  https://www.googleapis.com/drive/v3/...        (listing, file content for previews/videos)
-//   GET  https://*.googleusercontent.com/...            (Google's own small thumbnails)
-//   POST https://oauth2.googleapis.com/token             (sign-in / keep signed in)
+//   GET   https://www.googleapis.com/drive/v3/...              (listing, file content for previews/videos)
+//   GET   https://*.googleusercontent.com/...                  (Google's own small thumbnails)
+//   POST  https://oauth2.googleapis.com/token                   (sign-in / keep signed in)
+//   POST  .../drive/v3/files                                    (create the folder "SmarTag" — nothing else)
+//   POST  .../upload/drive/v3/files                             (create _SmarTag-themes.json — nothing else)
+//   PATCH .../upload/drive/v3/files/<id>                        (update that same themes file — no other id)
 // Anything else is refused here before it leaves the Mac.
 
 const http = require('http');
@@ -12,6 +18,9 @@ const fs = require('fs');
 const path = require('path');
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+const WRITE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const THEMES_NAME = '_SmarTag-themes.json';
+const APP_FOLDER = 'SmarTag';
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|heic|heif|tiff?)$/i;
 const VIDEO_EXT = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
 
@@ -55,6 +64,7 @@ class GDrive {
     this.idmap = new Map(); // number -> { gid, thumb }
     this.inflight = new Map();
     this.queue = { onChange: null }; // same shape the app expects from the kDrive client
+    this.ownFiles = new Set(); // ids of SmarTag's own themes files: the only files that may be updated
   }
 
   // ---------- the write lock ----------
@@ -62,12 +72,36 @@ class GDrive {
     const method = (init.method || 'GET').toUpperCase();
     const okGet = method === 'GET' && (url.startsWith(this.apiBase + '/drive/v3/') || this.thumbHosts.test(url));
     const okToken = method === 'POST' && url === this.tokenUrl;
-    if (!okGet && !okToken) throw new Error('Blocked: SmarTag only reads from Google Drive.');
-    return this.fetch(url, init);
+    const okWrite = init.smartagWrite === true && this._writeAllowed(method, url, init.body);
+    if (!okGet && !okToken && !okWrite) throw new Error('Blocked: SmarTag only reads from Google Drive (except its own themes file).');
+    const { smartagWrite, ...clean } = init;
+    return this.fetch(url, clean);
+  }
+
+  _writeAllowed(method, url, body) {
+    const api = this.apiBase + '/drive/v3/files?';
+    const up = this.apiBase + '/upload/drive/v3/files';
+    if (method === 'POST' && url.startsWith(api)) {
+      // only: make the folder "SmarTag"
+      try {
+        const m = JSON.parse(body);
+        return m.name === APP_FOLDER && m.mimeType === FOLDER && Object.keys(m).every((k) => ['name', 'mimeType', 'appProperties'].includes(k));
+      } catch (e) {
+        return false;
+      }
+    }
+    if (method === 'POST' && url.startsWith(up + '?uploadType=multipart')) {
+      return typeof body === 'string' && body.includes(`"name":"${THEMES_NAME}"`);
+    }
+    if (method === 'PATCH' && url.startsWith(up + '/')) {
+      const id = decodeURIComponent(url.slice(up.length + 1).split('?')[0]);
+      return this.ownFiles.has(id);
+    }
+    return false;
   }
 
   // ---------- sign in (opens the browser; Google sends you back to this Mac) ----------
-  async login(openBrowser, { timeoutMs = 5 * 60 * 1000 } = {}) {
+  async login(openBrowser, { timeoutMs = 5 * 60 * 1000, write = false } = {}) {
     if (!this.clientId) throw new Error('Add your Google client ID first.');
     const verifier = b64url(crypto.randomBytes(48));
     const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
@@ -101,7 +135,7 @@ class GDrive {
           client_id: this.clientId,
           redirect_uri: `http://127.0.0.1:${port}`,
           response_type: 'code',
-          scope: SCOPE,
+          scope: write ? SCOPE + ' ' + WRITE_SCOPE : SCOPE,
           code_challenge: challenge,
           code_challenge_method: 'S256',
           access_type: 'offline',
@@ -133,6 +167,7 @@ class GDrive {
       access_token: tok.access_token,
       refresh_token: tok.refresh_token || (this.tokens && this.tokens.refresh_token),
       expiry: Date.now() + ((tok.expires_in || 3600) - 60) * 1000,
+      scope: tok.scope || (this.tokens && this.tokens.scope) || '',
     };
     this.onTokens(this.tokens);
   }
@@ -165,6 +200,80 @@ class GDrive {
     const j = await res.json().catch(() => null);
     if (!res.ok || !j) throw new Error('Google Drive answered ' + res.status + (j && j.error ? ': ' + j.error.message : ''));
     return j;
+  }
+
+  // ---------- SmarTag's own themes file (needs drive.file) ----------
+  canWrite() {
+    return !!(this.tokens && this.tokens.refresh_token && String(this.tokens.scope || '').split(' ').includes(WRITE_SCOPE));
+  }
+
+  async _write(method, url, headers, body) {
+    if (!this.canWrite()) throw new Error('Sign in to Google again and allow SmarTag to save its themes file.');
+    const res = await this._send(url, { method, headers: Object.assign({ Authorization: 'Bearer ' + (await this.accessToken()) }, headers), body, smartagWrite: true });
+    const j = await res.json().catch(() => null);
+    if (!res.ok) {
+      const e = new Error('Google Drive answered ' + res.status + (j && j.error ? ': ' + j.error.message : ''));
+      e.status = res.status;
+      throw e;
+    }
+    return j || {};
+  }
+
+  async _findOwn(kind) {
+    const j = await this.get('/drive/v3/files', {
+      q: `appProperties has { key='smartag' and value='${kind}' } and trashed = false`,
+      fields: 'files(id, parents, modifiedTime)',
+      orderBy: 'modifiedTime desc',
+      pageSize: 10,
+      spaces: 'drive',
+    });
+    return (j.files || [])[0] || null;
+  }
+
+  // same shape as the kDrive client: { id, parentId } | null
+  async findThemesFile() {
+    const f = await this._findOwn('themes');
+    if (!f) return null;
+    this.ownFiles.add(f.id);
+    return { id: f.id, parentId: (f.parents || [])[0] || null };
+  }
+
+  async downloadText(id) {
+    const res = await this._send(`${this.apiBase}/drive/v3/files/${encodeURIComponent(id)}?alt=media`, { headers: { Authorization: 'Bearer ' + (await this.accessToken()) } });
+    if (!res.ok) {
+      const e = new Error('Google Drive answered ' + res.status);
+      e.status = res.status;
+      throw e;
+    }
+    return res.text();
+  }
+
+  async _appFolder() {
+    const f = await this._findOwn('folder');
+    if (f) return f.id;
+    const made = await this._write('POST', this.apiBase + '/drive/v3/files?fields=id', { 'content-type': 'application/json' }, JSON.stringify({ name: APP_FOLDER, mimeType: FOLDER, appProperties: { smartag: 'folder' } }));
+    return made.id;
+  }
+
+  // info = what was remembered last time ({ id, parentId }); returns { id, parentId }
+  async saveThemesFile(folderId, text, info) {
+    if (info && info.id) {
+      this.ownFiles.add(info.id);
+      try {
+        await this._write('PATCH', `${this.apiBase}/upload/drive/v3/files/${encodeURIComponent(info.id)}?uploadType=media&fields=id`, { 'content-type': 'application/json' }, text);
+        return { id: info.id, parentId: info.parentId || folderId };
+      } catch (e) {
+        if (e.status !== 403 && e.status !== 404) throw e;
+        this.ownFiles.delete(info.id); // gone, or made by another sign-in: start a fresh one
+      }
+    }
+    const parent = folderId || (await this._appFolder());
+    const b = 'smartag' + crypto.randomBytes(8).toString('hex');
+    const meta = { name: THEMES_NAME, mimeType: 'application/json', parents: [parent], appProperties: { smartag: 'themes' } };
+    const body = `--${b}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\ncontent-type: application/json\r\n\r\n${text}\r\n--${b}--`;
+    const made = await this._write('POST', `${this.apiBase}/upload/drive/v3/files?uploadType=multipart&fields=id`, { 'content-type': 'multipart/related; boundary=' + b }, body);
+    this.ownFiles.add(made.id);
+    return { id: made.id, parentId: parent };
   }
 
   async whoAmI() {
@@ -354,4 +463,4 @@ class GDrive {
   }
 }
 
-module.exports = { GDrive, SCOPE, numId };
+module.exports = { GDrive, SCOPE, WRITE_SCOPE, numId };

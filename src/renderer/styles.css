@@ -415,3 +415,26 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* right panel in the viewer: hide / show */
 .vside-foot { margin-top: auto; padding-top: 12px; display: flex; justify-content: flex-end; }
 .vside-rail { width: 28px; flex: none; border-left: 1px solid var(--line); background: var(--panel); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px; }
+
+/* start page */
+.side .brand { cursor: pointer; }
+.home-group { margin-bottom: 22px; }
+.hg-head { font-size: 15px; font-weight: 700; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
+.stiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.stile { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: #1c1d20; color: var(--text, #e8e9eb); cursor: pointer; min-width: 0; }
+.stile:hover { border-color: #4a4d55; background: #222327; }
+.stile.last { border-color: var(--accent); }
+.st-name { font-weight: 650; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-meta { font-size: 12px; color: var(--muted); }
+.st-bar { height: 5px; border-radius: 3px; background: #2c2e33; overflow: hidden; }
+.st-bar i { display: block; height: 100%; background: var(--accent); }
+
+/* shortcuts list */
+.keys-pop { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 65; width: 880px; max-width: 94vw; max-height: 88vh; overflow: auto;
+  background: #1f2023; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.keys-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 28px; }
+.keys-grid table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.keys-grid td { padding: 4px 6px 4px 0; vertical-align: top; }
+.keys-grid td:first-child { white-space: nowrap; width: 1%; padding-right: 14px; }
+kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding: 4px 7px; border-radius: 6px; background: #2c2e33; border: 1px solid #3d4047; border-bottom-width: 2px; color: #e8e9eb; }
