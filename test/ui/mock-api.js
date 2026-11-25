@@ -82,6 +82,8 @@
       return snap();
     },
     removeRoot: async () => true,
+    addRoots: async (items) => (window.__calls.push(['addRoots', items]), true),
+    addRootFromMac: async () => ({ added: [{ id: 800, path: 'Private / 02_Lectures (1-30)' }, { id: 801, path: 'Private / 01_Pictures (1-30)' }], failed: [{ path: '/Users/me/Desktop/random', error: 'not found' }] }),
     setTheme: async (cid, ids, on) => {
       window.__calls.push(['setTheme', cid, ids.slice(), on]);
       await wait(30);

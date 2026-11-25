@@ -294,16 +294,35 @@ handle('roots:addFromMac', async () => {
   const home = app.getPath('home');
   const guess = [path.join(home, 'kDrive'), path.join(home, 'Library', 'CloudStorage')].find((p) => fs.existsSync(p)) || home;
   const r = await dialog.showOpenDialog(win, {
-    title: 'Choose a folder that is synced with kDrive',
+    title: 'Choose folders synced with kDrive (⌘-click to pick several)',
     defaultPath: guess,
-    properties: ['openDirectory'],
+    properties: ['openDirectory', 'multiSelections'],
   });
   if (r.canceled || !r.filePaths.length) return null;
-  const found = await kd.findFolderForLocalPath(r.filePaths[0]);
-  if (!config.roots.some((x) => x.id === Number(found.id))) config.roots.push({ id: Number(found.id), path: found.path });
+  const added = [];
+  const failed = [];
+  for (const p of r.filePaths) {
+    try {
+      const found = await kd.findFolderForLocalPath(p);
+      if (!config.roots.some((x) => x.id === Number(found.id))) config.roots.push({ id: Number(found.id), path: found.path });
+      added.push(found);
+    } catch (e) {
+      failed.push({ path: p, error: e.message });
+    }
+  }
   saveConfig();
   startLibrary();
-  return found;
+  return { added, failed };
+});
+
+// several kDrive folders at once (picked with checkboxes)
+handle('roots:addMany', async ({ items }) => {
+  for (const it of items || []) {
+    if (!config.roots.some((x) => x.id === Number(it.id))) config.roots.push({ id: Number(it.id), path: it.path || '' });
+  }
+  saveConfig();
+  startLibrary();
+  return true;
 });
 
 handle('roots:remove', async ({ id }) => {

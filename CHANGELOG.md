@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.6.2
+- Add **several folders at once**: ⌘-click several folders in *Choose on my Mac…*, or tick folders (also in different places) in *Choose in kDrive…* and press *Add N folders*.
+
 ## 0.6.1
 - Fix: a removed folder could come back in the left column when it was removed while a big folder was still being read. Outdated reads are now ignored; after *Remove* the list updates right away.
 

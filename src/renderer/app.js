@@ -319,7 +319,13 @@
       const dirs = st.loading
         ? '<div class="hint" style="padding:14px">Loading folders…</div>'
         : st.dirs.length
-          ? st.dirs.map((d) => `<button data-action="setup-enter" data-id="${d.id}" data-name="${esc(d.name)}">📁 ${esc(d.name)}</button>`).join('')
+          ? st.dirs
+              .map((d) =>
+                st.mode === 'add'
+                  ? `<div class="dir-row"><label class="dir-check" title="Add this folder"><input type="checkbox" data-action="pick-dir" data-id="${d.id}" data-name="${esc(d.name)}" ${st.picked && st.picked[d.id] ? 'checked' : ''}></label><button data-action="setup-enter" data-id="${d.id}" data-name="${esc(d.name)}">📁 ${esc(d.name)}<span class="hint" style="margin-left:auto">open ›</span></button></div>`
+                  : `<button data-action="setup-enter" data-id="${d.id}" data-name="${esc(d.name)}">📁 ${esc(d.name)}</button>`
+              )
+              .join('')
           : '<div class="hint" style="padding:14px">No sub-folders here.</div>';
       const here = st.crumbs[st.crumbs.length - 1];
       const note = !st.loading && st.images
@@ -327,14 +333,16 @@
         : '';
       body = `
       <div class="panel">
-        <div class="field">${st.mode === 'pair' ? 'Step 1 of 2 — pick the <b>kDrive</b> folder to check (e.g. 02_Lectures (1-30))' : st.mode === 'add' ? 'Pick a folder to add — for example your videos folder' : 'Pick the folder that holds your session folders'}
+        <div class="field">${st.mode === 'pair' ? 'Step 1 of 2 — pick the <b>kDrive</b> folder to check (e.g. 02_Lectures (1-30))' : st.mode === 'add' ? 'Pick folders to add — e.g. your pictures folder and your videos folder' : 'Pick the folder that holds your session folders'}
           <span class="hint" style="font-weight:400">Example: <b>01_Pictures (1-30)</b> — each folder inside it (01_260103, 02_260105 …) becomes one session.</span>
         </div>
         <div class="crumbs">${crumbs}</div>
         <div class="dirs">${dirs}</div>
         ${note}
+        ${st.mode === 'add' ? `<div class="hint">Tick the folders you want (you can open folders and tick in several places), then press <b>Add</b>.</div>` : ''}
         <div class="row">
-          <button class="btn primary" data-action="setup-save" ${st.loading || st.crumbs.length < 2 ? 'disabled' : ''}>${st.mode === 'pair' ? 'Next: Google Drive folder for' : st.mode === 'add' ? 'Add' : 'Use'} “${esc(here ? here.name : '')}”</button>
+          ${st.mode === 'add' && st.picked && Object.keys(st.picked).length ? `<button class="btn primary" data-action="add-picked">Add ${plural(Object.keys(st.picked).length, 'folder')}</button>` : ''}
+          <button class="btn ${st.mode === 'add' && st.picked && Object.keys(st.picked).length ? '' : 'primary'}" data-action="setup-save" ${st.loading || st.crumbs.length < 2 ? 'disabled' : ''}>${st.mode === 'pair' ? 'Next: Google Drive folder for' : st.mode === 'add' ? 'Add this one:' : 'Use'} “${esc(here ? here.name : '')}”</button>
           ${st.changing ? '<button class="btn small" data-action="setup-cancel">Cancel</button>' : '<button class="btn small" data-action="setup-back">← Back</button>'}
         </div>
         ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
@@ -1456,6 +1464,13 @@
       } catch (err) {
         toast('Rename failed: ' + err.message, true);
       }
+    } else if (t.dataset.action === 'pick-dir') {
+      const st = S.setup;
+      st.picked = st.picked || {};
+      const id = Number(t.dataset.id);
+      if (t.checked) st.picked[id] = { id, path: st.crumbs.slice(1).map((c) => c.name).concat([t.dataset.name]).join(' / ') };
+      else delete st.picked[id];
+      render();
     } else if (t.dataset.action === 'toggle-prefetch') {
       await api.setPrefetch(t.checked);
       if (S.cache) S.cache.prefetch = t.checked;
@@ -1939,17 +1954,32 @@
         if (pl && box) insertAtCursor(box, fmtTime(pl.currentTime) + ' ');
         return;
       }
+      case 'add-picked': {
+        const items = Object.values(S.setup.picked || {});
+        try {
+          await api.addRoots(items);
+          toast(`Added ${plural(items.length, 'folder')}`);
+        } catch (err) {
+          return toast(err.message, true);
+        }
+        S.mode = 'app';
+        S.view = 'settings';
+        return reloadAfterSource();
+      }
       case 'add-folder': {
         const st0 = S.status || {};
-        S.setup = { step: 3, changing: true, mode: 'add', token: '', drives: [], driveId: String(st0.driveId), driveName: st0.driveName || '', crumbs: [{ id: 1, name: st0.driveName || 'kDrive' }], dirs: [], images: 0, error: '', loading: false };
+        S.setup = { step: 3, changing: true, mode: 'add', picked: {}, token: '', drives: [], driveId: String(st0.driveId), driveName: st0.driveName || '', crumbs: [{ id: 1, name: st0.driveName || 'kDrive' }], dirs: [], images: 0, error: '', loading: false };
         S.mode = 'setup';
         return setupBrowse();
       }
       case 'add-from-mac':
         try {
-          const f = await api.addRootFromMac();
-          if (!f) return;
-          toast('Added: ' + f.path);
+          const r = await api.addRootFromMac();
+          if (!r) return;
+          const msg = [];
+          if (r.added.length) msg.push(`Added ${plural(r.added.length, 'folder')}`);
+          if (r.failed.length) msg.push(`${r.failed.length} not found in kDrive: ${r.failed.map((x) => x.path.split('/').pop()).join(', ')}`);
+          toast(msg.join(' · '), r.failed.length > 0);
           return reloadAfterSource();
         } catch (err) {
           return toast(err.message, true);

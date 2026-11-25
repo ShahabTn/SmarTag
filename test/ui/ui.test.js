@@ -292,6 +292,26 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.card').count(), 1);
   await page.fill('#search', '');
 
+  // --- several folders at once ---
+  await page.click('[data-action=open-settings]');
+  await page.click('[data-action=add-folder]');
+  await page.waitForSelector('.dir-row:has-text("My folder")');
+  await page.click('.dir-row:has-text("My folder") [data-action=setup-enter]');
+  await page.waitForSelector('.dir-row:has-text("01_Pictures (1-30)")');
+  await page.check('.dir-row:has-text("01_Pictures (1-30)") input[type=checkbox]');
+  await page.click('.dir-row:has-text("01_Pictures (1-30)") [data-action=setup-enter]');
+  await page.waitForSelector('.dir-row:has-text("03_260216")');
+  await page.check('.dir-row:has-text("03_260216") input[type=checkbox]');
+  await page.check('.dir-row:has-text("05_260225") input[type=checkbox]');
+  await page.screenshot({ path: shots + '/24-multi.png' });
+  await page.click('[data-action=add-picked]');
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'addRoots'));
+  const picked = await page.evaluate(() => window.__calls.find((c) => c[0] === 'addRoots')[1]);
+  assert.deepStrictEqual(picked.map((x) => x.path), ['My folder / 01_Pictures (1-30)', 'My folder / 01_Pictures (1-30) / 03_260216', 'My folder / 01_Pictures (1-30) / 05_260225']);
+  await page.waitForSelector('text=Your folders');
+  await page.click('[data-action=add-from-mac]');
+  await page.waitForSelector('.toast.bad:has-text("Added 2 folders")');
+
   // --- hide / show the left column ---
   await page.click('.side [data-action=toggle-side]');
   await page.waitForSelector('.side-rail');
