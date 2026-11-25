@@ -6,7 +6,7 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/client.test.js && node test/google.test.js",
+    "test": "node test/client.test.js && node test/google.test.js && node test/groups.test.js && node test/gsync.test.js && node test/macswitch.test.js",
     "dist": "electron-builder --mac"
   },
   "devDependencies": {
