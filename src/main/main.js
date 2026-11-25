@@ -363,10 +363,13 @@ async function prefetchAll(firstSessionId) {
 }
 
 handle('lib:refresh', async ({ full, current } = {}) => {
-  const snap = await needLib().refresh({
+  const mine = needLib();
+  const snap = await mine.refresh({
     full: !!full,
     onProgress: (p) => win && !win.isDestroyed() && win.webContents.send('lib:progress', p),
   });
+  // folders were added/removed while this was reading: its result is outdated
+  if (mine !== lib) return lib ? lib.snapshot() : snap;
   prefetchAll(current).catch(() => {});
   return snap;
 });
@@ -379,7 +382,11 @@ handle('prefetch:set', async ({ on }) => {
   return config.prefetch;
 });
 
-handle('lib:refreshSession', async ({ id }) => needLib().refreshSession(id));
+handle('lib:refreshSession', async ({ id }) => {
+  const mine = needLib();
+  const snap = await mine.refreshSession(id);
+  return mine !== lib && lib ? lib.snapshot() : snap;
+});
 
 handle('theme:set', async ({ categoryId, fileIds, on }) => needLib().setTheme(categoryId, fileIds, on));
 handle('note:set', async ({ fileId, text }) => needLib().setNote(fileId, text));

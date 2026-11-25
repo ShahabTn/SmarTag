@@ -1150,15 +1150,20 @@
     render();
   }
 
+  let refreshGen = 0;
   async function refresh(full) {
+    const gen = ++refreshGen;
     try {
       S.progress = { step: 'themes' };
       render();
-      S.snap = await api.refresh(!!full, S.sid);
+      const snap = await api.refresh(!!full, S.sid);
+      if (gen !== refreshGen) return; // a newer refresh (e.g. after changing folders) is running
+      S.snap = snap;
       reindex();
       if (S.snap.relinked) toast(`Found ${plural(S.snap.relinked, 'picture')} again by name and kept their themes`);
       if (!session(S.sid) && S.snap.sessions.length) S.sid = S.snap.sessions[0].id;
     } catch (e) {
+      if (gen !== refreshGen) return;
       toast('Refresh failed: ' + e.message, true);
     }
     S.progress = null;
@@ -1952,11 +1957,11 @@
       case 'root-remove':
         try {
           await api.removeRoot(id);
-          await boot();
+          toast('Folder removed');
+          return reloadAfterSource();
         } catch (err) {
-          toast(err.message, true);
+          return toast(err.message, true);
         }
-        return;
       case 'picker-apply':
         S.picker = null;
         render();

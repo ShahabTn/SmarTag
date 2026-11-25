@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.6.1
+- Fix: a removed folder could come back in the left column when it was removed while a big folder was still being read. Outdated reads are now ignored; after *Remove* the list updates right away.
+
 ## 0.6.0
 - **Choose folders on your Mac** (Settings → Your folders → *Choose on my Mac…*): pick a folder synced by the
   kDrive desktop app in Finder; SmarTag uses the same folder in kDrive (same files and IDs), so tags stay intact.
