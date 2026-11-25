@@ -26,10 +26,11 @@ You need **Node.js** (LTS) from [nodejs.org](https://nodejs.org) once.
 2. Paste this into **Terminal**:
 
 ```bash
-unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~ && bash ~/smartag/scripts/install-mac.sh
+unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~ && bash ~/smartag/scripts/install-mac.sh && open -R /Applications/SmarTag.app
 ```
 
-It builds **SmarTag.app**, puts it in **Applications** and starts it. The first time takes a few minutes.
+It builds **SmarTag.app**, puts it in **Applications**, starts it and opens the Applications folder with SmarTag selected
+(drag it to the Dock to keep it there). The first time takes a few minutes.
 **To update:** get the new smartag.zip and run the same line again.
 
 - Your tags, notes, folders and settings are kept (they live in `~/Library/Application Support/SmarTag`, not in the app).
@@ -38,15 +39,18 @@ It builds **SmarTag.app**, puts it in **Applications** and starts it. The first 
 - The app is built on your Mac and signed only locally (not by Apple). If macOS still says it can't be opened:
   right-click SmarTag in Applications → **Open** → **Open** (once).
 - With git signed in to GitHub you can skip the zip — install / update straight from here:
-  `git clone https://github.com/ShahabTn/SmarTag.git ~/SmarTag-src 2>/dev/null || git -C ~/SmarTag-src pull; bash ~/SmarTag-src/scripts/install-mac.sh`
+  `git clone https://github.com/ShahabTn/SmarTag.git ~/SmarTag-src 2>/dev/null || git -C ~/SmarTag-src pull; bash ~/SmarTag-src/scripts/install-mac.sh && open -R /Applications/SmarTag.app`
+- Where things are: the app → `/Applications/SmarTag.app` · the build → `~/smartag/dist` · your tags, settings, backups → `~/Library/Application Support/SmarTag` (`open ~/Library/Application\ Support/SmarTag`)
 
-<details><summary>Run without installing (developer mode)</summary>
+### Portable (run without installing)
+
+Runs SmarTag straight from the `~/smartag` folder (no app in Applications) and opens that folder in Finder:
 
 ```bash
-unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~ && cd ~/smartag && npm install && npm start
+unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~ && cd ~/smartag && npm install && open ~/smartag && npm start
 ```
-or with git: `git clone https://github.com/ShahabTn/SmarTag.git ~/smartag && cd ~/smartag && npm install && npm start`
-</details>
+
+Next time just: `cd ~/smartag && npm start`. Installed and portable use the same tags and settings.
 
 ### First start: kDrive API token (once)
 
