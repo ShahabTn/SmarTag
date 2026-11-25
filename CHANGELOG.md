@@ -1,0 +1,43 @@
+# SmarTag — changes
+
+## 0.5.0
+- **Google Drive as library source** (Settings → Library source): browse and tag the Google Drive copy
+  when kDrive is not available. Themes and notes are matched by folder + file name; changes stay on the
+  Mac and go to kDrive when you switch back (tags made in both places are merged).
+- **Backup check** finds the folder with the same name in Google Drive automatically.
+- Backup check result is shown in the app only (no export).
+- Compact two-column **PDF export**; clearer theme counts ("3 items"); smaller Word layout.
+- Sidebar text one size bigger; theme counts shown as small grey badges.
+- Google permission is now read-only file access (needed for previews and video playback).
+
+## 0.4.0
+- **Word export** of tagged pictures/videos (next to PDF and Excel/Numbers).
+- **Backup check kDrive ↔ Google Drive**: folder pairs; lists files missing in Google Drive,
+  files with a different size, files only in Google Drive. Read-only on both sides.
+
+## 0.3.x
+- Renamed to **SmarTag**, new logo. Settings carried over from "Session Library".
+- **Videos**: play inside the app (streamed from kDrive), start muted, speed 1× / 1.5× / 2×
+  (buttons, Shift+0 / Shift+2 / Shift+3, S cycles).
+- **Notes** on every picture/video; times like `01:28:00` become jump links; "+ Add current time";
+  × removes a line (asks first); **All notes** button next to search; notes are searchable.
+- Several **library folders** (pictures folder, videos folder …).
+- Themes: two-digit number keys (1 then 2 = 12), **T** = find theme by name, number keys on/off switch,
+  layout switch (chips / 2 columns / list), tag buttons hidden by default.
+- **Undo** (⌘Z or button) with confirmation right next to the Undo button.
+- Click the picture = select, click the grey area = open.
+- Colored sessions per library folder.
+- PDF / Excel export of everything tagged.
+
+## 0.2.0
+- Themes and notes saved on the Mac **and** in one file in kDrive (`_SmarTag-themes.json`) —
+  the only thing the app writes to kDrive. New Mac = connect and everything is back.
+- Daily backups on the Mac plus a copy before every delete/import.
+- Pictures found again by folder + name if their kDrive ID changes (copy / re-upload).
+- Faster, sharper previews; background preloading.
+
+## 0.1.0
+- First version ("Session Library"): kDrive connection by API token, sessions = folders,
+  own themes, tagging, search by theme, viewer.
+- After an incident with kDrive categories being changed, the app was made strictly
+  **read-only for kDrive** — categories, comments, pictures and folders are never changed.

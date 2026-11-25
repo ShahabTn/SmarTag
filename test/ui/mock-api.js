@@ -1,0 +1,168 @@
+// Pretend window.api for UI tests in a plain browser (no Electron, no kDrive).
+(function () {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const names = ['01_260103', '02_260105', '03_260216', '04_260221', '05_260225', '06_260227', '07_260530'];
+  let configured = false;
+  let nextId = 1000;
+  const cats = [
+    { id: 2, name: 'SMT', color: '#5b9cf5', predefined: false },
+    { id: 3, name: 'PSP', color: '#f5b942', predefined: false },
+    { id: 4, name: 'Daily profile', color: '#5fd17a', predefined: false },
+  ];
+  let nextCat = 10;
+  const sessions = names.map((n, i) => ({ id: 200 + i, name: n, modified: 1 }));
+  const files = {};
+  sessions.forEach((s, si) => {
+    files[s.id] = [];
+    for (let k = 1; k <= 9; k++) {
+      const id = nextId++;
+      const c = [];
+      if (k % 3 === 0) c.push(2 + (si % 3));
+      if (k === 4) c.push(3);
+      files[s.id].push({ id, name: s.name.slice(0, 2) + String(k).padStart(2, '0') + '.png', type: 'file', mime: 'image/png', kind: 'image', modified: 1, categories: c, sub: k === 9 ? 'extra' : '' });
+    }
+  });
+  // a videos folder with two lessons
+  const vroot = { id: 500, name: '02_Videos', modified: 1, rootId: 500 };
+  sessions.push(vroot);
+  files[500] = [
+    { id: 501, name: 'Lesson 01.mp4', type: 'file', mime: 'video/mp4', kind: 'video', modified: 1, categories: [], sub: '' },
+    { id: 502, name: 'Lesson 02.mov', type: 'file', mime: 'video/quicktime', kind: 'video', modified: 1, categories: [], sub: '' },
+  ];
+  sessions.forEach((s) => { if (!s.rootId) s.rootId = 100; });
+  const notes = {};
+  const snap = () => ({
+    roots: [{ id: 100, name: '01_Pictures (1-30)' }, { id: 500, name: '02_Videos' }],
+    sessions: sessions.map((s) => Object.assign({}, s, { count: files[s.id].length, videos: files[s.id].filter((f) => f.kind === 'video').length })),
+    files: JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(files).map(([k, l]) => [k, l.map((f) => Object.assign({}, f, { note: notes[f.id] || '' }))])))),
+    categories: JSON.parse(JSON.stringify(cats)),
+    updatedAt: Date.now(),
+  });
+  const each = (ids, fn) => Object.values(files).forEach((l) => l.forEach((f) => ids.includes(f.id) && fn(f)));
+  let progressCb = () => {};
+  let cmpCb = () => {};
+  const G = { clientId: '', connected: false, pairs: [], results: {}, source: 'kdrive', groots: [] };
+  window.__calls = [];
+  window.api = {
+    status: async () => ({ configured, source: G.source, groots: G.groots, driveId: 7, driveName: 'Shahab kDrive', rootId: 100, rootPath: 'My folder / 01_Pictures (1-30)', roots: [{ id: 100, path: 'My folder / 01_Pictures (1-30)' }, { id: 500, path: 'My folder / 02_Videos' }], secureToken: true }),
+    connect: async (t) => {
+      await wait(50);
+      if (t !== 'GOOD') throw new Error('kDrive refused this token. Check that it has the "drive" scope.');
+      return { drives: [{ id: 7, name: 'Shahab kDrive' }] };
+    },
+    checkDrive: async (id) => ({ id: Number(id), name: 'Drive ' + id }),
+    browse: async (driveId, folderId) => {
+      await wait(30);
+      if (folderId === 1) return { dirs: [{ id: 50, name: 'My folder' }, { id: 51, name: 'Common documents' }] };
+      if (folderId === 50) return { dirs: [{ id: 100, name: '01_Pictures (1-30)' }] };
+      if (folderId === 100) return { dirs: sessions.map((s) => ({ id: s.id, name: s.name })), images: 0 };
+      if (folderId >= 200 && folderId < 300) return { dirs: [], images: 9 };
+      return { dirs: [], images: 0 };
+    },
+    saveSetup: async (s) => {
+      window.__calls.push(['save', s]);
+      configured = true;
+      return true;
+    },
+    logout: async () => {
+      configured = false;
+      return true;
+    },
+    load: async () => snap(),
+    refresh: async () => {
+      progressCb({ step: 'pictures', name: '03_260216', done: 2, total: 7 });
+      await wait(80);
+      progressCb({ step: 'done' });
+      return snap();
+    },
+    refreshSession: async () => snap(),
+    setNote: async (id, text) => {
+      window.__calls.push(['setNote', id, text]);
+      notes[id] = text;
+      return snap();
+    },
+    removeRoot: async () => true,
+    setTheme: async (cid, ids, on) => {
+      window.__calls.push(['setTheme', cid, ids.slice(), on]);
+      await wait(30);
+      each(ids, (f) => {
+        if (on && !f.categories.includes(cid)) f.categories.push(cid);
+        if (!on) f.categories = f.categories.filter((c) => c !== cid);
+      });
+      return snap();
+    },
+    createTheme: async (name, color) => {
+      cats.push({ id: nextCat++, name, color, predefined: false });
+      return snap();
+    },
+    updateTheme: async (id, name, color) => {
+      const c = cats.find((x) => x.id === id);
+      c.name = name;
+      c.color = color;
+      return snap();
+    },
+    deleteTheme: async (id) => {
+      cats.splice(cats.findIndex((c) => c.id === id), 1);
+      Object.values(files).forEach((l) => l.forEach((f) => (f.categories = f.categories.filter((c) => c !== id))));
+      return snap();
+    },
+    cacheInfo: async () => ({ bytes: 12.4 * 1048576, limitMB: 500, prefetch: true }),
+    clearCache: async () => true,
+    setCacheLimit: async (mb) => Number(mb),
+    openWeb: async () => true,
+    exportThemes: async () => '/Users/me/Documents/SmarTag themes.json',
+    exportReport: async (f) => '/Users/me/Documents/SmarTag export.' + f,
+    importThemes: async () => null,
+    openBackups: async () => true,
+    syncStart: async () => ({ result: 'same', snap: snap(), status: { state: 'ok', text: 'Themes saved in kDrive' } }),
+    syncStatus: async () => ({ state: 'ok', text: 'Themes saved in kDrive' }),
+    syncNow: async () => ({ state: 'ok', text: 'Themes saved in kDrive' }),
+    setPrefetch: async (on) => on,
+    onSync: () => {},
+    // --- Google / backup check ---
+    googleStatus: async () => ({ hasClient: !!G.clientId, clientId: G.clientId, connected: G.connected, email: G.connected ? 'me@gmail.com' : '', pairs: G.pairs.map((p) => Object.assign({}, p, { last: G.results[p.id] ? { at: G.results[p.id].at, counts: G.results[p.id].counts } : null })) }),
+    googleSetClient: async (id) => {
+      if (!/\.apps\.googleusercontent\.com$/.test(id)) throw new Error('That does not look like a Google client ID');
+      G.clientId = id;
+      return true;
+    },
+    googleLogin: async () => {
+      G.connected = true;
+      return { email: 'me@gmail.com' };
+    },
+    googleLogout: async () => ((G.connected = false), true),
+    googleForget: async () => ((G.clientId = ''), (G.connected = false), true),
+    googleFindFolder: async (name) => (name === '01_Pictures (1-30)' ? [{ id: 'G7', name, parent: 'Backup' }] : []),
+    setSource: async (src) => {
+      window.__calls.push(['setSource', src]);
+      G.source = src;
+      return { ok: true };
+    },
+    addGRoot: async (gid, path) => {
+      G.groots.push({ gid, path });
+      return true;
+    },
+    removeGRoot: async (gid) => ((G.groots = G.groots.filter((r) => r.gid !== gid)), true),
+    googleBrowse: async (id) => ({ dirs: id === 'root' ? [{ id: 'G1', name: '02_Lectures (1-30)' }, { id: 'G9', name: 'Other' }] : [] }),
+    addPair: async (p) => {
+      window.__calls.push(['addPair', p]);
+      G.pairs.push(Object.assign({ id: 'p1' }, p));
+      return 'p1';
+    },
+    removePair: async (id) => ((G.pairs = G.pairs.filter((p) => p.id !== id)), true),
+    runCompare: async (id) => {
+      cmpCb({ side: 'kDrive', folder: 'Week 2' });
+      await wait(50);
+      const r = { at: Date.now(), counts: { kFiles: 10, gFiles: 9, ok: 7, missing: 2, sizeDiff: 1, onlyInGoogle: 1, missingDirs: 1, dupes: 0 },
+        missing: [{ path: 'Week 2/Lecture 04.mp4', size: 400 }, { path: 'Week 3/Lecture 05.mp4', size: 500 }],
+        sizeDiff: [{ path: 'Lecture 02.mp4', kSize: 60, gSize: 50 }], onlyInGoogle: [{ path: 'old.mp4', size: 7 }], missingDirs: ['Week 3'], dupes: [] };
+      G.results[id] = r;
+      return r;
+    },
+    compareResult: async (id) => G.results[id] || null,
+    exportCompare: async (id, f) => '/Users/me/Documents/SmarTag backup check.' + f,
+    onCompareProgress: (cb) => (cmpCb = cb),
+    onProgress: (cb) => (progressCb = cb),
+    onQueue: () => {},
+  };
+})();

@@ -1,0 +1,378 @@
+// node test/ui/ui.test.js — clicks through the UI in Chromium with the pretend API.
+const { chromium } = require('playwright');
+const path = require('path');
+const assert = require('assert');
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && !/kimg|ERR_UNKNOWN_URL_SCHEME|Failed to load resource/.test(m.text()) && errors.push(m.text()));
+  await page.goto('file://' + path.join(__dirname, 'harness.html'));
+  const shots = process.env.SHOTS || '/tmp';
+
+  // --- setup ---
+  await page.fill('#tokenInput', 'BAD');
+  await page.click('[data-action=setup-connect]');
+  await page.waitForSelector('.err');
+  assert.match(await page.textContent('.err'), /refused/);
+  await page.fill('#tokenInput', 'GOOD');
+  await page.keyboard.press('Enter');
+  await page.click('[data-action=setup-drive]');
+  await page.click('.dirs button:has-text("My folder")');
+  await page.click('.dirs button:has-text("01_Pictures (1-30)")');
+  await page.waitForSelector('.dirs button:has-text("02_260105")');
+  await page.click('.dirs button:has-text("01_260103")');
+  await page.waitForSelector('text=looks like');
+  await page.click('.crumbs button:has-text("01_Pictures (1-30)")');
+  await page.waitForSelector('.dirs button:has-text("02_260105")');
+  await page.screenshot({ path: shots + '/1-setup-folder.png' });
+  await page.click('[data-action=setup-save]');
+  await page.waitForSelector('.card');
+  const saved = await page.evaluate(() => window.__calls.find((c) => c[0] === 'save')[1]);
+  assert.deepStrictEqual(saved, { driveId: '7', driveName: 'Shahab kDrive', rootId: 100, rootPath: 'My folder / 01_Pictures (1-30)', mode: 'replace' });
+
+  // tag bar is hidden by default; show it for the button-based checks below
+  assert.strictEqual(await page.locator('.toolbar .tb').count(), 0, 'tag buttons hidden by default');
+  await page.click('.nav:has-text("07_260530")');
+  assert.match(await page.textContent('h1'), /07_260530/);
+  await page.click('[data-action=toggle-bar]');
+  await page.waitForSelector('.toolbar .tb');
+
+  // --- select + tag with keyboard ---
+  const cards = page.locator('.card .thumb');
+  await cards.nth(0).click();
+  await cards.nth(3).click({ modifiers: ['Shift'] });
+  assert.strictEqual(await page.locator('.card.sel').count(), 4);
+  await page.keyboard.press('2'); // PSP
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setTheme'));
+  await page.waitForSelector('.tb:not([disabled])');
+  const call = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').pop());
+  assert.strictEqual(call[1], 3);
+  assert.strictEqual(call[3], true);
+  assert.strictEqual(call[2].length, 3, 'only pictures missing PSP are sent');
+  await page.screenshot({ path: shots + '/2-session-tagged.png' });
+  // pressing again removes it from all four
+  await page.keyboard.press('2');
+  await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'setTheme').length === 2);
+  const call2 = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').pop());
+  assert.strictEqual(call2[3], false);
+  assert.strictEqual(call2[2].length, 4);
+  await page.waitForSelector('.tb:not([disabled])');
+  await page.keyboard.press('2');
+  await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'setTheme').length === 3);
+  await page.waitForSelector('.tb:not([disabled])');
+  await page.keyboard.press('Escape');
+  assert.strictEqual(await page.locator('.card.sel').count(), 0);
+
+  // --- search by theme across sessions ---
+  await page.fill('#search', 'psp');
+  await page.waitForSelector('.group-head');
+  assert.match(await page.textContent('h1'), /PSP/);
+  const groups = await page.locator('.group-head').count();
+  assert.ok(groups >= 2, 'PSP pictures from several sessions');
+  assert.strictEqual(await page.inputValue('#search'), 'psp', 'search text kept while typing');
+  await page.screenshot({ path: shots + '/3-search-psp.png' });
+
+  // combine themes
+  await page.fill('#search', 'psp + smt');
+  await page.waitForTimeout(50);
+  assert.match(await page.textContent('h1'), /PSP.*SMT/);
+
+  // --- viewer ---
+  await page.fill('#search', 'psp');
+  await page.locator('.card .fname').first().click();
+  await page.waitForSelector('.viewer');
+  assert.match(await page.textContent('.v-top'), /1 of/);
+  await page.keyboard.press('ArrowRight');
+  assert.match(await page.textContent('.v-top'), /2 of/);
+  await page.keyboard.press('1'); // SMT on this picture
+  await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'setTheme').length === 4);
+  await page.waitForSelector('.v-side .tb:not([disabled])');
+  await page.screenshot({ path: shots + '/4-viewer.png' });
+  await page.keyboard.press('Escape');
+  assert.strictEqual(await page.locator('.viewer').count(), 0);
+
+  // --- manage themes ---
+  await page.click('[data-action=open-manage]');
+  await page.fill('#newName', 'FVG');
+  await page.click('[data-action=add-theme]');
+  await page.waitForSelector('.nav:has-text("FVG")');
+  await page.fill('#newName', 'fvg');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.err');
+  assert.match(await page.textContent('.panel .err'), /already exists/);
+  // rename SMT
+  const smt = page.locator('input.rename[value="SMT"]');
+  await smt.fill('SMT divergence');
+  await smt.press('Enter');
+  await page.waitForSelector('.nav:has-text("SMT divergence")');
+  // hide / show a theme (app only)
+  await page.locator('.theme-row:has(input[value="PSP"]) input[type=checkbox]').uncheck();
+  await page.waitForFunction(() => ![...document.querySelectorAll('.side .nav')].some((n) => n.textContent.includes('PSP')));
+  await page.locator('.theme-row:has(input[value="PSP"]) input[type=checkbox]').check();
+  await page.waitForSelector('.nav:has-text("PSP")');
+  // delete with confirm
+  await page.locator('.theme-row:has(input[value="FVG"]) [data-action=delete-ask]').click();
+  await page.screenshot({ path: shots + '/5-manage.png' });
+  await page.click('[data-action=delete-yes]');
+  await page.waitForFunction(() => !document.querySelector('.side').textContent.includes('FVG'));
+
+  // --- many themes: two-digit keys and find-by-name ---
+  await page.click('[data-action=open-manage]');
+  for (let k = 4; k <= 13; k++) {
+    await page.fill('#newName', 'Theme ' + k);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(`.nav:has-text("Theme ${k}")`);
+  }
+  await page.click('.nav:has-text("03_260216")');
+  await page.locator('.card .thumb').nth(0).click();
+  const ids = await page.evaluate(() => {
+    const m = {};
+    document.querySelectorAll('.side .nav[data-action=open-theme]').forEach((n) => (m[n.querySelector('.grow').textContent.trim()] = Number(n.dataset.id)));
+    return m;
+  });
+  const lastCall = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').pop());
+  const nCalls = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').length);
+  let before = await nCalls();
+  await page.keyboard.press('1');
+  await page.keyboard.press('2');
+  await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
+  assert.strictEqual((await lastCall())[1], ids['Theme 12'], '1 then 2 = theme 12');
+  await page.waitForSelector('.tb:not([disabled])');
+  // "1" alone waits, then applies theme 1
+  before = await nCalls();
+  await page.keyboard.press('1');
+  await page.waitForSelector('#keybox');
+  assert.match(await page.textContent('#keybox'), /^1 → SMT divergence/);
+  await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
+  assert.strictEqual((await lastCall())[1], ids['SMT divergence'], '1 alone = theme 1 after a short wait');
+  assert.strictEqual(await page.locator('#keybox').count(), 0);
+  await page.waitForSelector('.tb:not([disabled])');
+  // "5" cannot start a two-digit number with 13 themes -> applied at once
+  before = await nCalls();
+  await page.keyboard.press('5');
+  await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before, { timeout: 300 });
+  assert.strictEqual((await lastCall())[1], ids['Theme 5']);
+  await page.waitForSelector('.tb:not([disabled])');
+  // T = find by name
+  await page.keyboard.press('t');
+  await page.waitForSelector('#pickerInput');
+  await page.keyboard.type('daily');
+  assert.match(await page.textContent('.pk-item.first'), /Daily profile/);
+  await page.screenshot({ path: shots + '/8-picker.png' });
+  before = await nCalls();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
+  assert.strictEqual((await lastCall())[1], ids['Daily profile']);
+  assert.strictEqual(await page.locator('.picker').count(), 0);
+  await page.screenshot({ path: shots + '/9-many-tagged.png' });
+
+  // --- undo (⌘Z) ---
+  before = await nCalls();
+  await page.keyboard.press('Meta+z');
+  await page.waitForSelector('.undo-ask');
+  assert.strictEqual(await nCalls(), before, 'nothing undone before Yes');
+  await page.click('[data-action=undo-no]');
+  assert.strictEqual(await page.locator('.undo-ask').count(), 0);
+  await page.keyboard.press('Meta+z');
+  await page.click('[data-action=undo-yes]');
+  await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
+  const undoCall = await lastCall();
+  assert.strictEqual(undoCall[1], ids['Daily profile']);
+  assert.strictEqual(undoCall[3], false, 'undo removes what was just added');
+  await page.waitForSelector('.tb:not([disabled])');
+
+  // --- hidden tag bar still allows keys, and shows Undo ---
+  await page.click('[data-action=toggle-bar]');
+  assert.strictEqual(await page.locator('.toolbar .tb').count(), 0);
+  before = await nCalls();
+  await page.keyboard.press('5');
+  await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
+  const action = await lastCall();
+  await page.waitForSelector('.toast [data-action=undo]');
+  await page.click('.toast [data-action=undo]');
+  await page.click('[data-action=undo-yes]');
+  await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b + 1, before);
+  const undone = await lastCall();
+  assert.strictEqual(undone[1], action[1]);
+  assert.strictEqual(undone[3], !action[3], 'undo does the opposite');
+  assert.deepStrictEqual(undone[2], action[2]);
+  await page.keyboard.press('Escape');
+
+  // --- number keys can be switched off ---
+  await page.locator('.card .thumb').nth(2).click();
+  await page.click('[data-action=toggle-keys]');
+  assert.match(await page.textContent('.keys-toggle'), /OFF/);
+  before = await nCalls();
+  await page.keyboard.press('3');
+  await page.waitForTimeout(600);
+  assert.strictEqual(await nCalls(), before, 'keys off: nothing tagged');
+  await page.click('[data-action=toggle-keys]');
+  assert.match(await page.textContent('.keys-toggle'), /ON/);
+  await page.keyboard.press('Escape');
+
+  // clicking the grey area opens, clicking the picture selects
+  await page.locator('.card .chips').first().click();
+  await page.waitForSelector('.viewer');
+  await page.keyboard.press('Escape');
+  assert.strictEqual(await page.locator('.card.sel').count(), 0, 'opening did not select');
+
+  // --- videos: player, notes with time marks, tagging keeps the video playing ---
+  await page.click('.nav:has-text("02_Videos")');
+  await page.waitForSelector('.vbadge');
+  assert.match(await page.textContent('.sub'), /2 videos/);
+  await page.locator('.card .fname').first().click();
+  await page.waitForSelector('#player');
+  assert.strictEqual(await page.getAttribute('#player', 'src'), 'kvid://v/501?t=video%2Fmp4');
+  assert.strictEqual(await page.evaluate(() => document.getElementById('player').muted), true, 'videos start muted');
+  await page.click('[data-action=speed][data-rate="1.5"]');
+  assert.strictEqual(await page.evaluate(() => document.getElementById('player').playbackRate), 1.5);
+  await page.keyboard.press('Shift+Digit3');
+  assert.strictEqual(await page.evaluate(() => document.getElementById('player').playbackRate), 2);
+  await page.keyboard.press('s');
+  assert.strictEqual(await page.evaluate(() => document.getElementById('player').playbackRate), 1, 'S cycles back to 1×');
+  await page.keyboard.press('Shift+Digit2');
+  await page.keyboard.press('Shift+Digit0');
+  assert.strictEqual(await page.evaluate(() => document.getElementById('player').playbackRate), 1, 'Shift+0 = 1×');
+  // undo question appears in the viewer's top bar, next to Undo
+  await page.click('.v-top [data-action=undo]');
+  await page.waitForSelector('.v-top .undo-ask');
+  await page.click('.v-top [data-action=undo-no]');
+  await page.evaluate(() => (window.__vidEl = document.getElementById('player')));
+  await page.fill('#noteBox', '01:28:00 SMT explained\n02:12 PSP example');
+  await page.waitForSelector('.mark');
+  assert.strictEqual(await page.locator('.mark').count(), 2);
+  assert.match(await page.textContent('.mark >> nth=0'), /01:28:00 SMT explained/);
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setNote' && c[1] === 501));
+  await page.waitForTimeout(100);
+  assert.strictEqual(await page.inputValue('#noteBox'), '01:28:00 SMT explained\n02:12 PSP example', 'typed text kept after save');
+  await page.click('.mark >> nth=1');
+  await page.click('.mark-x >> nth=1');
+  await page.waitForSelector('.mark-row.confirm');
+  assert.strictEqual(await page.inputValue('#noteBox'), '01:28:00 SMT explained\n02:12 PSP example', 'nothing removed before Yes');
+  await page.click('[data-action=del-mark-no]');
+  assert.strictEqual(await page.locator('.mark-row.confirm').count(), 0);
+  await page.click('.mark-x >> nth=1');
+  await page.click('[data-action=del-mark-yes]');
+  assert.strictEqual(await page.inputValue('#noteBox'), '01:28:00 SMT explained', 'Yes removes that line');
+  assert.strictEqual(await page.locator('.mark').count(), 1);
+  await page.fill('#noteBox', '01:28:00 SMT explained\n02:12 PSP example');
+  await page.click('[data-action=add-time]');
+  assert.match(await page.inputValue('#noteBox'), /\n\d\d:\d\d $/, 'current time inserted on a new line');
+  // the videos folder holds its own videos: its name is shown once in the sidebar
+  assert.strictEqual(await page.locator('.side .root-head:has-text("02_Videos")').count(), 0);
+  await page.locator('#noteBox').blur();
+  before = await nCalls();
+  await page.keyboard.press('2'); // tag the video
+  await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
+  await page.waitForSelector('.v-side .tb:not([disabled])');
+  assert.ok(await page.evaluate(() => document.getElementById('player') === window.__vidEl), 'same video element after tagging');
+  await page.keyboard.press('Shift+ArrowRight');
+  assert.strictEqual(await page.getAttribute('#player', 'src'), 'kvid://v/502?t=video%2Fmp4', '.mov plays as mp4');
+  await page.screenshot({ path: shots + '/10-video.png' });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.note-line');
+
+  // --- all notes ---
+  await page.click('[data-action=open-notes]');
+  await page.waitForSelector('h1:has-text("All notes")');
+  assert.ok((await page.textContent('.nblock')).includes('Lesson 01.mp4'));
+  await page.click('.nblock [data-action=open-at][data-t="5280"]');
+  await page.waitForSelector('#player');
+  assert.strictEqual(await page.getAttribute('#player', 'src'), 'kvid://v/501?t=video%2Fmp4', 'time link opens that video');
+  await page.screenshot({ path: shots + '/14-from-notes.png' });
+  await page.keyboard.press('Escape');
+  await page.screenshot({ path: shots + '/15-all-notes.png' });
+
+  // --- search in notes ---
+  await page.fill('#search', 'explained');
+  await page.waitForSelector('h1:has-text("in notes")');
+  assert.strictEqual(await page.locator('.card').count(), 1);
+  await page.fill('#search', '');
+
+  // --- untagged + settings ---
+  await page.click('[data-action=open-untagged]');
+  await page.waitForSelector('.group-head');
+  await page.click('[data-action=open-settings]');
+  await page.waitForSelector('text=12.4 MB');
+  await page.click('[data-action=export-report][data-format=pdf]');
+  await page.waitForSelector('.toast:has-text("SmarTag export.pdf")');
+  await page.click('[data-action=export-themes]');
+  await page.waitForSelector('.toast:has-text("Saved")');
+  // --- backup check: kDrive <-> Google Drive ---
+  await page.fill('#gClientId', 'not-a-client-id');
+  await page.click('[data-action=g-save-client]');
+  await page.waitForSelector('.toast.bad');
+  await page.fill('#gClientId', '123-abc.apps.googleusercontent.com');
+  await page.fill('#gClientSecret', 'GOCSPX-x');
+  await page.click('[data-action=g-save-client]');
+  await page.waitForSelector('[data-action=g-login]');
+  await page.click('[data-action=g-login]');
+  await page.waitForSelector('text=Signed in to Google as');
+  await page.click('[data-action=pair-add]');
+  await page.waitForSelector('text=Step 1 of 2');
+  await page.click('.dirs button:has-text("My folder")');
+  await page.waitForSelector('.dirs button:has-text("01_Pictures (1-30)")');
+  await page.click('[data-action=setup-save]');
+  await page.waitForSelector('.gpick');
+  await page.click('.gpick .dirs button:has-text("02_Lectures (1-30)")');
+  await page.waitForSelector('.gpick button[data-action=gp-use]:has-text("02_Lectures")');
+  await page.click('[data-action=gp-use]');
+  await page.waitForSelector('.pair');
+  const pairCall = await page.evaluate(() => window.__calls.find((c) => c[0] === 'addPair')[1]);
+  assert.deepStrictEqual(pairCall, { kId: 50, kPath: 'My folder', gId: 'G1', gPath: 'My Drive / 02_Lectures (1-30)' });
+  await page.screenshot({ path: shots + '/18-backup-settings.png' });
+  // second pair: the same folder name is found in Google Drive automatically
+  await page.click('[data-action=pair-add]');
+  await page.click('.dirs button:has-text("My folder")');
+  await page.waitForSelector('.dirs button:has-text("01_Pictures (1-30)")');
+  await page.click('.dirs button:has-text("01_Pictures (1-30)")');
+  await page.waitForSelector('.crumbs b:has-text("01_Pictures (1-30)")');
+  await page.click('[data-action=setup-save]');
+  await page.waitForSelector('.gpick .found');
+  assert.match(await page.textContent('.gpick'), /in Backup/);
+  await page.click('[data-action=gp-match]');
+  await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'addPair').length === 2);
+  const pair2 = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'addPair')[1][1]);
+  assert.deepStrictEqual(pair2, { kId: 100, kPath: 'My folder / 01_Pictures (1-30)', gId: 'G7', gPath: 'Backup / 01_Pictures (1-30)' });
+  await page.waitForSelector('.pair >> nth=1');
+
+  // library source: switch to the Google Drive copy and back
+  await page.click('[data-action=groot-from-pairs]');
+  await page.waitForSelector('[data-action=groot-remove]');
+  await page.click('[data-action=set-source][data-source=google]');
+  await page.waitForSelector('.src-badge');
+  await page.screenshot({ path: shots + '/20-google-source.png' });
+  await page.click('[data-action=set-source][data-source=kdrive]');
+  await page.waitForFunction(() => !document.querySelector('.src-badge'));
+  assert.deepStrictEqual(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setSource').map((c) => c[1])), ['google', 'kdrive']);
+
+  await page.click('[data-action=cmp-run] >> nth=0');
+  await page.waitForSelector('h1:has-text("Backup check")');
+  assert.ok((await page.textContent('.content')).includes('Week 3/Lecture 05.mp4'));
+  assert.match(await page.textContent('.cmp-chips'), /2\s*missing in Google Drive/);
+  await page.screenshot({ path: shots + '/19-backup-result.png' });
+  assert.strictEqual(await page.locator('[data-action=cmp-export]').count(), 0, 'no export in the backup check');
+  await page.click('[data-action=open-settings]');
+  await page.waitForSelector('.chip.bad:has-text("2 missing")');
+  await page.click('[data-action=export-report][data-format=docx]');
+  await page.waitForSelector('.toast:has-text("SmarTag export.docx")');
+
+  assert.ok((await page.textContent('.panel')).includes('02_Videos'), 'folders listed');
+  await page.click('[data-action=add-folder]');
+  await page.waitForSelector('text=Pick a folder to add');
+  await page.click('.dirs button:has-text("My folder")');
+  await page.click('[data-action=setup-save]');
+  await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'save').pop()[1].mode === 'add');
+  await page.waitForSelector('.card');
+  await page.screenshot({ path: shots + '/6-settings.png' });
+
+  assert.deepStrictEqual(errors, []);
+  await browser.close();
+  console.log('ui tests passed');
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

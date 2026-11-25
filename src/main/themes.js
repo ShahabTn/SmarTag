@@ -1,0 +1,260 @@
+// Your themes and which pictures have them.
+// Kept on this Mac AND mirrored to one file in kDrive (_SmarTag-themes.json), so a new Mac
+// or a reinstall gets everything back. Pictures, folders, comments and categories are never changed.
+//
+// File format (readable):
+// { "version": 2, "updatedAt": 1764000000000, "nextId": 3,
+//   "themes":   [ { "id": 1, "name": "PSP", "color": "#f5b942" } ],
+//   "pictures": { "972": { "themes": [1], "note": "01:28:00 SMT starts", "name": "0101.png", "session": "01_260103" } } }
+// ("pictures" holds videos too; "note" is your free text, optional.)
+//
+// Backups on this Mac: one per day (how things were before that day's first change)
+// plus one right before every delete, import or download from kDrive; newest 40 kept.
+
+const fs = require('fs');
+const path = require('path');
+
+function normalize(d) {
+  if (!d || !Array.isArray(d.themes)) throw new Error('This is not a SmarTag themes file.');
+  let pictures = d.pictures;
+  if (!pictures && d.tags && typeof d.tags === 'object') {
+    // version 1 (tags only)
+    pictures = {};
+    for (const [id, t] of Object.entries(d.tags)) pictures[id] = { themes: t };
+  }
+  if (!pictures || typeof pictures !== 'object') throw new Error('This is not a SmarTag themes file.');
+  const themes = d.themes.map((t) => ({ id: Number(t.id), name: String(t.name), color: String(t.color || '#9a9ca3') }));
+  const ids = new Set(themes.map((t) => t.id));
+  const clean = {};
+  for (const [fid, p] of Object.entries(pictures)) {
+    const list = (Array.isArray(p.themes) ? p.themes : []).map(Number).filter((x) => ids.has(x));
+    const note = typeof p.note === 'string' ? p.note : '';
+    if (list.length || note.trim()) {
+      clean[fid] = { themes: list, name: p.name || '', session: p.session || '' };
+      if (note.trim()) clean[fid].note = note;
+    }
+  }
+  const maxId = themes.reduce((m, t) => Math.max(m, t.id || 0), 0);
+  return { version: 2, updatedAt: Number(d.updatedAt) || 0, nextId: Math.max(Number(d.nextId) || 1, maxId + 1), themes, pictures: clean };
+}
+
+class ThemeStore {
+  constructor({ file, backupDir }) {
+    this.file = file;
+    this.backupDir = backupDir;
+    this.data = { version: 2, updatedAt: 0, nextId: 1, themes: [], pictures: {} };
+    this.onChange = null; // called after every change (used to save to kDrive)
+  }
+
+  load() {
+    try {
+      this.data = normalize(JSON.parse(fs.readFileSync(this.file, 'utf8')));
+    } catch (e) {
+      /* first run */
+    }
+    return this;
+  }
+
+  get isEmpty() {
+    return !this.data.themes.length && !Object.keys(this.data.pictures).length;
+  }
+
+  _write() {
+    this._keyIndex = null;
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    let prev = null;
+    try {
+      prev = fs.readFileSync(this.file, 'utf8');
+    } catch (e) {
+      /* first save */
+    }
+    const json = JSON.stringify(this.data, null, 1);
+    const tmp = this.file + '.tmp';
+    fs.writeFileSync(tmp, json);
+    fs.renameSync(tmp, this.file);
+    if (prev && this.backupDir) {
+      const daily = path.join(this.backupDir, `themes-${new Date().toISOString().slice(0, 10)}.json`);
+      if (!fs.existsSync(daily)) this._writeBackup(daily, prev);
+    }
+  }
+
+  // a user change: stamp, save, tell listeners
+  save() {
+    this.data.updatedAt = Date.now();
+    this._write();
+    if (this.onChange) this.onChange();
+  }
+
+  snapshot(label) {
+    if (!this.backupDir || this.isEmpty) return;
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    this._writeBackup(path.join(this.backupDir, `themes-before-${label}-${stamp}.json`), JSON.stringify(this.data, null, 1));
+  }
+
+  _writeBackup(file, json) {
+    try {
+      fs.mkdirSync(this.backupDir, { recursive: true });
+      fs.writeFileSync(file, json);
+      const all = fs
+        .readdirSync(this.backupDir)
+        .filter((n) => /^themes-.*\.json$/.test(n))
+        .map((n) => ({ n, t: fs.statSync(path.join(this.backupDir, n)).mtimeMs }))
+        .sort((a, b) => a.t - b.t);
+      while (all.length > 40) fs.unlinkSync(path.join(this.backupDir, all.shift().n));
+    } catch (e) {
+      /* a failed backup must never block saving */
+    }
+  }
+
+  get themes() {
+    return this.data.themes.map((t) => ({ id: t.id, name: t.name, color: t.color, predefined: false }));
+  }
+
+  // Which stored entry belongs to this file? Same ID first, else same session folder + file name.
+  // Used when browsing the Google Drive copy: its files have other IDs but the same names.
+  resolveId(file) {
+    if (this.data.pictures[file.id]) return file.id;
+    if (!this._keyIndex) {
+      this._keyIndex = new Map();
+      for (const [id, p] of Object.entries(this.data.pictures)) if (p.name) this._keyIndex.set(p.session + '/' + p.name, Number(id));
+    }
+    const hit = this._keyIndex.get(file.session + '/' + file.name);
+    return hit !== undefined ? hit : file.id;
+  }
+
+  tagsOf(fileId) {
+    const p = this.data.pictures[fileId];
+    return p ? p.themes : [];
+  }
+
+  noteOf(fileId) {
+    const p = this.data.pictures[fileId];
+    return (p && p.note) || '';
+  }
+
+  _keepOrDrop(id, p) {
+    if (p.themes.length || (p.note && p.note.trim())) this.data.pictures[id] = p;
+    else delete this.data.pictures[id];
+  }
+
+  // file: { id, name, session }
+  setNote(file, text) {
+    text = String(text || '');
+    const before = this.noteOf(file.id);
+    if ((text.trim() ? text : '') === before) return; // nothing changed
+    const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
+    cur.name = file.name || cur.name;
+    cur.session = file.session || cur.session;
+    if (text.trim()) cur.note = text;
+    else delete cur.note;
+    this._keepOrDrop(file.id, cur);
+    this.save();
+  }
+
+  create(name, color) {
+    name = String(name || '').trim();
+    if (!name) throw new Error('Type a name first.');
+    if (this.data.themes.some((t) => t.name.toLowerCase() === name.toLowerCase())) throw new Error('“' + name + '” already exists.');
+    const t = { id: this.data.nextId++, name, color: color || '#5b9cf5' };
+    this.data.themes.push(t);
+    this.save();
+    return t;
+  }
+
+  update(id, { name, color }) {
+    const t = this.data.themes.find((x) => x.id === id);
+    if (!t) throw new Error('Theme not found');
+    if (name) {
+      name = String(name).trim();
+      if (this.data.themes.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) throw new Error('“' + name + '” already exists.');
+      t.name = name;
+    }
+    if (color) t.color = color;
+    this.save();
+  }
+
+  remove(id) {
+    this.snapshot('delete');
+    this.data.themes = this.data.themes.filter((t) => t.id !== id);
+    for (const k of Object.keys(this.data.pictures)) {
+      const p = this.data.pictures[k];
+      p.themes = p.themes.filter((x) => x !== id);
+      this._keepOrDrop(k, p);
+    }
+    this.save();
+  }
+
+  // files: [{ id, name, session }]
+  set(themeId, files, on) {
+    if (!this.data.themes.some((t) => t.id === themeId)) throw new Error('Theme not found');
+    for (const f of files) {
+      const cur = this.data.pictures[f.id] || { themes: [], name: f.name || '', session: f.session || '' };
+      cur.name = f.name || cur.name;
+      cur.session = f.session || cur.session;
+      if (on && cur.themes.indexOf(themeId) < 0) cur.themes = cur.themes.concat([themeId]);
+      if (!on) cur.themes = cur.themes.filter((x) => x !== themeId);
+      this._keepOrDrop(f.id, cur);
+    }
+    this.save();
+  }
+
+  // After reading kDrive: pictures whose ID is gone (copied / re-uploaded) are found again
+  // by session folder + file name. Also refreshes stored names. Returns how many were reconnected.
+  relink(allFiles) {
+    const byId = new Map(allFiles.map((f) => [String(f.id), f]));
+    const byKey = new Map();
+    for (const f of allFiles) byKey.set(f.session + '/' + f.name, f);
+    let moved = 0;
+    let touched = false;
+    for (const [fid, p] of Object.entries(this.data.pictures)) {
+      const live = byId.get(fid);
+      if (live) {
+        if (live.name !== p.name || live.session !== p.session) {
+          p.name = live.name;
+          p.session = live.session;
+          touched = true;
+        }
+        continue;
+      }
+      const match = p.name && byKey.get(p.session + '/' + p.name);
+      if (match && String(match.id) !== fid) {
+        const cur = this.data.pictures[match.id];
+        if (!cur) this.data.pictures[match.id] = p;
+        else {
+          // tagged in two places (e.g. on the Google copy and on kDrive): keep both
+          cur.themes = cur.themes.concat(p.themes.filter((t) => cur.themes.indexOf(t) < 0));
+          if (p.note && p.note !== cur.note) cur.note = cur.note ? cur.note + '\n' + p.note : p.note;
+        }
+        delete this.data.pictures[fid];
+        moved++;
+      }
+    }
+    if (moved) this.save();
+    else if (touched) this._write(); // names only: no new timestamp, no upload needed
+    return moved;
+  }
+
+  toText() {
+    return JSON.stringify(this.data, null, 1);
+  }
+
+  // Replace everything with data from kDrive or a backup file (a copy of the current state is kept).
+  replaceWith(text, label, { keepTimestamp = true } = {}) {
+    const d = normalize(JSON.parse(text));
+    this.snapshot(label);
+    this.data = d;
+    if (!keepTimestamp) this.data.updatedAt = Date.now();
+    this._write();
+    if (!keepTimestamp && this.onChange) this.onChange();
+  }
+
+  exportJson() {
+    return JSON.stringify(Object.assign({ exportedAt: new Date().toISOString() }, this.data), null, 1);
+  }
+
+  importJson(text) {
+    this.replaceWith(text, 'import', { keepTimestamp: false });
+  }
+}
+
+module.exports = { ThemeStore, normalize };

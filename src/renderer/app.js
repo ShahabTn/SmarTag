@@ -1,0 +1,2051 @@
+/* SmarTag — window UI (plain JS, no framework). Talks to kDrive only through window.api. */
+(function () {
+  'use strict';
+
+  const api = window.api;
+  const root = document.getElementById('root');
+  const PALETTE = ['#5b9cf5', '#f5b942', '#5fd17a', '#c58af9', '#f2766b', '#4fc6c9', '#c3cad6', '#f78fc4', '#a3d65c', '#ff9f5a'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  const S = {
+    mode: 'loading', // loading | setup | app
+    status: null,
+    snap: { sessions: [], files: {}, categories: [] },
+    view: 'session', // session | theme | untagged | manage | settings
+    sid: null,
+    tids: [],
+    sel: new Set(),
+    anchor: null,
+    q: '',
+    queue: 0,
+    sync: null,
+    picker: null,
+    noteDraft: {},
+    undo: [],
+    confirmMark: null,
+    confirmUndo: false,
+    rate: 1,
+    google: null,
+    gpick: null,
+    pairDraft: null,
+    cmp: null,
+    cmpBusy: null,
+    cmpProgress: '',
+    pendingSeek: null,
+    noteQ: '',
+    progress: null,
+    busy: false,
+    viewer: null,
+    newName: '',
+    newColor: PALETTE[0],
+    formError: '',
+    confirmDel: null,
+    cache: null,
+    toast: null,
+    visibleIds: [],
+    setup: { step: 1, token: '', drives: [], driveId: '', driveName: '', crumbs: [], dirs: [], error: '', loading: false },
+  };
+
+  // ---------- helpers ----------
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const plural = (n, w, many) => n + ' ' + (n === 1 ? w : many || w + 's');
+  const isVid = (f) => f && f.kind === 'video';
+  function countLabel(files) {
+    const v = files.filter(isVid).length;
+    const p = files.length - v;
+    return [p ? plural(p, 'picture') : '', v ? plural(v, 'video') : ''].filter(Boolean).join(' · ') || '0 pictures';
+  }
+  const VIDEO_TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo' };
+  const videoType = (name) => VIDEO_TYPES[(String(name).split('.').pop() || '').toLowerCase()] || 'video/mp4';
+
+  // "01:28:00" -> 5280, "2:12" -> 132
+  function parseTime(t) {
+    const p = t.split(':').map(Number);
+    return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+  }
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s2 = sec % 60;
+    const pad = (x) => String(x).padStart(2, '0');
+    return h ? `${pad(h)}:${pad(m)}:${pad(s2)}` : `${pad(m)}:${pad(s2)}`;
+  }
+  const TIME_RE = /\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b/g;
+  // time marks in a note: [{ t: seconds, label: '01:28:00', text: 'rest of the line' }]
+  function timeMarks(note) {
+    const out = [];
+    String(note || '').split('\n').forEach((line, i) => {
+      const found = line.match(TIME_RE);
+      if (!found) return;
+      found.forEach((tm) => {
+        const text = line.replace(TIME_RE, '').replace(/^[\s\-–:|\]\[]+/, '').trim();
+        out.push({ t: parseTime(tm), label: tm, text, line: i });
+      });
+    });
+    return out;
+  }
+
+  let byId = new Map(); // fileId -> { f, sid }
+  function reindex() {
+    byId = new Map();
+    for (const [sid, list] of Object.entries(S.snap.files || {})) for (const f of list) byId.set(f.id, { f, sid: Number(sid) });
+  }
+
+  function visPrefs() {
+    try {
+      return JSON.parse(localStorage.getItem('themeVisibility') || '{}');
+    } catch (e) {
+      return {};
+    }
+  }
+  function setVis(id, on) {
+    const v = visPrefs();
+    v[id] = on;
+    try {
+      localStorage.setItem('themeVisibility', JSON.stringify(v));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  const isVisible = (c) => {
+    const v = visPrefs()[c.id];
+    return v === undefined ? !c.predefined : v;
+  };
+  const cats = () => S.snap.categories || [];
+  const visCats = () => cats().filter(isVisible);
+  const cat = (id) => cats().find((c) => c.id === id);
+  const session = (id) => S.snap.sessions.find((s) => s.id === id);
+  const chipStyle = (c) => `background:${c.color}24;color:${c.color};border:1px solid ${c.color}55`;
+
+  function sessionDate(name) {
+    const m = /^\d+_(\d{2})(\d{2})(\d{2})/.exec(name || '');
+    if (!m) return '';
+    const mo = Number(m[2]);
+    if (mo < 1 || mo > 12) return '';
+    return MONTHS[mo - 1] + ' ' + Number(m[3]) + ', 20' + m[1];
+  }
+
+  function noteCount() {
+    let n = 0;
+    byId.forEach(({ f }) => {
+      if (f.note) n++;
+    });
+    return n;
+  }
+
+  function renderAllNotes() {
+    const blocks = [];
+    const ids = [];
+    // videos first, then pictures; inside: in session order
+    for (const want of ['video', 'image']) {
+      for (const s of S.snap.sessions) {
+        for (const f of S.snap.files[s.id] || []) {
+          if (!f.note || (f.kind || 'image') !== want) continue;
+          ids.push(f.id);
+          const lines = f.note.split('\n').filter((l) => l.trim());
+          const body = lines
+            .map((line) => {
+              const tm = line.match(TIME_RE);
+              if (tm && isVid(f)) {
+                const rest = line.replace(TIME_RE, '').replace(/^[\s\-–:|\]\[]+/, '').trim();
+                return `<button class="mark" data-action="open-at" data-id="${f.id}" data-t="${parseTime(tm[0])}" title="Open the video at ${esc(tm[0])}"><b>${esc(tm[0])}</b>${rest ? ' ' + esc(rest) : ''}</button>`;
+              }
+              return `<div class="note-plain">${esc(line)}</div>`;
+            })
+            .join('');
+          blocks.push(`
+          <div class="nblock">
+            <button class="nthumb" data-action="open-at" data-id="${f.id}" aria-label="Open ${esc(f.name)}"><img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}">${isVid(f) ? '<span class="vbadge"><svg width="10" height="10" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></span>' : ''}</button>
+            <div class="nbody">
+              <div class="nname"><b>${esc(f.name)}</b> <span class="hint">${esc(s.name)}</span></div>
+              <div class="marks">${body}</div>
+            </div>
+          </div>`);
+        }
+      }
+    }
+    S.visibleIds = ids;
+    return blocks.length ? blocks.join('') : '<div class="empty">No notes yet. Open a video (click its grey area) and write in NOTES.</div>';
+  }
+
+  function countTheme(id) {
+    let n = 0;
+    byId.forEach(({ f }) => {
+      if (f.categories.indexOf(id) >= 0) n++;
+    });
+    return n;
+  }
+  function untaggedCount() {
+    const vis = new Set(visCats().map((c) => c.id));
+    let n = 0;
+    byId.forEach(({ f }) => {
+      if (!f.categories.some((c) => vis.has(c))) n++;
+    });
+    return n;
+  }
+
+  let toastTimer = null;
+  function toast(msg, bad, action) {
+    S.toast = { msg, bad: !!bad, action: action || null };
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      S.toast = null;
+      render();
+    }, bad ? 6000 : action ? 6000 : 2500);
+    render();
+  }
+
+  // ---------- rendering ----------
+
+  function render() {
+    const active = document.activeElement;
+    const focusKey = active && active.dataset ? active.dataset.focus : null;
+    const selStart = active && 'selectionStart' in active ? active.selectionStart : null;
+    const content = document.getElementById('content');
+    const scroll = content ? content.scrollTop : 0;
+    const playing = document.getElementById('player');
+    const vside = document.querySelector('.v-side');
+    const vsideScroll = vside ? vside.scrollTop : 0;
+
+    let html = '';
+    if (S.mode === 'loading') html = '<div class="center-msg">Loading…</div>';
+    else if (S.mode === 'setup') html = renderSetup();
+    else html = renderApp();
+    if (S.toast) html += `<div class="toast ${S.toast.bad ? 'bad' : ''}" role="status">${esc(S.toast.msg)}${S.toast.action ? ` <button class="btn small" data-action="${S.toast.action}" style="margin-left:10px">↶ Undo</button>` : ''}</div>`;
+    root.innerHTML = html;
+
+    const c2 = document.getElementById('content');
+    if (c2) c2.scrollTop = scroll;
+    // put the same video element back (keeps playing), or create it for a new video
+    const slot = document.getElementById('vidslot');
+    if (slot) {
+      if (playing && playing.dataset.id === slot.dataset.id) slot.appendChild(playing);
+      else {
+        const v = document.createElement('video');
+        v.id = 'player';
+        v.dataset.id = slot.dataset.id;
+        v.controls = true;
+        v.autoplay = true;
+        v.muted = true; // always starts muted
+        v.preload = 'auto';
+        v.src = slot.dataset.src;
+        const seekTo = S.pendingSeek && S.pendingSeek.id === Number(slot.dataset.id) ? S.pendingSeek.t : null;
+        S.pendingSeek = null;
+        v.addEventListener('loadedmetadata', () => {
+          v.playbackRate = S.rate;
+          if (seekTo !== null) v.currentTime = seekTo;
+        });
+        v.addEventListener('ratechange', () => {
+          if (v.playbackRate !== S.rate) {
+            S.rate = v.playbackRate;
+            syncSpeedButtons();
+          }
+        });
+        v.addEventListener('error', () => {
+          const m = document.getElementById('vidmsg');
+          if (m) m.textContent = 'This video could not be played here (format not supported by the player, or no connection).';
+        });
+        slot.appendChild(v);
+      }
+    }
+    const vs2 = document.querySelector('.v-side');
+    if (vs2) vs2.scrollTop = vsideScroll;
+    if (focusKey) {
+      const el = root.querySelector(`[data-focus="${focusKey}"]`);
+      if (el) {
+        el.focus();
+        if (selStart !== null && el.setSelectionRange) {
+          try {
+            el.setSelectionRange(selStart, selStart);
+          } catch (e) {
+            /* ignore */
+          }
+        }
+      }
+    }
+  }
+
+  // ----- setup -----
+
+  function renderSetup() {
+    const st = S.setup;
+    const steps = ['Token', 'Drive', 'Folder'].map((t, i) => (i + 1 === st.step ? `<b>${i + 1}. ${t}</b>` : `${i + 1}. ${t}`)).join(' · ');
+    let body = '';
+    if (st.step === 1) {
+      body = `
+      <div class="panel">
+        <div class="field">Connect kDrive with an API token
+          <ol class="how">
+            <li>Open <b>manager.infomaniak.com</b> and sign in</li>
+            <li>Profile (top right) → <b>Developer</b> → <b>API tokens</b></li>
+            <li>Create a token, add the scope <b>drive</b>, copy it</li>
+          </ol>
+        </div>
+        <label class="field">API token
+          <input type="password" data-focus="token" id="tokenInput" value="${esc(st.token)}" placeholder="Paste your token here" autocomplete="off">
+        </label>
+        <div class="row">
+          <button class="btn primary" data-action="setup-connect" ${st.loading ? 'disabled' : ''}>${st.loading ? 'Checking…' : 'Connect'}</button>
+          <button class="btn" data-action="open-web">Open kDrive in browser</button>
+        </div>
+        ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
+        <div class="hint">The app only reads your pictures. The one thing it writes to kDrive is its own themes file (_SmarTag-themes.json) — pictures, folders, comments and categories are never changed. The token stays on this Mac, encrypted in your Keychain.</div>
+      </div>`;
+    } else if (st.step === 2) {
+      const prev = S.status && S.status.driveId && S.status.rootId
+        ? `<div class="panel" style="border-color:#f5c542"><div class="field">Continue where you were?</div>
+            <div class="hint">${esc(S.status.driveName || 'kDrive')} · ${esc(S.status.rootPath || '')}</div>
+            <div class="row"><button class="btn primary" data-action="setup-previous">Use this folder again</button></div></div>`
+        : '';
+      const list = st.drives.length
+        ? `<div class="dirs">${st.drives.map((d) => `<button data-action="setup-drive" data-id="${d.id}" data-name="${esc(d.name)}"><span class="dot" style="background:#5b9cf5"></span>${esc(d.name)} <span class="hint">#${d.id}</span></button>`).join('')}</div>`
+        : `<div class="hint">No drive list came back. Type your drive number instead — it's in the kDrive web address, after <b>/drive/</b>.</div>`;
+      body = `
+      ${prev}
+      <div class="panel">
+        <div class="field">Which kDrive?</div>
+        ${list}
+        <div class="row">
+          <input class="inp" data-focus="driveId" id="driveIdInput" placeholder="Drive number, e.g. 123456" value="${esc(st.driveId)}" style="width:240px">
+          <button class="btn" data-action="setup-drive-manual" ${st.loading ? 'disabled' : ''}>Use this number</button>
+        </div>
+        ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
+        <div class="row"><button class="btn small" data-action="setup-back">← Back</button></div>
+      </div>`;
+    } else {
+      const crumbs = st.crumbs.map((c, i) => (i < st.crumbs.length - 1 ? `<button data-action="setup-crumb" data-i="${i}">${esc(c.name)}</button><span class="hint">›</span>` : `<b>${esc(c.name)}</b>`)).join('');
+      const dirs = st.loading
+        ? '<div class="hint" style="padding:14px">Loading folders…</div>'
+        : st.dirs.length
+          ? st.dirs.map((d) => `<button data-action="setup-enter" data-id="${d.id}" data-name="${esc(d.name)}">📁 ${esc(d.name)}</button>`).join('')
+          : '<div class="hint" style="padding:14px">No sub-folders here.</div>';
+      const here = st.crumbs[st.crumbs.length - 1];
+      const note = !st.loading && st.images
+        ? `<div class="hint" style="color:#f5c542">This folder holds ${plural(st.images, 'picture or video', 'pictures or videos')} itself — it looks like <b>one session</b>. To see all sessions, go one level up and use the folder that contains them (or use this one: it then shows as a single session).</div>`
+        : '';
+      body = `
+      <div class="panel">
+        <div class="field">${st.mode === 'pair' ? 'Step 1 of 2 — pick the <b>kDrive</b> folder to check (e.g. 02_Lectures (1-30))' : st.mode === 'add' ? 'Pick a folder to add — for example your videos folder' : 'Pick the folder that holds your session folders'}
+          <span class="hint" style="font-weight:400">Example: <b>01_Pictures (1-30)</b> — each folder inside it (01_260103, 02_260105 …) becomes one session.</span>
+        </div>
+        <div class="crumbs">${crumbs}</div>
+        <div class="dirs">${dirs}</div>
+        ${note}
+        <div class="row">
+          <button class="btn primary" data-action="setup-save" ${st.loading || st.crumbs.length < 2 ? 'disabled' : ''}>${st.mode === 'pair' ? 'Next: Google Drive folder for' : st.mode === 'add' ? 'Add' : 'Use'} “${esc(here ? here.name : '')}”</button>
+          ${st.changing ? '<button class="btn small" data-action="setup-cancel">Cancel</button>' : '<button class="btn small" data-action="setup-back">← Back</button>'}
+        </div>
+        ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
+      </div>`;
+    }
+    return `<div class="setup"><div class="setup-in"><h1><img src="logo.svg" alt="" class="logo big">SmarTag</h1><div class="steps">${steps}</div>${body}</div></div>`;
+  }
+
+  // ----- main app -----
+
+  function renderApp() {
+    return `<div class="app">${renderSide()}<main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}`;
+  }
+
+  function statusText() {
+    if (S.progress) {
+      const p = S.progress;
+      if (p.step === 'pictures') return `Reading ${p.name} (${p.done + 1}/${p.total})…`;
+      if (p.step === 'sessions') return 'Reading session folders…';
+      return 'Reading themes…';
+    }
+    if (S.busy) return 'Saving…';
+    if (S.queue > 0) return `Loading ${plural(S.queue, 'picture')}…`;
+    return S.snap.updatedAt ? 'Up to date' : '';
+  }
+
+  function syncText() {
+    if (!S.sync || !S.sync.text) return '';
+    const icon = { ok: '✓', saving: '↑', pending: '↑', syncing: '↻', error: '!' }[S.sync.state] || '';
+    return icon + ' ' + S.sync.text;
+  }
+
+  function renderSide() {
+    const roots = S.snap.roots || [];
+    const ROOT_COLORS = ['#5b9cf5', '#c58af9', '#4fc6c9', '#f5b942', '#5fd17a', '#f78fc4'];
+    const rootColor = (rid) => ROOT_COLORS[Math.max(0, roots.findIndex((r) => r.id === rid)) % ROOT_COLORS.length];
+    const ICON_PIC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>';
+    const ICON_VID = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>';
+    const navFor = (s) => {
+      const col = rootColor(s.rootId);
+      const on = S.view === 'session' && S.sid === s.id;
+      const allVid = s.count > 0 && s.videos === s.count;
+      return `<button class="nav sess ${on ? 'on' : ''}" data-action="open-session" data-id="${s.id}" style="--c:${col}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span><span class="n">${s.count}</span></button>`;
+    };
+    const sessions = roots.length > 1
+      ? roots
+          .map((r) => {
+            const list = S.snap.sessions.filter((s) => s.rootId === r.id);
+            if (list.length === 1 && list[0].id === r.id) return navFor(list[0]); // folder is itself one session: name once
+            return `<div class="root-head" title="${esc(r.name)}" style="color:${rootColor(r.id)}">${esc(r.name)}</div>` + (list.map(navFor).join('') || '<div class="hint" style="padding:0 8px">empty</div>');
+          })
+          .join('')
+      : S.snap.sessions.map(navFor).join('');
+    const themes = visCats()
+      .map((c) => `<button class="nav ${S.view === 'theme' && S.tids.length === 1 && S.tids[0] === c.id ? 'on' : ''}" data-action="open-theme" data-id="${c.id}"><span class="dot" style="background:${esc(c.color)}"></span><span class="grow">${esc(c.name)}</span><span class="cnt" title="${plural(countTheme(c.id), 'item')} with this theme">${countTheme(c.id)}</span></button>`)
+      .join('');
+    const st = statusText();
+    return `
+    <aside class="side">
+      <div class="side-scroll">
+        <div class="brand"><b><img src="logo.svg" alt="" class="logo">SmarTag</b>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}<span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span></div>
+        <div class="sec">
+          <div class="sec-head"><span>SESSIONS</span><span>${S.snap.sessions.length}</span></div>
+          ${sessions || '<div class="hint" style="padding:0 8px">No sessions yet</div>'}
+        </div>
+        <div class="sec">
+          <div class="sec-head"><span>THEMES</span><span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>
+          ${themes ? `<div class="side-themes tb-${themeLayout()}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}
+          <button class="nav ${S.view === 'untagged' ? 'on' : ''}" data-action="open-untagged" style="margin-top:6px"><span class="dot dot-empty"></span><span class="grow">Untagged</span><span class="n">${untaggedCount()}</span></button>
+        </div>
+      </div>
+      <div class="side-foot">
+        <div class="status ${S.progress || S.busy || S.queue ? 'busy' : ''}" id="netStatus">${esc(st)}</div>
+        <div class="status sync ${S.sync ? 'st-' + S.sync.state : ''}" id="syncStatus" title="Your themes are saved on this Mac and in kDrive (_SmarTag-themes.json)">${esc(syncText())}</div>
+        <div class="foot-row">
+          <button class="btn small" data-action="refresh" ${S.progress ? 'disabled' : ''} title="Check kDrive for new sessions and pictures">↻ Refresh</button>
+          <button class="btn small ${S.view === 'settings' ? 'primary' : ''}" data-action="open-settings">Settings</button>
+        </div>
+      </div>
+    </aside>`;
+  }
+
+  function currentGroups() {
+    if (S.view === 'session') {
+      const s = session(S.sid);
+      if (!s) return [];
+      return [{ head: null, files: S.snap.files[s.id] || [] }];
+    }
+    const vis = new Set(visCats().map((c) => c.id));
+    const nq = S.noteQ.toLowerCase();
+    const match =
+      S.view === 'untagged'
+        ? (f) => !f.categories.some((c) => vis.has(c))
+        : S.view === 'notes'
+          ? (f) => (f.note || '').toLowerCase().includes(nq) || f.name.toLowerCase().includes(nq)
+          : (f) => S.tids.length > 0 && S.tids.every((t) => f.categories.indexOf(t) >= 0);
+    return S.snap.sessions
+      .map((s) => {
+        const files = (S.snap.files[s.id] || []).filter(match);
+        const d = sessionDate(s.name);
+        return { head: { title: s.name, meta: (d ? d + ' · ' : '') + countLabel(files) }, files };
+      })
+      .filter((g) => g.files.length);
+  }
+
+  function renderMain() {
+    if (S.view === 'manage') return renderTop('Your themes', 'Saved on this Mac and in one file in kDrive (_SmarTag-themes.json). Pictures, comments and categories are never changed.', '') + `<div class="content" id="content">${renderManage()}</div>`;
+    if (S.view === 'settings') return renderTop('Settings', '', '') + `<div class="content" id="content">${renderSettings()}</div>`;
+    if (S.view === 'compare') {
+      const pr = S.cmp && S.cmp.pair;
+      return renderTop('Backup check', pr ? `kDrive: ${pr.kPath}  ↔  Google Drive: ${pr.gPath}` + (S.cmp.result ? ' · ' + new Date(S.cmp.result.at).toLocaleString() : '') : '', '') + `<div class="content" id="content">${renderCompare()}</div>`;
+    }
+    if (S.view === 'allnotes') return renderTop('All notes', `${plural(noteCount(), 'video or picture', 'videos and pictures')} with notes · click a time to open the video right there`, '') + `<div class="content" id="content">${renderAllNotes()}</div>`;
+
+    const groups = currentGroups();
+    S.visibleIds = [];
+    groups.forEach((g) => g.files.forEach((f) => S.visibleIds.push(f.id)));
+    const total = S.visibleIds.length;
+
+    let title = '';
+    let sub = '';
+    let right = '';
+    if (S.view === 'session') {
+      const s = session(S.sid);
+      title = s ? esc(s.name) : 'No session';
+      const d = s ? sessionDate(s.name) : '';
+      sub = countLabel(s ? S.snap.files[s.id] || [] : []) + (d ? ' · ' + d : '');
+      const used = new Map();
+      (s ? S.snap.files[s.id] || [] : []).forEach((f) => f.categories.forEach((c) => used.set(c, (used.get(c) || 0) + 1)));
+      const chips = [...used.keys()].map(cat).filter((c) => c && isVisible(c)).map((c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)} <span class="ccnt">${used.get(c.id)}</span></span>`).join('');
+      right = chips ? `<div class="row"><span class="hint">Topics in this session:</span><div class="chips">${chips}</div></div>` : '';
+    } else if (S.view === 'untagged') {
+      title = 'Untagged';
+      sub = `${plural(total, 'item')} in ${plural(groups.length, 'session')} · no theme yet`;
+    } else if (S.view === 'notes') {
+      title = '“' + esc(S.noteQ) + '” in notes';
+      sub = `${plural(total, 'item')} from ${plural(groups.length, 'session')} · no theme with this name, so notes and file names were searched`;
+    } else {
+      const cs = S.tids.map(cat).filter(Boolean);
+      title = cs.map((c) => `<span class="dot" style="width:14px;height:14px;background:${esc(c.color)}"></span>${esc(c.name)}`).join(' <span class="hint">+</span> ');
+      sub = `${plural(total, 'item')} from ${plural(groups.length, 'session')} · oldest first`;
+    }
+
+    let body;
+    if (!groups.length || !total) {
+      body = `<div class="empty">${S.view === 'session' ? (S.snap.sessions.length ? 'Nothing in this session.' : 'No sessions found in this folder.<br><br><button class="btn primary" data-action="change-folder">Change folder</button>') : 'Nothing here yet.'}</div>`;
+    } else {
+      body = groups
+        .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span></div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
+        .join('');
+    }
+    body += `<div class="hint">Click the picture = select · Shift-click = range · ⌘A = all · Click the grey area = open (videos play, with notes) · Type a theme number (1 2 = theme 12) · T = find theme by name · Esc = clear</div>`;
+    return renderTop(title, sub, right) + renderToolbar() + `<div class="content" id="content">${body}</div>`;
+  }
+
+  function renderTop(title, sub, right) {
+    return `
+    <div class="top">
+      <div class="search-row">
+      <label class="search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9a9ca3" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <span class="sr">Search themes</span>
+        <input id="search" data-focus="search" value="${esc(S.q)}" placeholder="Search a theme (psp · psp + smt) or words in your notes" autocomplete="off">
+      </label>
+      <button class="notes-btn ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All your notes (videos and pictures)" aria-label="All notes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Notes</span>${noteCount() ? `<span class="nb">${noteCount()}</span>` : ''}</button>
+      </div>
+      <div class="head"><div><h1>${title}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>${right}</div>
+    </div>`;
+  }
+
+  // how theme lists are shown: 'chips' (small pills, many per row), 'cols' (2 columns), 'list' (one per row)
+  function themeLayout() {
+    try {
+      return localStorage.getItem('themeLayout') || 'chips';
+    } catch (e) {
+      return 'chips';
+    }
+  }
+
+  function layoutSwitch() {
+    const cur = themeLayout();
+    const icons = {
+      chips: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="3"/><rect x="13" y="4" width="8" height="6" rx="3"/><rect x="3" y="14" width="11" height="6" rx="3"/><rect x="16" y="14" width="5" height="6" rx="2.5"/></svg>',
+      cols: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>',
+      list: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
+    };
+    const labels = { chips: 'Small chips', cols: 'Two columns', list: 'List' };
+    return `<span class="seg" role="group" aria-label="Theme layout">${['chips', 'cols', 'list']
+      .map((k) => `<button class="seg-b ${cur === k ? 'on' : ''}" data-action="set-layout" data-layout="${k}" title="${labels[k]}" aria-label="${labels[k]}" aria-pressed="${cur === k}">${icons[k]}</button>`)
+      .join('')}</span>`;
+  }
+
+  function keysOn() {
+    try {
+      return localStorage.getItem('numberKeys') !== '0';
+    } catch (e) {
+      return true;
+    }
+  }
+
+  function keysToggle() {
+    const on = keysOn();
+    return `<button class="keys-toggle ${on ? 'on' : ''}" data-action="toggle-keys" aria-pressed="${on}" title="${on ? 'Number keys tag the selected pictures. Click to turn off.' : 'Number keys are off. Click to turn on.'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Number keys <b>${on ? 'ON' : 'OFF'}</b></button>`;
+  }
+
+  function barShown() {
+    try {
+      return localStorage.getItem('showTagBar') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function renderToolbar() {
+    const n = S.sel.size;
+    const ids = [...S.sel];
+    if (!barShown()) {
+      return `
+    <div class="top" id="tbwrap" style="padding-top:10px"><div class="toolbar slim">
+      ${keysToggle()}
+      <span class="lbl ${n ? 'on' : ''}">${n ? plural(n, 'item') + ' selected — ' + (keysOn() ? 'type a theme number or press T' : 'press T to tag') : 'Click pictures to select them, then ' + (keysOn() ? 'type a theme number or press T' : 'press T')}</span>
+      <span class="spacer"></span>
+      ${undoControl()}
+      <button class="btn small" data-action="select-all">Select all</button>
+      ${n ? '<button class="btn small" data-action="clear-sel">Clear</button>' : ''}
+      <button class="btn small" data-action="toggle-bar" title="Show a button for every theme">Show tag buttons</button>
+    </div></div>`;
+    }
+    const btns = visCats()
+      .map((c, i) => {
+        const on = n > 0 && ids.every((id) => byId.has(id) && byId.get(id).f.categories.indexOf(c.id) >= 0);
+        const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${c.color};border:1px solid ${c.color}66`;
+        return `<button class="tb" style="${style}" data-action="apply" data-id="${c.id}" ${n && !S.busy ? '' : 'disabled'}><span class="k">${i + 1}</span>${esc(c.name)}</button>`;
+      })
+      .join('');
+    return `
+    <div class="top" id="tbwrap" style="padding-top:14px"><div class="toolbar">
+      ${keysToggle()}
+      <span class="lbl ${n ? 'on' : ''}">${n ? plural(n, 'item') + ' selected → tag as:' : 'Select pictures or videos, then press a theme:'}</span>
+      ${btns || '<span class="hint">Create themes first (+ New / Edit)</span>'}
+      <span class="spacer"></span>
+      ${undoControl()}
+      <button class="btn small" data-action="select-all">Select all</button>
+      ${n ? '<button class="btn small" data-action="clear-sel">Clear</button>' : ''}
+      <button class="btn small" data-action="toggle-bar">Hide tag buttons</button>
+    </div></div>`;
+  }
+
+  function card(f) {
+    const sel = S.sel.has(f.id);
+    const chips = f.categories
+      .map(cat)
+      .filter((c) => c && isVisible(c))
+      .map((c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)}</span>`)
+      .join('');
+    return `
+    <div class="card ${sel ? 'sel' : ''}" data-action="card" data-id="${f.id}" tabindex="0" aria-label="${esc(f.name)} — click the picture to select, the grey area to open">
+      <div class="thumb" role="checkbox" aria-checked="${sel}" title="Click to select">
+        <div class="ph">${esc(f.name)}</div>
+        <img loading="lazy" decoding="async" draggable="false" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}">
+        ${isVid(f) ? '<span class="vbadge" aria-label="Video"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>VIDEO</span>' : ''}
+        ${'<span class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#131416" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>'}
+        <button class="open" data-action="view" data-id="${f.id}" aria-label="Open large"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
+      </div>
+      <div class="fname">${esc(f.name)}${f.sub ? ` <small>· ${esc(f.sub)}</small>` : ''}</div>
+      <div class="chips">${chips || '<span class="chip none">No theme</span>'}</div>
+      ${f.note ? `<div class="note-line" title="${esc(f.note)}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>${esc(f.note.split('\n')[0].slice(0, 60))}</div>` : ''}
+    </div>`;
+  }
+
+  function renderManage() {
+    const sw = PALETTE.map((c, i) => `<button class="sw ${S.newColor === c ? 'on' : ''}" style="background:${c}" data-action="new-color" data-color="${c}" aria-label="Color ${i + 1}"></button>`).join('');
+    const rows = cats()
+      .map((c) => {
+        const confirming = S.confirmDel === c.id;
+        return `
+        <div class="theme-row">
+          <button class="dotbtn" data-action="cycle-color" data-id="${c.id}" aria-label="Change color"><span style="background:${esc(c.color)}"></span></button>
+          <input class="rename" data-id="${c.id}" data-focus="rename-${c.id}" value="${esc(c.name)}" aria-label="Theme name">
+          <span class="meta">${plural(countTheme(c.id), 'picture')}</span>
+          <label class="toggle"><input type="checkbox" data-action="toggle-visible" data-id="${c.id}" ${isVisible(c) ? 'checked' : ''}> Show</label>
+          ${confirming
+            ? `<span class="err">Delete from the app?</span><button class="btn small danger" data-action="delete-yes" data-id="${c.id}">Yes</button><button class="btn small" data-action="delete-no">No</button>`
+            : `<button class="btn small danger" data-action="delete-ask" data-id="${c.id}">Delete</button>`}
+        </div>`;
+      })
+      .join('');
+    return `
+    <div class="panel">
+      <label class="field">New theme name
+        <input id="newName" data-focus="newName" value="${esc(S.newName)}" placeholder="e.g. FVG, Order block, London open" autocomplete="off">
+      </label>
+      <div class="row"><span class="hint" style="margin-right:4px">Color</span>${sw}</div>
+      <div class="row"><button class="btn primary" data-action="add-theme" ${S.busy ? 'disabled' : ''}>Add theme</button>${S.formError ? `<span class="err">${esc(S.formError)}</span>` : ''}</div>
+    </div>
+    <div class="sec-head" style="padding:0;max-width:760px"><span>YOUR THEMES · click the dot to change color · type to rename</span></div>
+    ${rows || '<div class="hint">No themes yet.</div>'}
+    <div class="hint" style="max-width:760px">“Show” hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>`;
+  }
+
+  function renderSourcePanel() {
+    const st = S.status || {};
+    const G = S.google || {};
+    const onG = st.source === 'google';
+    const groots = st.groots || [];
+    const pairsG = (G.pairs || []).filter((p) => !groots.some((r) => r.gid === p.gId));
+    return `
+    <div class="panel">
+      <div class="field">Library source</div>
+      <div class="hint">Normally SmarTag shows your kDrive. If kDrive is not available, switch to the <b>Google Drive copy</b>: you see the same folders and can tag the same way — themes and notes are matched by folder + file name. Changes made there stay on this Mac and go to kDrive when you switch back.</div>
+      <div class="seg big" role="group" aria-label="Library source">
+        <button class="seg-b wide ${!onG ? 'on' : ''}" data-action="set-source" data-source="kdrive" aria-pressed="${!onG}">kDrive</button>
+        <button class="seg-b wide ${onG ? 'on' : ''}" data-action="set-source" data-source="google" aria-pressed="${onG}" ${G.connected ? '' : 'disabled title="Sign in to Google first (Backup check below)"'}>Google Drive copy</button>
+      </div>
+      ${G.connected ? `
+        <div class="field" style="margin-top:4px">Google Drive library folders</div>
+        ${groots.map((r) => `<div class="row"><span>📁 ${esc(r.path)}</span><button class="btn small" data-action="groot-remove" data-gid="${esc(r.gid)}">Remove</button></div>`).join('') || '<div class="hint">None yet.</div>'}
+        <div class="row">
+          <button class="btn" data-action="groot-add">+ Add Google Drive folder</button>
+          ${pairsG.length ? `<button class="btn" data-action="groot-from-pairs">Use my backup-pair folders (${pairsG.length})</button>` : ''}
+        </div>` : '<div class="hint">Sign in to Google in “Backup check” below to use this.</div>'}
+    </div>`;
+  }
+
+  function renderBackupPanel() {
+    const G = S.google;
+    let body;
+    if (!G) body = '<div class="hint">Loading…</div>';
+    else if (!G.hasClient) {
+      body = `
+      <div class="hint">One-time setup: create a free Google “client ID” (about 5 minutes — the steps are in README.md, section <b>Google Drive</b>), then paste it here.</div>
+      <label class="field">Client ID<input id="gClientId" data-focus="gClientId" placeholder="…apps.googleusercontent.com" autocomplete="off"></label>
+      <label class="field">Client secret<input id="gClientSecret" data-focus="gClientSecret" type="password" placeholder="GOCSPX-…" autocomplete="off"></label>
+      <div class="row"><button class="btn primary" data-action="g-save-client">Save</button></div>`;
+    } else if (!G.connected) {
+      body = `
+      <div class="row"><button class="btn primary" data-action="g-login">Sign in with Google</button><span class="hint">Opens your browser. SmarTag asks for <b>read-only</b> access (it can view your files, never change or delete them).</span></div>
+      <div class="row"><button class="btn small" data-action="g-forget">Change client ID</button></div>`;
+    } else {
+      const pairs = G.pairs
+        .map((p) => {
+          const c = p.last && p.last.counts;
+          const badge = !c ? '<span class="chip none">not checked yet</span>'
+            : c.missing ? `<span class="chip bad">${c.missing} missing in Google Drive</span>`
+            : c.sizeDiff ? `<span class="chip warn">${c.sizeDiff} different size</span>`
+            : '<span class="chip good">✓ complete</span>';
+          const busy = S.cmpBusy === p.id;
+          return `
+          <div class="pair">
+            <div class="pair-paths"><span title="${esc(p.kPath)}">kDrive: <b>${esc(p.kPath.split(' / ').pop())}</b></span><span class="arrow">↔</span><span title="${esc(p.gPath)}">Google: <b>${esc(p.gPath.split(' / ').pop())}</b></span></div>
+            <div class="row">${badge}${p.last ? `<span class="hint">${new Date(p.last.at).toLocaleString()}</span>` : ''}</div>
+            <div class="row">
+              <button class="btn small primary" data-action="cmp-run" data-pid="${p.id}" ${S.cmpBusy ? 'disabled' : ''}>${busy ? 'Checking…' : 'Compare now'}</button>
+              ${p.last ? `<button class="btn small" data-action="cmp-show" data-pid="${p.id}">Show result</button>` : ''}
+              <button class="btn small" data-action="pair-remove" data-pid="${p.id}" ${busy ? 'disabled' : ''}>Remove</button>
+              ${busy ? `<span class="hint" id="cmpProgress">${esc(S.cmpProgress)}</span>` : ''}
+            </div>
+          </div>`;
+        })
+        .join('');
+      body = `
+      <div class="row"><span>Signed in to Google as <b>${esc(G.email || '…')}</b></span><button class="btn small" data-action="g-logout">Sign out</button></div>
+      ${pairs || '<div class="hint">No folder pairs yet.</div>'}
+      <div class="row"><button class="btn" data-action="pair-add">+ Add folder pair</button><span class="hint">e.g. kDrive “02_Lectures (1-30)” ↔ Google Drive “02_Lectures (1-30)”</span></div>`;
+    }
+    return `
+    <div class="panel">
+      <div class="field">Backup check — kDrive ↔ Google Drive</div>
+      <div class="hint">Finds pictures and videos that are in kDrive but <b>missing</b> (or a different size) in your Google Drive backup. Read-only on both sides: nothing is copied, changed or deleted.</div>
+      ${body}
+    </div>`;
+  }
+
+  function renderGPick() {
+    const g = S.gpick;
+    const here = g.crumbs[g.crumbs.length - 1];
+    const crumbs = g.crumbs.map((c, i) => (i < g.crumbs.length - 1 ? `<button data-action="gp-crumb" data-i="${i}">${esc(c.name)}</button><span class="hint">›</span>` : `<b>${esc(c.name)}</b>`)).join('');
+    const dirs = g.loading
+      ? '<div class="hint" style="padding:14px">Loading folders…</div>'
+      : g.dirs.length
+        ? g.dirs.map((d) => `<button data-action="gp-enter" data-gid="${esc(d.id)}" data-name="${esc(d.name)}">📁 ${esc(d.name)}</button>`).join('')
+        : '<div class="hint" style="padding:14px">No sub-folders here.</div>';
+    return `
+    <div class="picker-back"></div>
+    <div class="gpick" role="dialog" aria-label="Pick Google Drive folder">
+      ${g.mode === 'groot'
+        ? '<div class="field">Pick a <b>Google Drive</b> folder for your library</div><div class="hint">Use the copy of a kDrive library folder (same name), e.g. 02_Lectures (1-30).</div>'
+        : `<div class="field">Step 2 of 2 — pick the matching <b>Google Drive</b> folder</div><div class="hint">kDrive: ${esc(S.pairDraft ? S.pairDraft.kPath : '')}</div>`}
+      ${g.matches && g.matches.length && !g.browsing ? `
+        <div class="found">Found <b>“${esc(g.name)}”</b> in Google Drive${g.matches.length > 1 ? ` ${g.matches.length} times — pick the right one` : ''}:</div>
+        <div class="dirs">${g.matches.map((m) => `<button data-action="gp-match" data-gid="${esc(m.id)}" data-name="${esc(m.name)}" data-parent="${esc(m.parent)}">📁 ${esc(m.name)} <span class="hint">in ${esc(m.parent || 'My Drive')}</span></button>`).join('')}</div>
+        <div class="row"><button class="btn" data-action="gp-browse-instead">Choose another folder…</button><button class="btn" data-action="gp-cancel">Cancel</button></div>
+      </div>` : `
+      <div class="crumbs">${crumbs}</div>
+      <div class="dirs">${dirs}</div>
+      ${g.error ? `<div class="err">${esc(g.error)}</div>` : ''}
+      <div class="row"><button class="btn primary" data-action="gp-use" ${g.crumbs.length < 2 || g.loading ? 'disabled' : ''}>Use “${esc(here.name)}”</button><button class="btn" data-action="gp-cancel">Cancel</button></div>
+    </div>`}`;
+  }
+
+  function renderCompare() {
+    const c = S.cmp;
+    if (!c || !c.result) return '<div class="empty">No result yet.</div>';
+    const r = c.result;
+    const n = r.counts;
+    const MAX = 3000;
+    const table = (rows, cols, cls) =>
+      rows.length
+        ? `<table class="cmp-table ${cls}"><thead><tr>${cols.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows
+            .slice(0, MAX)
+            .map((row) => `<tr>${row.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`)
+            .join('')}</tbody></table>${rows.length > MAX ? `<div class="hint">… and ${rows.length - MAX} more (all are in the export)</div>` : ''}`
+        : '';
+    return `
+    <div class="cmp-chips">
+      <span class="cchip bad"><b>${n.missing}</b> missing in Google Drive</span>
+      <span class="cchip warn"><b>${n.sizeDiff}</b> different size</span>
+      <span class="cchip"><b>${n.onlyInGoogle}</b> only in Google Drive</span>
+      <span class="cchip good"><b>${n.ok}</b> of ${n.kFiles} OK</span>
+    </div>
+    <div class="row">
+      <button class="btn" data-action="cmp-run" data-pid="${c.pair.id}" ${S.cmpBusy ? 'disabled' : ''}>${S.cmpBusy ? 'Checking…' : 'Check again'}</button>
+      ${S.cmpBusy ? `<span class="hint" id="cmpProgress">${esc(S.cmpProgress)}</span>` : ''}
+    </div>
+    ${n.missing === 0 && n.sizeDiff === 0 ? '<div class="cmp-ok">✓ Every file in this kDrive folder is in Google Drive with the same size.</div>' : ''}
+    ${n.missingDirs ? `<h3 class="cmp-h bad">Whole folders missing in Google Drive (${n.missingDirs})</h3>${table(r.missingDirs.map((d) => [d]), ['Folder'], 'bad')}` : ''}
+    ${n.missing ? `<h3 class="cmp-h bad">Missing in Google Drive (${n.missing})</h3>${table(r.missing.map((f) => [f.path, fmtSize(f.size)]), ['File', 'Size in kDrive'], 'bad')}` : ''}
+    ${n.sizeDiff ? `<h3 class="cmp-h warn">Different size (${n.sizeDiff}) — the Google copy may be broken or older</h3>${table(r.sizeDiff.map((f) => [f.path, fmtSize(f.kSize), fmtSize(f.gSize)]), ['File', 'kDrive', 'Google Drive'], 'warn')}` : ''}
+    ${n.onlyInGoogle ? `<h3 class="cmp-h">Only in Google Drive (${n.onlyInGoogle})</h3>${table(r.onlyInGoogle.map((f) => [f.path, fmtSize(f.size)]), ['File', 'Size'], '')}` : ''}`;
+  }
+
+  function fmtSize(x) {
+    if (x === null || x === undefined) return '—';
+    x = Number(x);
+    if (x < 1024) return x + ' B';
+    if (x < 1048576) return (x / 1024).toFixed(1) + ' KB';
+    if (x < 1073741824) return (x / 1048576).toFixed(1) + ' MB';
+    return (x / 1073741824).toFixed(2) + ' GB';
+  }
+
+  // after switching source or changing Google folders: reload everything, stay in Settings
+  async function reloadAfterSource() {
+    S.status = await api.status();
+    await loadGoogle();
+    if (S.status.configured) {
+      try {
+        S.snap = await api.load();
+      } catch (e) {
+        S.snap = { sessions: [], files: {}, categories: [] };
+      }
+      reindex();
+      S.sid = S.snap.sessions.length ? S.snap.sessions[S.snap.sessions.length - 1].id : null;
+      render();
+      try {
+        const r = await api.syncStart();
+        S.sync = r.status;
+        if (r.result === 'downloaded') {
+          S.snap = r.snap;
+          reindex();
+        }
+      } catch (e) {
+        /* stays local */
+      }
+      await refresh(false);
+    }
+    render();
+  }
+
+  async function loadGoogle() {
+    try {
+      S.google = await api.googleStatus();
+    } catch (e) {
+      S.google = { hasClient: false, connected: false, pairs: [] };
+    }
+  }
+
+  async function gpBrowse() {
+    const g = S.gpick;
+    g.loading = true;
+    g.error = '';
+    render();
+    try {
+      g.dirs = (await api.googleBrowse(g.crumbs[g.crumbs.length - 1].id)).dirs;
+    } catch (e) {
+      g.dirs = [];
+      g.error = e.message;
+    }
+    g.loading = false;
+    render();
+  }
+
+  async function runCompare(pid) {
+    if (S.cmpBusy) return;
+    S.cmpBusy = pid;
+    S.cmpProgress = 'Starting…';
+    render();
+    try {
+      const r = await api.runCompare(pid);
+      await loadGoogle();
+      const pair = S.google.pairs.find((p) => p.id === pid);
+      S.cmp = { pair, result: r };
+      S.view = 'compare';
+      toast(r.counts.missing ? `${plural(r.counts.missing, 'file')} missing in Google Drive` : 'Backup complete ✓', !!r.counts.missing);
+    } catch (e) {
+      toast('Check failed: ' + e.message, true);
+    }
+    S.cmpBusy = null;
+    render();
+  }
+
+  function renderSettings() {
+    const st = S.status || {};
+    const c = S.cache;
+    const mb = c ? (c.bytes / 1048576).toFixed(1) : '…';
+    return `
+    <div class="panel">
+      <div class="kv">
+        <span>kDrive</span><span>${esc(st.driveName || '')} #${esc(st.driveId)}</span>
+        <span>Sessions / items</span><span>${S.snap.sessions.length} / ${byId.size}</span>
+        <span>Token storage</span><span>${st.secureToken ? 'Encrypted (macOS Keychain)' : 'Not encrypted on this system'}</span>
+      </div>
+      <div class="field" style="margin-top:6px">Library folders</div>
+      <div class="hint">Each folder inside these becomes one session. Add your videos folder here too.</div>
+      ${(st.roots || []).map((r) => `<div class="row"><span>📁 ${esc(r.path || r.id)}</span>${(st.roots || []).length > 1 ? `<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button>` : ''}</div>`).join('')}
+      <div class="row"><button class="btn" data-action="add-folder">+ Add folder</button><button class="btn" data-action="change-folder">Replace with another folder</button></div>
+      <div class="row"><button class="btn" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>Full refresh (re-read every session)</button><span class="hint">Re-reads every session folder from kDrive (read only).</span></div>
+    </div>
+    ${renderBackupPanel()}
+    ${renderSourcePanel()}
+    <div class="panel">
+      <div class="field">Preview cache</div>
+      <div class="hint">Only small previews are kept on this Mac, never your full pictures. Oldest are removed when the limit is reached.</div>
+      <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="toggle-prefetch" ${c && c.prefetch === false ? '' : 'checked'}> Load previews of all sessions in the background (opening a session is then instant)</label>
+      <div class="row">
+        <span>Used: <b>${mb} MB</b></span>
+        <span class="hint">Limit</span>
+        <input class="inp" id="cacheLimit" data-focus="cacheLimit" style="width:110px;height:34px" value="${c ? c.limitMB : ''}"> <span class="hint">MB</span>
+        <button class="btn small" data-action="cache-limit">Save limit</button>
+        <button class="btn small" data-action="cache-clear">Clear cache</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="field">Your themes — backups</div>
+      <div class="hint">Themes are saved on this Mac and in kDrive as <b>_SmarTag-themes.json</b> (in your session folder). On a new Mac, just connect — they come back. kDrive keeps older versions of that file; this Mac also keeps a backup every day and before every delete.</div>
+      <div class="row"><span>${esc(syncText()) || '—'}</span><button class="btn small" data-action="sync-now">Save to kDrive now</button></div>
+      <div class="field" style="margin-top:6px">Export a list of everything you tagged</div>
+      <div class="hint">One line per picture or video: folder, file name, themes and notes. Handy to read, print — or to move to another cloud one day.</div>
+      <div class="row">
+        <button class="btn primary" data-action="export-report" data-format="pdf">Export as PDF…</button>
+        <button class="btn primary" data-action="export-report" data-format="docx">Export as Word…</button>
+        <button class="btn" data-action="export-report" data-format="csv">Export for Excel / Numbers…</button>
+      </div>
+      <div class="row">
+        <button class="btn" data-action="export-themes">Save a copy…</button>
+        <button class="btn" data-action="import-themes">Restore from backup…</button>
+        <button class="btn" data-action="open-backups">Open backups folder</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="row"><button class="btn danger" data-action="logout">Disconnect kDrive</button><span class="hint">Removes the token from this Mac. Your themes stay on this Mac and in kDrive.</span></div>
+    </div>`;
+  }
+
+  // load the next and previous big picture while you look at this one
+  function preloadAround(v) {
+    [v.i + 1, v.i - 1, v.i + 2].forEach((i) => {
+      const e = byId.get(v.ids[i]);
+      if (!e) return;
+      const im = new Image();
+      im.src = `kimg://preview/${e.f.id}?v=${encodeURIComponent(e.f.modified || 0)}`;
+    });
+  }
+
+  function noteText(f) {
+    return S.noteDraft[f.id] !== undefined ? S.noteDraft[f.id] : f.note || '';
+  }
+
+  const RATES = [1, 1.5, 2];
+  function speedButtons() {
+    return `<span class="seg speed" role="group" aria-label="Playback speed">${RATES.map(
+      (r, i) => `<button class="seg-b wide ${S.rate === r ? 'on' : ''}" data-action="speed" data-rate="${r}" title="Speed ${r}× (Shift+${r === 1 ? '0' : i + 1})" aria-pressed="${S.rate === r}">${r}×</button>`
+    ).join('')}</span>`;
+  }
+  function setRate(r) {
+    S.rate = r;
+    const pl = document.getElementById('player');
+    if (pl) pl.playbackRate = r;
+    syncSpeedButtons();
+  }
+  function syncSpeedButtons() {
+    document.querySelectorAll('.speed .seg-b').forEach((b) => {
+      const on = Number(b.dataset.rate) === S.rate;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function renderMarks(f) {
+    if (!isVid(f)) return '';
+    const marks = timeMarks(noteText(f));
+    if (!marks.length) return '';
+    return `<div class="marks">${marks
+      .map((m) =>
+        S.confirmMark && S.confirmMark.id === f.id && S.confirmMark.line === m.line
+          ? `<div class="mark-row confirm"><span class="mark-q">Delete <b>${esc(m.label)}</b>${m.text ? ' ' + esc(m.text) : ''}?</span><button class="btn small danger" data-action="del-mark-yes" data-line="${m.line}">Yes</button><button class="btn small" data-action="del-mark-no">No</button></div>`
+          : `<div class="mark-row"><button class="mark" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}"><b>${esc(m.label)}</b>${m.text ? ' ' + esc(m.text) : ''}</button><button class="mark-x" data-action="del-mark" data-line="${m.line}" aria-label="Delete this line" title="Delete this line">×</button></div>`
+      )
+      .join('')}</div>`;
+  }
+
+  function renderViewer() {
+    const v = S.viewer;
+    setTimeout(() => preloadAround(v), 300);
+    const id = v.ids[v.i];
+    const e = byId.get(id);
+    if (!e) return '';
+    const f = e.f;
+    const s = session(e.sid);
+    const btns = visCats()
+      .map((c, i) => {
+        const on = f.categories.indexOf(c.id) >= 0;
+        const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${c.color};border:1px solid ${c.color}66`;
+        return `<button class="tb" style="${style}" data-action="viewer-apply" data-id="${c.id}" ${S.busy ? 'disabled' : ''}><span class="k">${i + 1}</span>${esc(c.name)}</button>`;
+      })
+      .join('');
+    const v_ = encodeURIComponent(f.modified || 0);
+    return `
+    <div class="viewer" role="dialog" aria-label="${isVid(f) ? 'Video player' : 'Picture viewer'}">
+      <div class="v-main">
+        <div class="v-top">
+          <span class="t">${esc(f.name)}</span><span class="s">${esc(s ? s.name : '')}${f.sub ? ' / ' + esc(f.sub) : ''} · ${v.i + 1} of ${v.ids.length}</span>
+          <span class="spacer"></span>
+          ${undoControl()}
+          ${isVid(f) ? speedButtons() : ''}
+          <button class="btn small" data-action="viewer-close">Close (Esc)</button>
+        </div>
+        ${isVid(f) ? `<div class="v-stage video"><div id="vidslot" data-id="${f.id}" data-src="kvid://v/${f.id}?t=${encodeURIComponent(videoType(f.name))}"></div><div id="vidmsg" class="hint"></div>
+          ${v.i > 0 ? '<button class="v-nav l" data-action="viewer-prev" aria-label="Previous">‹</button>' : ''}
+          ${v.i < v.ids.length - 1 ? '<button class="v-nav r" data-action="viewer-next" aria-label="Next">›</button>' : ''}
+        </div>` : `<div class="v-stage">
+          <img class="low" alt="" src="kimg://grid/${f.id}?v=${v_}">
+          <img alt="${esc(f.name)}" src="kimg://preview/${f.id}?v=${v_}">
+          ${v.i > 0 ? '<button class="v-nav l" data-action="viewer-prev" aria-label="Previous">‹</button>' : ''}
+          ${v.i < v.ids.length - 1 ? '<button class="v-nav r" data-action="viewer-next" aria-label="Next">›</button>' : ''}
+        </div>`}
+      </div>
+      <div class="v-side">
+        ${(() => {
+          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span>THEMES</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div><div class="v-themes tb-${themeLayout()}">${btns || '<span class="hint">No themes yet.</span>'}</div>`;
+          const notesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
+        <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="${isVid(f) ? 'e.g.\n01:28:00 SMT explained\n02:12:30 PSP example' : 'Your notes about this picture…'}">${esc(noteText(f))}</textarea>
+        <div id="marks">${renderMarks(f)}</div>`;
+          return isVid(f) ? notesHtml + themesHtml : themesHtml + notesHtml;
+        })()}
+        <div class="hint" style="margin-top:8px">${isVid(f)
+          ? 'Space play/pause · ← → 5 s · Shift+0 = 1× · Shift+2 = 1.5× · Shift+3 = 2× (S cycles) · Shift+← → previous/next · times like 01:28:00 in notes are jump links · theme number or T to tag'
+          : '← → next item · type a theme number (1 2 = 12) · T = find by name · R = copy themes from previous picture'}</div>
+      </div>
+    </div>`;
+  }
+
+  // ---------- actions ----------
+
+  // opts.force: true = add, false = remove (used by undo); otherwise toggle
+  async function applyTheme(cid, ids, opts = {}) {
+    ids = ids.filter((id) => byId.has(id));
+    if (!ids.length || S.busy) return;
+    const all = opts.force === undefined ? ids.every((id) => byId.get(id).f.categories.indexOf(cid) >= 0) : !opts.force;
+    const target = all ? ids : ids.filter((id) => byId.get(id).f.categories.indexOf(cid) < 0);
+    S.busy = true;
+    render();
+    try {
+      S.snap = await api.setTheme(cid, target, !all);
+      reindex();
+      if (!opts.isUndo) {
+        const cc = cat(cid);
+        S.undo.push({ cid, ids: target, on: !all, desc: `${!all ? 'tag' : 'untag'} “${cc ? cc.name : ''}” on ${plural(target.length, 'item')}` });
+        if (S.undo.length > 50) S.undo.shift();
+        const c = cat(cid);
+        S.busy = false;
+        return toast(`${!all ? 'Tagged' : 'Removed'} “${c ? c.name : ''}” ${!all ? 'on' : 'from'} ${plural(target.length, 'item')}`, false, 'undo');
+      }
+    } catch (e) {
+      toast('Could not save: ' + e.message, true);
+    }
+    S.busy = false;
+    render();
+  }
+
+  function askUndo() {
+    if (!S.undo.length || S.busy) return;
+    S.toast = null;
+    S.confirmUndo = true;
+    // in the grid the tag bar holds the question; make sure it is visible
+    const tb = document.getElementById('tbwrap');
+    render();
+    if (tb) {
+      const t2 = document.getElementById('tbwrap');
+      if (t2) t2.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  // the Undo button, or — after clicking it — the question right in its place
+  function undoControl() {
+    const last = S.undo[S.undo.length - 1];
+    if (!last) return '';
+    if (S.confirmUndo) {
+      return `<span class="undo-ask" role="alertdialog" aria-label="Confirm undo">Undo: ${esc(last.desc)}?<button class="btn small primary" data-action="undo-yes">Yes</button><button class="btn small" data-action="undo-no">No</button></span>`;
+    }
+    return '<button class="btn small" data-action="undo" title="Undo the last tag change (⌘Z)">↶ Undo</button>';
+  }
+
+  async function undoLast() {
+    S.confirmUndo = false;
+    const last = S.undo.pop();
+    if (!last || S.busy) return render();
+    await applyTheme(last.cid, last.ids, { isUndo: true, force: !last.on });
+    toast('Undone');
+  }
+
+  async function copyPrevThemes() {
+    const v = S.viewer;
+    if (!v || v.i === 0) return;
+    const cur = byId.get(v.ids[v.i]).f;
+    const prev = byId.get(v.ids[v.i - 1]).f;
+    const vis = new Set(visCats().map((c) => c.id));
+    const add = prev.categories.filter((c) => vis.has(c) && cur.categories.indexOf(c) < 0);
+    if (!add.length) return toast('Nothing to copy');
+    S.busy = true;
+    render();
+    try {
+      for (const c of add) S.snap = await api.setTheme(c, [cur.id], true);
+      reindex();
+    } catch (e) {
+      toast('Could not save: ' + e.message, true);
+    }
+    S.busy = false;
+    render();
+  }
+
+  async function refresh(full) {
+    try {
+      S.progress = { step: 'themes' };
+      render();
+      S.snap = await api.refresh(!!full, S.sid);
+      reindex();
+      if (S.snap.relinked) toast(`Found ${plural(S.snap.relinked, 'picture')} again by name and kept their themes`);
+      if (!session(S.sid) && S.snap.sessions.length) S.sid = S.snap.sessions[0].id;
+    } catch (e) {
+      toast('Refresh failed: ' + e.message, true);
+    }
+    S.progress = null;
+    render();
+  }
+
+  function openView(view, extra) {
+    S.view = view;
+    Object.assign(S, extra || {});
+    S.sel = new Set();
+    S.anchor = null;
+    S.confirmDel = null;
+    if (view !== 'theme') S.q = '';
+    render();
+    const c = document.getElementById('content');
+    if (c) c.scrollTop = 0;
+  }
+
+  function onSearch(q) {
+    S.q = q;
+    const terms = q.split('+').map((t) => t.trim().toLowerCase()).filter(Boolean);
+    if (terms.length) {
+      const found = [];
+      for (const t of terms) {
+        const list = visCats();
+        const c = list.find((x) => x.name.toLowerCase() === t) || list.find((x) => x.name.toLowerCase().startsWith(t)) || list.find((x) => x.name.toLowerCase().includes(t));
+        if (!c) {
+          // no theme with this name: search notes and file names instead
+          if (terms.length === 1 && terms[0].length >= 2) {
+            S.view = 'notes';
+            S.noteQ = q.trim();
+            S.sel = new Set();
+          }
+          render();
+          return;
+        }
+        if (found.indexOf(c.id) < 0) found.push(c.id);
+      }
+      S.view = 'theme';
+      S.tids = found;
+      S.sel = new Set();
+    }
+    render();
+  }
+
+  async function setupConnect() {
+    const st = S.setup;
+    const inp = document.getElementById('tokenInput');
+    st.token = inp ? inp.value.trim() : st.token;
+    st.error = '';
+    st.loading = true;
+    render();
+    try {
+      const r = await api.connect(st.token);
+      st.drives = r.drives || [];
+      st.step = 2;
+    } catch (e) {
+      st.error = e.message;
+    }
+    st.loading = false;
+    render();
+  }
+
+  async function setupBrowse() {
+    const st = S.setup;
+    st.loading = true;
+    st.error = '';
+    render();
+    try {
+      const here = st.crumbs[st.crumbs.length - 1];
+      const r = await api.browse(st.driveId, here.id);
+      st.dirs = r.dirs;
+      st.images = r.images || 0;
+    } catch (e) {
+      st.dirs = [];
+      st.error = e.message;
+    }
+    st.loading = false;
+    render();
+  }
+
+  async function setupPickDrive(id, name) {
+    const st = S.setup;
+    st.driveId = String(id);
+    st.driveName = name;
+    st.crumbs = [{ id: 1, name: name || 'kDrive' }];
+    st.step = 3;
+    await setupBrowse();
+  }
+
+  async function setupSave() {
+    const st = S.setup;
+    const here = st.crumbs[st.crumbs.length - 1];
+    if (st.mode === 'pair') {
+      S.pairDraft = { kId: here.id, kPath: st.crumbs.slice(1).map((c) => c.name).join(' / ') };
+      S.mode = 'app';
+      S.view = 'settings';
+      S.gpick = { crumbs: [{ id: 'root', name: 'My Drive' }], dirs: [], loading: true, error: '', matches: null, name: here.name };
+      render();
+      try {
+        S.gpick.matches = await api.googleFindFolder(here.name);
+      } catch (e) {
+        S.gpick.matches = [];
+      }
+      if (S.gpick.matches.length) {
+        S.gpick.loading = false;
+        return render();
+      }
+      return gpBrowse();
+    }
+    st.loading = true;
+    render();
+    try {
+      await api.saveSetup({ driveId: st.driveId, driveName: st.driveName, rootId: here.id, rootPath: st.crumbs.slice(1).map((c) => c.name).join(' / '), mode: st.mode || 'replace' });
+      await boot();
+    } catch (e) {
+      st.error = e.message;
+      st.loading = false;
+      render();
+    }
+  }
+
+  // ---------- notes ----------
+
+  const noteTimers = {};
+  function onNoteInput(el) {
+    const id = Number(el.dataset.id);
+    S.confirmMark = null;
+    S.noteDraft[id] = el.value;
+    const e = byId.get(id);
+    const m = document.getElementById('marks');
+    if (m && e) m.innerHTML = renderMarks(e.f);
+    clearTimeout(noteTimers[id]);
+    noteTimers[id] = setTimeout(() => saveNote(id), 700);
+  }
+
+  async function saveNote(id) {
+    const text = S.noteDraft[id];
+    if (text === undefined) return;
+    try {
+      S.snap = await api.setNote(id, text);
+      reindex();
+      // keep the draft only if the user typed more meanwhile
+      if (S.noteDraft[id] === text) delete S.noteDraft[id];
+    } catch (err) {
+      toast('Note not saved: ' + err.message, true);
+    }
+  }
+
+  function insertAtCursor(el, text) {
+    const a = el.selectionStart != null ? el.selectionStart : el.value.length;
+    const b = el.selectionEnd != null ? el.selectionEnd : a;
+    const before = el.value.slice(0, a);
+    const prefix = before && !before.endsWith('\n') ? '\n' : '';
+    el.value = before + prefix + text + el.value.slice(b);
+    const pos = (before + prefix + text).length;
+    el.focus();
+    el.setSelectionRange(pos, pos);
+    onNoteInput(el);
+  }
+
+  // ---------- theme keys: 1–9, two-digit numbers (1 then 2 = 12), and T = find by name ----------
+
+  const KEY_WAIT_MS = 450;
+  let keyBuf = '';
+  let keyTimer = null;
+
+  function keyTargets() {
+    if (S.viewer) return [S.viewer.ids[S.viewer.i]];
+    return [...S.sel];
+  }
+
+  function showKeyBox(text) {
+    let el = document.getElementById('keybox');
+    if (!text) {
+      if (el) el.remove();
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'keybox';
+      el.className = 'keybox';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+  }
+
+  function commitKeys() {
+    clearTimeout(keyTimer);
+    const n = Number(keyBuf);
+    keyBuf = '';
+    showKeyBox('');
+    const c = visCats()[n - 1];
+    const ids = keyTargets();
+    if (c && ids.length) applyTheme(c.id, ids);
+    else if (!c) toast('No theme number ' + n);
+  }
+
+  function onDigit(d) {
+    if (!keysOn()) return toast('Number keys are off — turn them on with the “Number keys” switch');
+    if (!keyTargets().length) return toast('Select pictures first');
+    if (!keyBuf && d === '0') return;
+    keyBuf += d;
+    const n = visCats().length;
+    // could more digits still make a valid theme number?
+    let canGrow = false;
+    for (let k = 1; k <= n && !canGrow; k++) {
+      const ks = String(k);
+      if (ks.length > keyBuf.length && ks.startsWith(keyBuf)) canGrow = true;
+    }
+    const now = visCats()[Number(keyBuf) - 1];
+    if (!canGrow) return commitKeys();
+    showKeyBox(keyBuf + (now ? ' → ' + now.name : '') + '  …');
+    clearTimeout(keyTimer);
+    keyTimer = setTimeout(commitKeys, KEY_WAIT_MS);
+  }
+
+  function pickerMatches() {
+    const q = (S.picker ? S.picker.q : '').trim().toLowerCase();
+    const list = visCats().map((c, i) => ({ c, n: i + 1 }));
+    if (!q) return list;
+    const words = q.split(/\s+/);
+    return list
+      .filter(({ c, n }) => String(n) === q || words.every((w) => c.name.toLowerCase().split(/\s+/).some((p) => p.startsWith(w)) || c.name.toLowerCase().includes(w)))
+      .sort((a, b) => (a.c.name.toLowerCase().startsWith(q) ? -1 : 0) - (b.c.name.toLowerCase().startsWith(q) ? -1 : 0));
+  }
+
+  function renderPicker() {
+    const ids = keyTargets();
+    const items = pickerMatches()
+      .slice(0, 12)
+      .map(({ c, n }, i) => {
+        const on = ids.length && ids.every((id) => byId.has(id) && byId.get(id).f.categories.indexOf(c.id) >= 0);
+        return `<button class="pk-item ${i === 0 ? 'first' : ''}" data-action="picker-apply" data-id="${c.id}"><span class="k">${n}</span><span class="dot" style="background:${esc(c.color)}"></span><span class="grow">${esc(c.name)}</span>${on ? '<span class="hint">✓ on — Enter removes</span>' : ''}</button>`;
+      })
+      .join('');
+    return `
+    <div class="picker-back" data-action="picker-close"></div>
+    <div class="picker" role="dialog" aria-label="Find theme">
+      <input id="pickerInput" data-focus="picker" value="${esc(S.picker.q)}" placeholder="Type a theme name… Enter = toggle the first one" autocomplete="off">
+      <div class="pk-list">${items || '<div class="hint" style="padding:10px">No theme matches</div>'}</div>
+      <div class="hint" style="padding:6px 10px">${plural(ids.length, 'picture')} · Esc to close</div>
+    </div>`;
+  }
+
+  function openPicker() {
+    if (!keyTargets().length) return toast('Select pictures first');
+    S.picker = { q: '' };
+    render();
+    const el = document.getElementById('pickerInput');
+    if (el) el.focus();
+  }
+
+  // ---------- events ----------
+
+  document.addEventListener('error', (e) => {
+    if (e.target && e.target.tagName === 'IMG') e.target.classList.add('broken');
+  }, true);
+
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.id === 'noteBox') {
+      onNoteInput(t);
+    } else if (t.id === 'pickerInput') {
+      S.picker.q = t.value;
+      render();
+    } else if (t.id === 'search') onSearch(t.value);
+    else if (t.id === 'newName') {
+      S.newName = t.value;
+      if (S.formError) {
+        S.formError = '';
+        render();
+      }
+    } else if (t.id === 'tokenInput') S.setup.token = t.value;
+    else if (t.id === 'driveIdInput') S.setup.driveId = t.value;
+  });
+
+  document.addEventListener('change', async (e) => {
+    const t = e.target;
+    if (t.classList.contains('rename')) {
+      const id = Number(t.dataset.id);
+      const c = cat(id);
+      const name = t.value.trim();
+      if (!c || !name || name === c.name) return render();
+      if (cats().some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) return toast('“' + name + '” already exists', true);
+      try {
+        S.snap = await api.updateTheme(id, name, c.color);
+        reindex();
+        toast('Renamed — every picture keeps its theme');
+      } catch (err) {
+        toast('Rename failed: ' + err.message, true);
+      }
+    } else if (t.dataset.action === 'toggle-prefetch') {
+      await api.setPrefetch(t.checked);
+      if (S.cache) S.cache.prefetch = t.checked;
+    } else if (t.dataset.action === 'toggle-visible') {
+      setVis(Number(t.dataset.id), t.checked);
+      render();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+    if (typing) {
+      if (t.id === 'noteBox') {
+      onNoteInput(t);
+    } else if (t.id === 'pickerInput') {
+        if (e.key === 'Escape') {
+          S.picker = null;
+          render();
+        } else if (e.key === 'Enter') {
+          const m = pickerMatches()[0];
+          S.picker = null;
+          render();
+          if (m) applyTheme(m.c.id, keyTargets());
+        }
+        return;
+      }
+      if (t.id === 'noteBox') {
+        if (e.key === 'Escape') t.blur();
+        return;
+      }
+      if (e.key === 'Enter') {
+        if (t.id === 'newName') addTheme();
+        else if (t.id === 'tokenInput') setupConnect();
+        else if (t.classList.contains('rename')) t.blur();
+      } else if (e.key === 'Escape') t.blur();
+      return;
+    }
+    if (S.mode !== 'app') return;
+    if (S.confirmUndo) {
+      if (e.key === 'Enter') undoLast();
+      else if (e.key === 'Escape') {
+        S.confirmUndo = false;
+        render();
+      }
+      e.preventDefault();
+      return;
+    }
+    if (S.viewer) {
+      const v = S.viewer;
+      const player = document.getElementById('player');
+      if (player && !e.shiftKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+        e.preventDefault();
+        player.currentTime = Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? 5 : -5));
+        return;
+      }
+      if (player && e.shiftKey && /^Digit[0123]$/.test(e.code)) {
+        e.preventDefault();
+        const k = Number(e.code.slice(5));
+        setRate(k === 0 ? 1 : RATES[k - 1]); // Shift+0 = normal speed
+        return;
+      }
+      if (player && (e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        setRate(RATES[(RATES.indexOf(S.rate) + 1) % RATES.length]);
+        return;
+      }
+      if (player && e.key === ' ') {
+        e.preventDefault();
+        if (player.paused) player.play();
+        else player.pause();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        askUndo();
+        return;
+      }
+      if (e.key === 'Escape') {
+        S.viewer = null;
+        render();
+      } else if (e.key === 'ArrowRight' && v.i < v.ids.length - 1) {
+        v.i++;
+        render();
+      } else if (e.key === 'ArrowLeft' && v.i > 0) {
+        v.i--;
+        render();
+      } else if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
+        onDigit(e.key);
+      } else if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        openPicker();
+      } else if (e.key === 'r' || e.key === 'R') copyPrevThemes();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      askUndo();
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      S.sel = new Set(S.visibleIds);
+      updateSelection();
+    } else if (e.key === 'Escape') {
+      S.sel = new Set();
+      updateSelection();
+    } else if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
+      onDigit(e.key);
+    } else if ((e.key === 't' || e.key === 'T') && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      openPicker();
+    } else if ((e.key === 'Enter' || e.key === ' ') && t && t.classList && t.classList.contains('card')) {
+      e.preventDefault();
+      if (e.key === 'Enter') openViewer(Number(t.dataset.id));
+      else pick(Number(t.dataset.id), e);
+    }
+  });
+
+
+
+  function openViewer(id) {
+    const ids = S.visibleIds.length ? S.visibleIds : [id];
+    S.viewer = { ids: ids.slice(), i: Math.max(0, ids.indexOf(id)) };
+    render();
+  }
+
+  function pick(id, e) {
+    if (e.shiftKey && S.anchor !== null) {
+      const a = S.visibleIds.indexOf(S.anchor);
+      const b = S.visibleIds.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        for (let i = lo; i <= hi; i++) S.sel.add(S.visibleIds[i]);
+      }
+    } else if (S.sel.has(id)) S.sel.delete(id);
+    else S.sel.add(id);
+    S.anchor = id;
+    updateSelection();
+  }
+
+  // Selection changes only touch the cards and the toolbar, so double-click keeps working.
+  function updateSelection() {
+    const wrap = document.getElementById('tbwrap');
+    if (!wrap) return render();
+    root.querySelectorAll('.card').forEach((el) => {
+      const on = S.sel.has(Number(el.dataset.id));
+      el.classList.toggle('sel', on);
+      const th = el.querySelector('.thumb');
+      if (th) th.setAttribute('aria-checked', String(on));
+    });
+    wrap.outerHTML = renderToolbar();
+  }
+
+  async function addTheme() {
+    const name = S.newName.trim();
+    if (!name) {
+      S.formError = 'Type a name first.';
+      return render();
+    }
+    if (cats().some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      S.formError = '“' + name + '” already exists.';
+      return render();
+    }
+    S.busy = true;
+    render();
+    try {
+      S.snap = await api.createTheme(name, S.newColor);
+      reindex();
+      const c = S.snap.categories.find((x) => x.name === name);
+      if (c) setVis(c.id, true);
+      S.newName = '';
+      const used = new Set(cats().map((c) => (c.color || '').toLowerCase()));
+      S.newColor = PALETTE.find((c) => !used.has(c)) || PALETTE[(PALETTE.indexOf(S.newColor) + 1) % PALETTE.length];
+      toast('Theme “' + name + '” added');
+    } catch (err) {
+      S.formError = err.message;
+    }
+    S.busy = false;
+    render();
+  }
+
+  document.addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-action]');
+    if (!el || el.disabled) return;
+    const a = el.dataset.action;
+    const id = el.dataset.id !== undefined ? Number(el.dataset.id) : null;
+    switch (a) {
+      case 'card':
+        // picture = select / unselect; grey area around it = open
+        if (e.target.closest('.thumb')) return pick(id, e);
+        return openViewer(id);
+      case 'view':
+        e.stopPropagation();
+        return openViewer(id);
+      case 'open-session':
+        return openView('session', { sid: id });
+      case 'open-theme':
+        return openView('theme', { tids: [id] });
+      case 'open-untagged':
+        return openView('untagged');
+      case 'open-manage': {
+        const used = new Set(cats().map((c) => (c.color || '').toLowerCase()));
+        return openView('manage', { formError: '', newColor: PALETTE.find((c) => !used.has(c)) || S.newColor });
+      }
+      case 'open-settings':
+        openView('settings');
+        S.cache = await api.cacheInfo().catch(() => null);
+        await loadGoogle();
+        return render();
+      case 'apply':
+        return applyTheme(id, [...S.sel]);
+      case 'select-all':
+        S.sel = new Set(S.visibleIds);
+        return updateSelection();
+      case 'clear-sel':
+        S.sel = new Set();
+        return updateSelection();
+      case 'refresh':
+        return refresh(false);
+      case 'refresh-full':
+        return refresh(true);
+      case 'new-color':
+        S.newColor = el.dataset.color;
+        return render();
+      case 'add-theme':
+        return addTheme();
+      case 'cycle-color': {
+        const c = cat(id);
+        if (!c) return;
+        const next = PALETTE[(PALETTE.indexOf(c.color) + 1) % PALETTE.length];
+        try {
+          S.snap = await api.updateTheme(id, c.name, next);
+          reindex();
+        } catch (err) {
+          toast('Color change failed: ' + err.message, true);
+        }
+        return render();
+      }
+      case 'delete-ask':
+        S.confirmDel = id;
+        return render();
+      case 'delete-no':
+        S.confirmDel = null;
+        return render();
+      case 'delete-yes':
+        S.confirmDel = null;
+        S.busy = true;
+        render();
+        try {
+          S.snap = await api.deleteTheme(id);
+          reindex();
+          S.tids = S.tids.filter((t) => t !== id);
+          toast('Theme deleted');
+        } catch (err) {
+          toast('Delete failed: ' + err.message, true);
+        }
+        S.busy = false;
+        return render();
+      case 'set-layout':
+        try {
+          localStorage.setItem('themeLayout', el.dataset.layout);
+        } catch (err) {
+          /* ignore */
+        }
+        return render();
+      case 'export-report': {
+        try {
+          const f = await api.exportReport(el.dataset.format);
+          if (f) toast('Saved: ' + f);
+        } catch (err) {
+          toast('Export failed: ' + err.message, true);
+        }
+        return;
+      }
+      case 'g-save-client': {
+        const id0 = document.getElementById('gClientId');
+        const sec = document.getElementById('gClientSecret');
+        try {
+          await api.googleSetClient(id0 ? id0.value : '', sec ? sec.value : '');
+          await loadGoogle();
+          toast('Saved — now sign in with Google');
+        } catch (err) {
+          toast(err.message, true);
+        }
+        return render();
+      }
+      case 'g-login':
+        toast('Your browser opens — sign in and allow SmarTag to view your files (read-only)');
+        try {
+          const me = await api.googleLogin();
+          toast('Signed in to Google as ' + (me.email || ''));
+        } catch (err) {
+          toast(err.message, true);
+        }
+        await loadGoogle();
+        return render();
+      case 'g-logout':
+        await api.googleLogout();
+        await loadGoogle();
+        return render();
+      case 'g-forget':
+        await api.googleForget();
+        await loadGoogle();
+        return render();
+      case 'pair-add': {
+        const st0 = S.status || {};
+        S.setup = { step: 3, changing: true, mode: 'pair', token: '', drives: [], driveId: String(st0.driveId), driveName: st0.driveName || '', crumbs: [{ id: 1, name: st0.driveName || 'kDrive' }], dirs: [], images: 0, error: '', loading: false };
+        S.mode = 'setup';
+        return setupBrowse();
+      }
+      case 'gp-match': {
+        const gPath = (el.dataset.parent ? el.dataset.parent + ' / ' : '') + el.dataset.name;
+        try {
+          await api.addPair(Object.assign({}, S.pairDraft, { gId: el.dataset.gid, gPath }));
+          toast('Pair added — press “Compare now”');
+        } catch (err) {
+          toast(err.message, true);
+        }
+        S.gpick = null;
+        S.pairDraft = null;
+        await loadGoogle();
+        return render();
+      }
+      case 'gp-browse-instead':
+        S.gpick.browsing = true;
+        return gpBrowse();
+      case 'gp-enter':
+        S.gpick.crumbs.push({ id: el.dataset.gid, name: el.dataset.name });
+        return gpBrowse();
+      case 'gp-crumb':
+        S.gpick.crumbs = S.gpick.crumbs.slice(0, Number(el.dataset.i) + 1);
+        return gpBrowse();
+      case 'gp-cancel':
+        S.gpick = null;
+        S.pairDraft = null;
+        return render();
+      case 'gp-use': {
+        const here = S.gpick.crumbs[S.gpick.crumbs.length - 1];
+        const gPath = S.gpick.crumbs.map((c) => c.name).join(' / ');
+        if (S.gpick.mode === 'groot') {
+          try {
+            await api.addGRoot(here.id, gPath);
+            toast('Google Drive folder added');
+          } catch (err) {
+            toast(err.message, true);
+          }
+          S.gpick = null;
+          return reloadAfterSource();
+        }
+        try {
+          await api.addPair(Object.assign({}, S.pairDraft, { gId: here.id, gPath }));
+          toast('Pair added — press “Compare now”');
+        } catch (err) {
+          toast(err.message, true);
+        }
+        S.gpick = null;
+        S.pairDraft = null;
+        await loadGoogle();
+        return render();
+      }
+      case 'set-source': {
+        const src = el.dataset.source;
+        if ((S.status || {}).source === src) return;
+        if (src === 'google' && !((S.status || {}).groots || []).length) return toast('Add a Google Drive library folder first (below)', true);
+        try {
+          await api.setSource(src);
+          toast(src === 'google' ? 'Now showing your Google Drive copy' : 'Back on kDrive — your changes are being saved to kDrive');
+        } catch (err) {
+          toast(err.message, true);
+        }
+        return reloadAfterSource();
+      }
+      case 'groot-add':
+        S.gpick = { mode: 'groot', crumbs: [{ id: 'root', name: 'My Drive' }], dirs: [], loading: true, error: '' };
+        return gpBrowse();
+      case 'groot-remove':
+        await api.removeGRoot(el.dataset.gid);
+        return reloadAfterSource();
+      case 'groot-from-pairs': {
+        const groots = (S.status || {}).groots || [];
+        for (const p of (S.google || {}).pairs || []) if (!groots.some((r) => r.gid === p.gId)) await api.addGRoot(p.gId, p.gPath);
+        toast('Added');
+        return reloadAfterSource();
+      }
+      case 'pair-remove':
+        await api.removePair(el.dataset.pid);
+        await loadGoogle();
+        return render();
+      case 'cmp-run':
+        return runCompare(el.dataset.pid);
+      case 'cmp-show': {
+        const pid = el.dataset.pid;
+        const pair = (S.google.pairs || []).find((p) => p.id === pid);
+        S.cmp = { pair, result: await api.compareResult(pid) };
+        return openView('compare');
+      }
+      case 'cmp-export':
+        try {
+          const f = await api.exportCompare(S.cmp.pair.id, el.dataset.format);
+          if (f) toast('Saved: ' + f);
+        } catch (err) {
+          toast('Export failed: ' + err.message, true);
+        }
+        return;
+      case 'open-notes':
+        return openView('allnotes');
+      case 'open-at': {
+        const t = el.dataset.t !== undefined ? Number(el.dataset.t) : null;
+        if (t !== null) S.pendingSeek = { id, t };
+        return openViewer(id);
+      }
+      case 'speed':
+        return setRate(Number(el.dataset.rate));
+      case 'undo':
+        return askUndo();
+      case 'undo-yes':
+        return undoLast();
+      case 'undo-no':
+        S.confirmUndo = false;
+        return render();
+      case 'toggle-keys':
+        try {
+          localStorage.setItem('numberKeys', keysOn() ? '0' : '1');
+        } catch (err) {
+          /* ignore */
+        }
+        return render();
+      case 'toggle-bar':
+        try {
+          localStorage.setItem('showTagBar', barShown() ? '0' : '1');
+        } catch (err) {
+          /* ignore */
+        }
+        return render();
+      case 'seek': {
+        const pl = document.getElementById('player');
+        if (pl) {
+          pl.currentTime = Number(el.dataset.t);
+          pl.play().catch(() => {});
+        }
+        return;
+      }
+      case 'del-mark':
+      case 'del-mark-no': {
+        const box = document.getElementById('noteBox');
+        if (!box) return;
+        const fid = Number(box.dataset.id);
+        S.confirmMark = a === 'del-mark' ? { id: fid, line: Number(el.dataset.line) } : null;
+        const m = document.getElementById('marks');
+        if (m && byId.get(fid)) m.innerHTML = renderMarks(byId.get(fid).f);
+        return;
+      }
+      case 'del-mark-yes': {
+        const box = document.getElementById('noteBox');
+        if (!box) return;
+        S.confirmMark = null;
+        const lines = box.value.split('\n');
+        lines.splice(Number(el.dataset.line), 1);
+        box.value = lines.join('\n');
+        onNoteInput(box);
+        return;
+      }
+      case 'add-time': {
+        const pl = document.getElementById('player');
+        const box = document.getElementById('noteBox');
+        if (pl && box) insertAtCursor(box, fmtTime(pl.currentTime) + ' ');
+        return;
+      }
+      case 'add-folder': {
+        const st0 = S.status || {};
+        S.setup = { step: 3, changing: true, mode: 'add', token: '', drives: [], driveId: String(st0.driveId), driveName: st0.driveName || '', crumbs: [{ id: 1, name: st0.driveName || 'kDrive' }], dirs: [], images: 0, error: '', loading: false };
+        S.mode = 'setup';
+        return setupBrowse();
+      }
+      case 'root-remove':
+        try {
+          await api.removeRoot(id);
+          await boot();
+        } catch (err) {
+          toast(err.message, true);
+        }
+        return;
+      case 'picker-apply':
+        S.picker = null;
+        render();
+        return applyTheme(id, keyTargets());
+      case 'picker-close':
+        S.picker = null;
+        return render();
+      case 'viewer-close':
+        S.viewer = null;
+        return render();
+      case 'viewer-prev':
+        if (S.viewer.i > 0) S.viewer.i--;
+        return render();
+      case 'viewer-next':
+        if (S.viewer.i < S.viewer.ids.length - 1) S.viewer.i++;
+        return render();
+      case 'viewer-apply':
+        return applyTheme(id, [S.viewer.ids[S.viewer.i]]);
+      case 'cache-clear':
+        await api.clearCache();
+        S.cache = await api.cacheInfo().catch(() => null);
+        toast('Preview cache cleared');
+        return;
+      case 'cache-limit': {
+        const v = document.getElementById('cacheLimit');
+        const mb = await api.setCacheLimit(v ? v.value : 300);
+        S.cache = await api.cacheInfo().catch(() => null);
+        toast('Cache limit: ' + mb + ' MB');
+        return;
+      }
+      case 'logout':
+        await api.logout();
+        S.setup = { step: 1, token: '', drives: [], driveId: '', driveName: '', crumbs: [], dirs: [], error: '', loading: false };
+        S.mode = 'setup';
+        return render();
+      case 'open-web':
+        return api.openWeb();
+      case 'export-themes': {
+        try {
+          const f = await api.exportThemes();
+          if (f) toast('Saved: ' + f);
+        } catch (err) {
+          toast('Could not save the copy: ' + err.message, true);
+        }
+        return;
+      }
+      case 'import-themes': {
+        try {
+          const snap = await api.importThemes();
+          if (snap) {
+            S.snap = snap;
+            reindex();
+            toast('Themes restored');
+          }
+        } catch (err) {
+          toast('Restore failed: ' + err.message, true);
+        }
+        return;
+      }
+      case 'open-backups':
+        return api.openBackups();
+      case 'sync-now':
+        S.sync = await api.syncNow();
+        return render();
+      case 'setup-connect':
+        return setupConnect();
+      case 'setup-drive':
+        return setupPickDrive(id, el.dataset.name);
+      case 'setup-drive-manual': {
+        const st = S.setup;
+        const n = Number((st.driveId || '').trim());
+        if (!n) {
+          st.error = 'Type the drive number.';
+          return render();
+        }
+        st.loading = true;
+        render();
+        try {
+          const d = await api.checkDrive(n);
+          st.loading = false;
+          return setupPickDrive(d.id, d.name);
+        } catch (err) {
+          st.loading = false;
+          st.error = 'That drive did not answer: ' + err.message;
+          return render();
+        }
+      }
+      case 'setup-enter':
+        S.setup.crumbs.push({ id, name: el.dataset.name });
+        return setupBrowse();
+      case 'setup-crumb':
+        S.setup.crumbs = S.setup.crumbs.slice(0, Number(el.dataset.i) + 1);
+        return setupBrowse();
+      case 'setup-back':
+        S.setup.step = Math.max(1, S.setup.step - 1);
+        S.setup.error = '';
+        return render();
+      case 'setup-save':
+        return setupSave();
+      case 'setup-previous': {
+        const st0 = S.status;
+        S.setup.loading = true;
+        render();
+        try {
+          await api.saveSetup({ driveId: st0.driveId, driveName: st0.driveName, rootId: st0.rootId, rootPath: st0.rootPath });
+          return boot();
+        } catch (err) {
+          S.setup.loading = false;
+          S.setup.error = err.message;
+          return render();
+        }
+      }
+      case 'change-folder': {
+        const st0 = S.status || {};
+        S.setup = { step: 3, changing: true, token: '', drives: [], driveId: String(st0.driveId), driveName: st0.driveName || '', crumbs: [{ id: 1, name: st0.driveName || 'kDrive' }], dirs: [], images: 0, error: '', loading: false };
+        S.mode = 'setup';
+        return setupBrowse();
+      }
+      case 'setup-cancel':
+        S.mode = 'app';
+        if (S.setup.mode === 'pair') S.view = 'settings';
+        return render();
+      default:
+    }
+  });
+
+  // ---------- start ----------
+
+  api.onProgress((p) => {
+    S.progress = p.step === 'done' ? null : p;
+    render();
+  });
+  api.onCompareProgress((p) => {
+    S.cmpProgress = p.done ? 'Comparing…' : `Reading ${p.side}: ${p.folder}`;
+    const el = document.getElementById('cmpProgress');
+    if (el) el.textContent = S.cmpProgress;
+  });
+  api.onSync((st) => {
+    S.sync = st;
+    const el = document.getElementById('syncStatus');
+    if (el) {
+      el.textContent = syncText();
+      el.className = 'status sync st-' + st.state;
+    }
+  });
+  api.onQueue((n) => {
+    S.queue = n;
+    const el = document.getElementById('netStatus');
+    if (el) {
+      el.textContent = statusText();
+      el.classList.toggle('busy', !!(S.progress || S.busy || S.queue));
+    }
+  });
+
+  async function boot() {
+    S.status = await api.status();
+    if (!S.status.configured) {
+      S.mode = 'setup';
+      return render();
+    }
+    S.mode = 'app';
+    try {
+      S.snap = await api.load();
+    } catch (e) {
+      S.snap = { sessions: [], files: {}, categories: [] };
+    }
+    reindex();
+    S.sid = S.snap.sessions.length ? S.snap.sessions[S.snap.sessions.length - 1].id : null;
+    S.view = 'session';
+    render();
+    try {
+      const r = await api.syncStart();
+      S.sync = r.status;
+      if (r.result === 'downloaded') {
+        S.snap = r.snap;
+        reindex();
+        toast('Your themes were loaded from kDrive');
+      }
+    } catch (e) {
+      /* themes stay as they are on this Mac */
+    }
+    await refresh(false);
+    if (!S.sid && S.snap.sessions.length) {
+      S.sid = S.snap.sessions[S.snap.sessions.length - 1].id;
+      render();
+    }
+  }
+
+  boot().catch((e) => {
+    root.innerHTML = `<div class="center-msg">Could not start: ${esc(e.message)}</div>`;
+  });
+})();

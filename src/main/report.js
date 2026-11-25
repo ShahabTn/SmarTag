@@ -1,0 +1,110 @@
+// Builds the "everything you tagged" list: one row per picture/video with themes or notes.
+// Used for the PDF and the Excel/Numbers (CSV) export in Settings.
+
+function buildRows({ sessions, files, roots, store }) {
+  const rootPath = new Map(roots.map((r) => [r.id, r.path || '']));
+  const themeName = new Map(store.themes.map((t) => [t.id, t.name]));
+  const rows = [];
+  for (const s of sessions) {
+    const base = rootPath.get(s.rootId) || '';
+    const folder = s.id === s.rootId ? base : (base ? base + ' / ' : '') + s.name;
+    for (const f of files[s.id] || []) {
+      const themes = store.tagsOf(f.id).map((id) => themeName.get(id)).filter(Boolean);
+      const note = store.noteOf(f.id);
+      if (!themes.length && !note) continue;
+      rows.push({
+        folder: f.sub ? folder + ' / ' + f.sub.split('/').join(' / ') : folder,
+        name: f.name,
+        type: f.kind === 'video' ? 'Video' : 'Picture',
+        themes,
+        note,
+        id: f.id,
+      });
+    }
+  }
+  return rows;
+}
+
+function toCsv(rows) {
+  const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [['Folder', 'File', 'Type', 'Themes', 'Notes', 'kDrive ID'].map(q).join(',')];
+  for (const r of rows) lines.push([r.folder, r.name, r.type, r.themes.join(', '), r.note, r.id].map(q).join(','));
+  return '﻿' + lines.join('\r\n') + '\r\n'; // BOM so Excel reads Persian and other non-Latin text correctly
+}
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function toHtml(rows, { title = 'SmarTag — tagged pictures and videos', themes = [] } = {}) {
+  const color = new Map(themes.map((t) => [t.name, t.color]));
+  const counts = new Map();
+  rows.forEach((r) => r.themes.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1)));
+  const chip = (t) => `<span class="chip" style="border-color:${esc(color.get(t) || '#999')};background:${esc(color.get(t) || '#999')}22">${esc(t)}</span>`;
+  const summary = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([t, n]) => `<span class="sum">${chip(t)}<span class="cnt">${n} ${n === 1 ? 'item' : 'items'}</span></span>`)
+    .join('');
+  // group by folder; inside a folder the entries flow in two columns
+  const groups = [];
+  for (const r of rows) {
+    let g = groups[groups.length - 1];
+    if (!g || g.folder !== r.folder) groups.push((g = { folder: r.folder, rows: [] }));
+    g.rows.push(r);
+  }
+  const body = groups
+    .map(
+      (g) => `<section><h2>📁 ${esc(g.folder)} <span class="n">${g.rows.length}</span></h2><div class="cols">${g.rows
+        .map(
+          (r) => `<div class="e"><div class="l1"><b>${r.type === 'Video' ? '▶ ' : ''}${esc(r.name)}</b> ${r.themes.map(chip).join(' ')}</div>${
+            r.note ? `<div class="note" dir="auto">${esc(r.note).replace(/\n/g, '<br>')}</div>` : ''
+          }</div>`
+        )
+        .join('')}</div></section>`
+    )
+    .join('');
+  const date = new Date().toISOString().slice(0, 10);
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    @page { margin: 12mm; }
+    body { font: 9pt -apple-system, "Helvetica Neue", Arial, sans-serif; color: #111; margin: 0; }
+    h1 { font-size: 15pt; margin: 0 0 2px; }
+    .meta { color: #666; font-size: 8.5pt; margin-bottom: 6px; }
+    .summary { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid #ccc; }
+    .sum { display: inline-flex; align-items: center; gap: 4px; }
+    .cnt { color: #666; font-size: 8pt; }
+    h2 { font-size: 9.5pt; margin: 8px 0 3px; padding: 2px 6px; background: #f0f0f0; border-radius: 4px; break-after: avoid; }
+    h2 .n { color: #777; font-weight: 400; }
+    .cols { column-count: 2; column-gap: 14px; }
+    .e { break-inside: avoid; padding: 2px 0 3px; border-bottom: 0.5px solid #e3e3e3; }
+    .l1 { line-height: 1.5; }
+    .note { color: #444; font-size: 8.5pt; padding-left: 8px; }
+    .chip { display: inline-block; border: 1px solid #999; border-radius: 8px; padding: 0 5px; font-size: 7.5pt; line-height: 1.35; }
+  </style></head><body>
+    <h1>${esc(title)}</h1>
+    <div class="meta">${rows.length} items · exported ${date}</div>
+    ${summary ? `<div class="summary">${summary}</div>` : ''}
+    ${body}
+  </body></html>`;
+}
+
+// for Word: one section per folder
+function toSpec(rows, { themes = [] } = {}) {
+  const color = new Map(themes.map((t) => [t.name, t.color]));
+  const counts = new Map();
+  rows.forEach((r) => r.themes.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1)));
+  const sections = [];
+  for (const r of rows) {
+    let sec = sections[sections.length - 1];
+    if (!sec || sec.heading !== r.folder) {
+      sec = { heading: r.folder, columns: ['File', 'Themes', 'Notes'], widths: [26, 24, 50], rows: [] };
+      sections.push(sec);
+    }
+    sec.rows.push([(r.type === 'Video' ? '▶ ' : '') + r.name, r.themes.join(', '), r.note]);
+  }
+  return {
+    title: 'SmarTag — tagged pictures and videos',
+    meta: `${rows.length} items · exported ${new Date().toISOString().slice(0, 10)}`,
+    chips: [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([t, n]) => ({ text: `${t}: ${n} ${n === 1 ? 'item' : 'items'}`, color: color.get(t) })),
+    sections,
+  };
+}
+
+module.exports = { buildRows, toCsv, toHtml, toSpec };

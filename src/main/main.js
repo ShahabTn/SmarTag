@@ -1,0 +1,728 @@
+// Electron main process: window, settings, and the bridge to kDrive.
+// kDrive is read-only here, except the app's own themes file (see kdrive.js write lock).
+const { app, BrowserWindow, ipcMain, protocol, safeStorage, shell, dialog, nativeImage } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { KDrive } = require('./kdrive');
+const { Library } = require('./library');
+const { ThemeStore } = require('./themes');
+const { RemoteSync } = require('./sync');
+const report = require('./report');
+const docs = require('./docs');
+const { GDrive, numId } = require('./gdrive');
+const compare = require('./compare');
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'kimg', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  { scheme: 'kvid', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+]);
+
+const lastPart = (p) => {
+  const parts = String(p || '').split(' / ');
+  return parts[parts.length - 1] || 'Folder';
+};
+
+const userDir = () => app.getPath('userData');
+const configFile = () => path.join(userDir(), 'config.json');
+
+let win = null;
+let config = {};
+let kd = null;
+let lib = null;
+let store = null;
+let sync = null;
+let src = null; // where pictures come from right now: kd (kDrive) or the Google Drive client
+let prefetchGen = 0;
+let quitting = false;
+let pendingToken = null;
+const backupDir = () => path.join(userDir(), 'Backups');
+
+// ---------- settings ----------
+
+function loadConfig() {
+  try {
+    config = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+  } catch (e) {
+    config = {};
+  }
+  // one library folder (older versions) -> list of library folders
+  if (!Array.isArray(config.roots) && config.rootId) {
+    config.roots = [{ id: Number(config.rootId), path: config.rootPath || '' }];
+  }
+  if (!Array.isArray(config.roots)) config.roots = [];
+}
+
+function saveConfig() {
+  fs.mkdirSync(userDir(), { recursive: true });
+  fs.writeFileSync(configFile(), JSON.stringify(config, null, 2));
+}
+
+function encryptToken(token) {
+  if (safeStorage.isEncryptionAvailable()) return { enc: safeStorage.encryptString(token).toString('base64') };
+  return { plain: token };
+}
+
+function readToken() {
+  if (!config.token) return null;
+  try {
+    if (config.token.enc) return safeStorage.decryptString(Buffer.from(config.token.enc, 'base64'));
+    return config.token.plain || null;
+  } catch (e) {
+    // e.g. saved by the old "Session Library" app, whose Keychain key SmarTag can't use: ask again
+    delete config.token;
+    saveConfig();
+    return null;
+  }
+}
+
+function makeClient(token, driveId) {
+  const client = new KDrive({
+    token,
+    driveId,
+    cacheDir: path.join(userDir(), 'cache'),
+    cacheLimitMB: config.cacheLimitMB || 500,
+  });
+  let last = -1;
+  client.queue.onChange = (n) => {
+    if (n !== last && win && !win.isDestroyed()) win.webContents.send('net:queue', n);
+    last = n;
+  };
+  return client;
+}
+
+function startLibrary() {
+  if (config.source === 'google') return startGoogleLibrary();
+  const token = readToken();
+  if (!token || !config.driveId || !config.roots.length) {
+    kd = null;
+    lib = null;
+    src = null;
+    return false;
+  }
+  kd = makeClient(token, config.driveId);
+  src = kd;
+  store = new ThemeStore({ file: path.join(userDir(), `themes-${config.driveId}.json`), backupDir: backupDir() }).load();
+  sync = new RemoteSync({
+    kd,
+    store,
+    folderId: config.roots[0].id,
+    getFileInfo: () => (config.themesFile && config.themesFile.driveId === config.driveId ? config.themesFile : null),
+    setFileInfo: (fi) => {
+      config.themesFile = Object.assign({ driveId: config.driveId }, fi);
+      saveConfig();
+    },
+    onStatus: (st) => win && !win.isDestroyed() && win.webContents.send('sync:status', st),
+  });
+  store.onChange = () => sync.schedule();
+  lib = new Library({
+    kd,
+    store,
+    roots: config.roots.map((r) => ({ id: r.id, name: lastPart(r.path) })),
+    indexFile: path.join(userDir(), `index-${config.driveId}.json`),
+  });
+  lib.load();
+  return true;
+}
+
+// Google Drive as the library (e.g. if kDrive is not available). Same themes and notes:
+// files are matched by session folder + file name. Changes stay on this Mac and are
+// uploaded to kDrive the next time you switch back.
+function startGoogleLibrary() {
+  const g = googleClient({ forLibrary: true });
+  const groots = config.groots || [];
+  if (!g || !g.tokens || !groots.length) {
+    lib = null;
+    src = null;
+    return false;
+  }
+  kd = null;
+  sync = null;
+  src = g;
+  store = new ThemeStore({ file: path.join(userDir(), `themes-${config.driveId || 'google'}.json`), backupDir: backupDir() }).load();
+  store.onChange = null; // stays on this Mac until kDrive is used again
+  const roots = groots.map((r) => {
+    const id = numId(r.gid);
+    g.idmap.set(id, { gid: r.gid });
+    return { id, gid: r.gid, name: lastPart(r.path) };
+  });
+  lib = new Library({ kd: g, store, roots, matchByName: true, indexFile: path.join(userDir(), 'index-google.json') });
+  lib.load();
+  return true;
+}
+
+// ---------- Google Drive (read-only: backup check and library) ----------
+
+function encStr(v) {
+  if (v === undefined || v === null) return null;
+  const t = typeof v === 'string' ? v : JSON.stringify(v);
+  if (safeStorage.isEncryptionAvailable()) return { enc: safeStorage.encryptString(t).toString('base64') };
+  return { plain: t };
+}
+function decStr(o) {
+  if (!o) return null;
+  try {
+    return o.enc ? safeStorage.decryptString(Buffer.from(o.enc, 'base64')) : o.plain;
+  } catch (e) {
+    return null;
+  }
+}
+
+function googleClient({ forLibrary = false } = {}) {
+  const g = config.google || {};
+  if (!g.clientId) return null;
+  let tokens = null;
+  try {
+    tokens = JSON.parse(decStr(g.tokens) || 'null');
+  } catch (e) {
+    tokens = null;
+  }
+  return new GDrive({
+    clientId: g.clientId,
+    clientSecret: decStr(g.clientSecret) || '',
+    tokens,
+    onTokens: (t) => {
+      config.google.tokens = encStr(t);
+      saveConfig();
+    },
+    cacheDir: forLibrary ? path.join(userDir(), 'cache') : null,
+    cacheLimitMB: config.cacheLimitMB || 500,
+    resize: (buf, width) => {
+      const im = nativeImage.createFromBuffer(buf);
+      if (im.isEmpty()) return null;
+      const sz = im.getSize();
+      return (sz.width > width ? im.resize({ width, quality: 'good' }) : im).toJPEG(78);
+    },
+  });
+}
+
+const resultFile = (id) => path.join(userDir(), `backup-check-${id}.json`);
+function lastResult(id) {
+  try {
+    return JSON.parse(fs.readFileSync(resultFile(id), 'utf8'));
+  } catch (e) {
+    return null;
+  }
+}
+
+// ---------- IPC ----------
+
+function handle(name, fn) {
+  ipcMain.handle(name, async (_e, arg) => {
+    try {
+      return { ok: true, data: await fn(arg) };
+    } catch (err) {
+      return { ok: false, error: err.message || String(err), status: err.status || 0 };
+    }
+  });
+}
+
+function needLib() {
+  if (!lib) throw new Error('Not connected to kDrive yet.');
+  return lib;
+}
+
+handle('setup:status', async () => ({
+  source: config.source === 'google' ? 'google' : 'kdrive',
+  groots: config.groots || [],
+  configured: !!lib,
+  driveId: config.driveId || null,
+  driveName: config.driveName || '',
+  rootId: config.roots[0] ? config.roots[0].id : null,
+  rootPath: config.roots[0] ? config.roots[0].path : '',
+  roots: config.roots,
+  cacheLimitMB: config.cacheLimitMB || 500,
+  prefetch: config.prefetch !== false,
+  secureToken: safeStorage.isEncryptionAvailable(),
+}));
+
+handle('setup:connect', async ({ token }) => {
+  const t = (token || '').trim() || readToken();
+  if (!t) throw new Error('Paste your API token first.');
+  const probe = makeClient(t, null);
+  let drives = [];
+  try {
+    drives = await probe.listDrives();
+  } catch (e) {
+    if (e.status === 401 || e.status === 403) throw new Error('kDrive refused this token. Check that it has the "drive" scope.');
+    throw e;
+  }
+  pendingToken = t;
+  return { drives };
+});
+
+handle('setup:checkDrive', async ({ driveId }) => {
+  const probe = makeClient(pendingToken || readToken(), Number(driveId));
+  return probe.getDrive();
+});
+
+handle('setup:browse', async ({ driveId, folderId }) => {
+  const probe = makeClient(pendingToken || readToken(), Number(driveId));
+  const kids = await probe.listChildren(folderId);
+  const dirs = kids.filter((k) => k.type === 'dir');
+  dirs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return { dirs: dirs.map((d) => ({ id: d.id, name: d.name })), images: kids.filter(KDrive.isMedia).length };
+});
+
+handle('setup:save', async ({ driveId, driveName, rootId, rootPath, mode }) => {
+  const token = pendingToken || readToken();
+  if (!token) throw new Error('Missing token.');
+  if (sync) await sync.flush();
+  prefetchGen++;
+  config.token = encryptToken(token);
+  config.driveId = Number(driveId);
+  config.driveName = driveName || '';
+  const root = { id: Number(rootId), path: rootPath || '' };
+  if (mode === 'add' && Number(driveId) === Number(config.driveId)) {
+    if (!config.roots.some((r) => r.id === root.id)) config.roots.push(root);
+  } else {
+    config.roots = [root];
+  }
+  delete config.rootId;
+  delete config.rootPath;
+  saveConfig();
+  pendingToken = null;
+  startLibrary();
+  return true;
+});
+
+handle('roots:remove', async ({ id }) => {
+  if (config.roots.length <= 1) throw new Error('Keep at least one folder.');
+  if (sync) await sync.flush();
+  config.roots = config.roots.filter((r) => r.id !== Number(id));
+  saveConfig();
+  startLibrary();
+  return true;
+});
+
+handle('setup:logout', async () => {
+  if (sync) await sync.flush();
+  prefetchGen++;
+  config = { cacheLimitMB: config.cacheLimitMB, themesFile: config.themesFile, roots: [] };
+  saveConfig();
+  kd = null;
+  lib = null;
+  store = null; // the themes stay on this Mac and in kDrive
+  sync = null;
+  return true;
+});
+
+handle('lib:load', async () => needLib().snapshot());
+
+handle('sync:start', async () => {
+  needLib();
+  if (!sync) return { result: 'none', snap: lib.snapshot(), status: { state: 'pending', text: 'Google Drive mode — saved on this Mac' } };
+  const result = await sync.start();
+  return { result, snap: lib.snapshot(), status: sync.status };
+});
+handle('sync:status', async () => (sync ? sync.status : null));
+handle('sync:now', async () => {
+  if (!sync) return null;
+  await sync.saveNow().catch(() => {});
+  return sync.status;
+});
+
+// Load sharp grid pictures for every session in the background, one at a time,
+// so opening any session later is instant. Stops when a newer refresh starts.
+async function prefetchAll(firstSessionId) {
+  if (config.prefetch === false || !lib || !src) return;
+  const gen = ++prefetchGen;
+  const snap = lib.data;
+  const order = snap.sessions.map((s) => s.id).reverse();
+  if (firstSessionId) order.sort((a, b) => (a === firstSessionId ? -1 : b === firstSessionId ? 1 : 0));
+  for (const sid of order) {
+    for (const f of snap.files[sid] || []) {
+      if (gen !== prefetchGen || !src) return;
+      try {
+        await src.image('grid', f.id, f.modified || 0, { priority: 'idle' });
+      } catch (e) {
+        if (e.status === 0) return; // offline
+      }
+    }
+  }
+}
+
+handle('lib:refresh', async ({ full, current } = {}) => {
+  const snap = await needLib().refresh({
+    full: !!full,
+    onProgress: (p) => win && !win.isDestroyed() && win.webContents.send('lib:progress', p),
+  });
+  prefetchAll(current).catch(() => {});
+  return snap;
+});
+
+handle('prefetch:set', async ({ on }) => {
+  config.prefetch = !!on;
+  saveConfig();
+  if (on) prefetchAll().catch(() => {});
+  else prefetchGen++;
+  return config.prefetch;
+});
+
+handle('lib:refreshSession', async ({ id }) => needLib().refreshSession(id));
+
+handle('theme:set', async ({ categoryId, fileIds, on }) => needLib().setTheme(categoryId, fileIds, on));
+handle('note:set', async ({ fileId, text }) => needLib().setNote(fileId, text));
+handle('theme:create', async ({ name, color }) => needLib().createTheme(name, color));
+handle('theme:update', async ({ id, name, color }) => needLib().updateTheme(id, { name, color }));
+handle('theme:delete', async ({ id }) => needLib().deleteTheme(id));
+
+handle('cache:info', async () => ({ bytes: kd ? await kd.cacheSize() : 0, limitMB: config.cacheLimitMB || 500, prefetch: config.prefetch !== false }));
+handle('cache:clear', async () => {
+  if (kd) await kd.clearCache();
+  return true;
+});
+handle('cache:setLimit', async ({ mb }) => {
+  config.cacheLimitMB = Math.max(50, Math.min(5000, Number(mb) || 500));
+  saveConfig();
+  if (kd) {
+    kd.cacheLimit = config.cacheLimitMB * 1024 * 1024;
+    await kd.pruneCache();
+  }
+  return config.cacheLimitMB;
+});
+
+handle('backup:export', async () => {
+  if (!store) throw new Error('Not connected yet.');
+  const day = new Date().toISOString().slice(0, 10);
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Save a copy of your themes',
+    defaultPath: path.join(app.getPath('documents'), `SmarTag themes ${day}.json`),
+    filters: [{ name: 'Themes backup', extensions: ['json'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, store.exportJson());
+  return r.filePath;
+});
+
+handle('export:report', async ({ format }) => {
+  if (!lib || !store) throw new Error('Not connected yet.');
+  const rows = report.buildRows({ sessions: lib.data.sessions, files: lib.data.files, roots: config.roots, store });
+  if (!rows.length) throw new Error('Nothing is tagged or noted yet.');
+  const day = new Date().toISOString().slice(0, 10);
+  const out = await saveDocument(format, `SmarTag export ${day}`, 'Export your tags and notes', {
+    html: () => report.toHtml(rows, { themes: store.themes }),
+    docx: () => docs.makeDocx(report.toSpec(rows, { themes: store.themes })),
+    csv: () => report.toCsv(rows),
+  });
+  return out;
+});
+
+// Asks where to save, then writes a PDF (printed from HTML), a Word file or a CSV file.
+const FORMATS = {
+  pdf: { name: 'PDF', ext: 'pdf' },
+  docx: { name: 'Word', ext: 'docx' },
+  csv: { name: 'Excel / Numbers (CSV)', ext: 'csv' },
+};
+async function saveDocument(format, baseName, title, make) {
+  const f = FORMATS[format] || FORMATS.pdf;
+  const r = await dialog.showSaveDialog(win, {
+    title,
+    defaultPath: path.join(app.getPath('documents'), `${baseName}.${f.ext}`),
+    filters: [{ name: f.name, extensions: [f.ext] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  if (format === 'csv') {
+    fs.writeFileSync(r.filePath, make.csv(), 'utf8');
+  } else if (format === 'docx') {
+    fs.writeFileSync(r.filePath, await make.docx());
+  } else {
+    const tmp = path.join(app.getPath('temp'), `smartag-export-${Date.now()}.html`);
+    fs.writeFileSync(tmp, make.html(), 'utf8');
+    const pw = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+    try {
+      await pw.loadFile(tmp);
+      const pdf = await pw.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'default' } });
+      fs.writeFileSync(r.filePath, pdf);
+    } finally {
+      pw.destroy();
+      fs.unlink(tmp, () => {});
+    }
+  }
+  return r.filePath;
+}
+
+handle('google:status', async () => {
+  const g = config.google || {};
+  return {
+    hasClient: !!g.clientId,
+    clientId: g.clientId || '',
+    connected: !!(g.tokens && googleClient() && googleClient().tokens),
+    email: g.email || '',
+    pairs: (config.pairs || []).map((p) => {
+      const r = lastResult(p.id);
+      return Object.assign({}, p, { last: r ? { at: r.at, counts: r.counts } : null });
+    }),
+  };
+});
+
+handle('google:setClient', async ({ clientId, clientSecret }) => {
+  clientId = String(clientId || '').trim();
+  if (!/\.apps\.googleusercontent\.com$/.test(clientId)) throw new Error('That does not look like a Google client ID (it ends with .apps.googleusercontent.com).');
+  config.google = { clientId, clientSecret: encStr(String(clientSecret || '').trim()), tokens: null, email: '' };
+  saveConfig();
+  return true;
+});
+
+handle('google:login', async () => {
+  const g = googleClient();
+  if (!g) throw new Error('Add your Google client ID first.');
+  const me = await g.login((url) => shell.openExternal(url));
+  config.google.email = me.email || '';
+  saveConfig();
+  if (win && !win.isDestroyed()) win.focus();
+  return me;
+});
+
+handle('google:logout', async () => {
+  if (config.google) {
+    config.google.tokens = null;
+    config.google.email = '';
+    saveConfig();
+  }
+  return true;
+});
+
+handle('google:forget', async () => {
+  delete config.google;
+  saveConfig();
+  return true;
+});
+
+handle('google:findFolder', async ({ name }) => {
+  const g = googleClient();
+  if (!g) throw new Error('Not connected to Google Drive.');
+  return g.findFolders(name);
+});
+
+handle('google:browse', async ({ folderId }) => {
+  const g = googleClient();
+  if (!g) throw new Error('Not connected to Google Drive.');
+  const dirs = await g.listChildren(folderId || 'root', { onlyDirs: true });
+  return { dirs: dirs.map((d) => ({ id: d.id, name: d.name })) };
+});
+
+handle('source:set', async ({ source }) => {
+  if (sync) await sync.flush();
+  prefetchGen++;
+  config.source = source === 'google' ? 'google' : 'kdrive';
+  saveConfig();
+  const ok = startLibrary();
+  return { ok };
+});
+
+handle('groots:add', async ({ gid, path: p }) => {
+  config.groots = config.groots || [];
+  if (!config.groots.some((r) => r.gid === gid)) config.groots.push({ gid, path: p });
+  saveConfig();
+  if (config.source === 'google') startLibrary();
+  return true;
+});
+
+handle('groots:remove', async ({ gid }) => {
+  config.groots = (config.groots || []).filter((r) => r.gid !== gid);
+  saveConfig();
+  if (config.source === 'google') startLibrary();
+  return true;
+});
+
+handle('pairs:add', async ({ kId, kPath, gId, gPath }) => {
+  config.pairs = config.pairs || [];
+  const id = 'p' + Date.now();
+  config.pairs.push({ id, kId: Number(kId), kPath, gId, gPath });
+  saveConfig();
+  return id;
+});
+
+handle('pairs:remove', async ({ id }) => {
+  config.pairs = (config.pairs || []).filter((p) => p.id !== id);
+  saveConfig();
+  fs.unlink(resultFile(id), () => {});
+  return true;
+});
+
+handle('compare:run', async ({ id }) => {
+  const pair = (config.pairs || []).find((p) => p.id === id);
+  if (!pair) throw new Error('Pair not found.');
+  if (!kd) throw new Error('Not connected to kDrive.');
+  const g = googleClient();
+  if (!g || !g.tokens) throw new Error('Sign in to Google Drive first.');
+  const send = (p) => win && !win.isDestroyed() && win.webContents.send('compare:progress', p);
+  send({ side: 'kDrive', folder: pair.kPath });
+  const k = await compare.walkKDrive(kd, pair.kId, (f) => send({ side: 'kDrive', folder: f }));
+  send({ side: 'Google Drive', folder: pair.gPath });
+  const gt = await g.walk(pair.gId, (f) => send({ side: 'Google Drive', folder: f }));
+  const r = compare.compareTrees(k, gt);
+  fs.writeFileSync(resultFile(id), JSON.stringify(r));
+  send({ done: true });
+  return r;
+});
+
+handle('compare:result', async ({ id }) => lastResult(id));
+
+handle('compare:export', async ({ id, format }) => {
+  const pair = (config.pairs || []).find((p) => p.id === id);
+  const r = lastResult(id);
+  if (!pair || !r) throw new Error('Run the check first.');
+  const spec = compare.toSpec(pair, r);
+  const day = new Date(r.at).toISOString().slice(0, 10);
+  return saveDocument(format, `SmarTag backup check ${day}`, 'Export the backup check', {
+    html: () => docs.makeHtml(spec),
+    docx: () => docs.makeDocx(spec),
+    csv: () => docs.makeCsv(spec),
+  });
+});
+
+handle('backup:import', async () => {
+  if (!store) throw new Error('Not connected yet.');
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Restore themes from a backup',
+    defaultPath: backupDir(),
+    properties: ['openFile'],
+    filters: [{ name: 'Themes backup', extensions: ['json'] }],
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  const ok = await dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Restore', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    message: 'Replace your current themes with this backup?',
+    detail: 'A copy of your current themes is saved first, so you can go back. kDrive is not changed.',
+  });
+  if (ok.response !== 0) return null;
+  store.importJson(fs.readFileSync(r.filePaths[0], 'utf8'));
+  return lib.snapshot();
+});
+
+handle('backup:open', async () => {
+  fs.mkdirSync(backupDir(), { recursive: true });
+  await shell.openPath(backupDir());
+  return true;
+});
+
+handle('app:openWeb', async () => {
+  await shell.openExternal('https://ksuite.infomaniak.com/kdrive');
+  return true;
+});
+
+// ---------- window ----------
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 900,
+    minHeight: 600,
+    backgroundColor: '#131416',
+    title: 'SmarTag',
+    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+// The app used to be called "Session Library": bring its settings, token and themes over once.
+function migrateOldName() {
+  try {
+    const oldDir = path.join(app.getPath('appData'), 'Session Library');
+    if (!fs.existsSync(oldDir) || fs.existsSync(configFile())) return;
+    fs.mkdirSync(userDir(), { recursive: true });
+    for (const n of fs.readdirSync(oldDir)) {
+      if (n === 'config.json' || /^themes-.*\.json$/.test(n) || /^index-.*\.json$/.test(n) || n === 'Backups') {
+        fs.cpSync(path.join(oldDir, n), path.join(userDir(), n), { recursive: true });
+      }
+    }
+    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    delete cfg.token; // encrypted for the old app name: paste the token once more
+    fs.writeFileSync(configFile(), JSON.stringify(cfg, null, 2));
+  } catch (e) {
+    /* start fresh */
+  }
+}
+
+app.whenReady().then(() => {
+  migrateOldName();
+  if (process.platform === 'darwin' && app.dock) {
+    try {
+      app.dock.setIcon(path.join(__dirname, '..', '..', 'build', 'icon.png'));
+    } catch (e) {
+      /* packaged app uses its own icon */
+    }
+  }
+  loadConfig();
+  try {
+    startLibrary();
+  } catch (e) {
+    kd = null;
+    lib = null;
+  }
+
+  // kimg://thumb/<fileId>?v=<modified>   kimg://preview/<fileId>?v=<modified>
+  protocol.handle('kimg', async (request) => {
+    try {
+      if (!src) throw new Error('offline');
+      const u = new URL(request.url);
+      const kind = ['preview', 'grid', 'thumb'].includes(u.hostname) ? u.hostname : 'thumb';
+      const id = parseInt(u.pathname.replace(/\//g, ''), 10);
+      const v = u.searchParams.get('v') || 0;
+      let img;
+      try {
+        img = await src.image(kind, id, v);
+      } catch (e) {
+        if (kind === 'grid' && src === kd) img = await kd.image('thumb', id, v); // no preview for this file: use kDrive's thumbnail
+        else throw e;
+      }
+      return new Response(img.buffer, { headers: { 'content-type': img.type, 'cache-control': 'max-age=86400' } });
+    } catch (e) {
+      return new Response('', { status: 404 });
+    }
+  });
+
+  // kvid://v/<fileId>?t=<video mime>  — streams a video from kDrive for the player (GET only)
+  protocol.handle('kvid', async (request) => {
+    try {
+      if (!src) throw new Error('offline');
+      const u = new URL(request.url);
+      const id = parseInt(u.pathname.replace(/\//g, ''), 10); // negative = Google Drive file
+      const res = await src.streamVideo(id, request.headers.get('range'));
+      const headers = new Headers();
+      for (const h of ['content-length', 'content-range', 'accept-ranges']) {
+        const v = res.headers.get(h);
+        if (v) headers.set(h, v);
+      }
+      const t = res.headers.get('content-type') || '';
+      headers.set('content-type', t.startsWith('video/') && t !== 'video/quicktime' ? t : u.searchParams.get('t') || 'video/mp4');
+      if (!headers.has('accept-ranges')) headers.set('accept-ranges', 'bytes');
+      return new Response(res.body, { status: res.status, headers });
+    } catch (e) {
+      return new Response('', { status: 404 });
+    }
+  });
+
+  createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+// Save themes to kDrive before quitting (they are always safe on this Mac anyway).
+app.on('before-quit', (e) => {
+  if (quitting || !sync || !(sync.dirty || sync.timer || sync.saving)) return;
+  e.preventDefault();
+  quitting = true;
+  const done = () => app.quit();
+  Promise.race([sync.flush(), new Promise((r) => setTimeout(r, 8000))]).then(done, done);
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

@@ -1,0 +1,65 @@
+// The only bridge between the window and the main process.
+const { contextBridge, ipcRenderer } = require('electron');
+
+async function call(channel, arg) {
+  const r = await ipcRenderer.invoke(channel, arg);
+  if (!r.ok) {
+    const err = new Error(r.error);
+    err.status = r.status;
+    throw err;
+  }
+  return r.data;
+}
+
+contextBridge.exposeInMainWorld('api', {
+  status: () => call('setup:status'),
+  connect: (token) => call('setup:connect', { token }),
+  checkDrive: (driveId) => call('setup:checkDrive', { driveId }),
+  browse: (driveId, folderId) => call('setup:browse', { driveId, folderId }),
+  saveSetup: (s) => call('setup:save', s),
+  logout: () => call('setup:logout'),
+
+  load: () => call('lib:load'),
+  refresh: (full, current) => call('lib:refresh', { full, current }),
+  syncStart: () => call('sync:start'),
+  syncStatus: () => call('sync:status'),
+  syncNow: () => call('sync:now'),
+  setPrefetch: (on) => call('prefetch:set', { on }),
+  refreshSession: (id) => call('lib:refreshSession', { id }),
+
+  setTheme: (categoryId, fileIds, on) => call('theme:set', { categoryId, fileIds, on }),
+  setNote: (fileId, text) => call('note:set', { fileId, text }),
+  removeRoot: (id) => call('roots:remove', { id }),
+  createTheme: (name, color) => call('theme:create', { name, color }),
+  updateTheme: (id, name, color) => call('theme:update', { id, name, color }),
+  deleteTheme: (id) => call('theme:delete', { id }),
+
+  cacheInfo: () => call('cache:info'),
+  clearCache: () => call('cache:clear'),
+  setCacheLimit: (mb) => call('cache:setLimit', { mb }),
+  openWeb: () => call('app:openWeb'),
+  exportThemes: () => call('backup:export'),
+  exportReport: (format) => call('export:report', { format }),
+  googleStatus: () => call('google:status'),
+  googleSetClient: (clientId, clientSecret) => call('google:setClient', { clientId, clientSecret }),
+  googleLogin: () => call('google:login'),
+  googleLogout: () => call('google:logout'),
+  googleForget: () => call('google:forget'),
+  googleBrowse: (folderId) => call('google:browse', { folderId }),
+  googleFindFolder: (name) => call('google:findFolder', { name }),
+  addPair: (p) => call('pairs:add', p),
+  setSource: (source) => call('source:set', { source }),
+  addGRoot: (gid, path) => call('groots:add', { gid, path }),
+  removeGRoot: (gid) => call('groots:remove', { gid }),
+  removePair: (id) => call('pairs:remove', { id }),
+  runCompare: (id) => call('compare:run', { id }),
+  compareResult: (id) => call('compare:result', { id }),
+  exportCompare: (id, format) => call('compare:export', { id, format }),
+  onCompareProgress: (cb) => ipcRenderer.on('compare:progress', (_e, p) => cb(p)),
+  importThemes: () => call('backup:import'),
+  openBackups: () => call('backup:open'),
+
+  onProgress: (cb) => ipcRenderer.on('lib:progress', (_e, p) => cb(p)),
+  onQueue: (cb) => ipcRenderer.on('net:queue', (_e, n) => cb(n)),
+  onSync: (cb) => ipcRenderer.on('sync:status', (_e, s) => cb(s)),
+});
