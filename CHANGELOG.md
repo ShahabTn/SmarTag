@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.5.1
+- Fix: the backup check failed with "Not connected to kDrive" while the library source was set to the Google Drive copy.
+
 ## 0.5.0
 - **Google Drive as library source** (Settings → Library source): browse and tag the Google Drive copy
   when kDrive is not available. Themes and notes are matched by folder + file name; changes stay on the

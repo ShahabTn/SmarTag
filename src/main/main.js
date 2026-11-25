@@ -135,7 +135,8 @@ function startGoogleLibrary() {
     src = null;
     return false;
   }
-  kd = null;
+  const ktoken = readToken();
+  kd = ktoken && config.driveId ? makeClient(ktoken, config.driveId) : null; // still needed for the backup check
   sync = null;
   src = g;
   store = new ThemeStore({ file: path.join(userDir(), `themes-${config.driveId || 'google'}.json`), backupDir: backupDir() }).load();
@@ -543,12 +544,18 @@ handle('pairs:remove', async ({ id }) => {
 handle('compare:run', async ({ id }) => {
   const pair = (config.pairs || []).find((p) => p.id === id);
   if (!pair) throw new Error('Pair not found.');
-  if (!kd) throw new Error('Not connected to kDrive.');
+  // the backup check always needs kDrive, whatever the library source is
+  let kdc = kd;
+  if (!kdc) {
+    const t = readToken();
+    if (t && config.driveId) kdc = makeClient(t, config.driveId);
+  }
+  if (!kdc) throw new Error('Not connected to kDrive — connect it in Settings first.');
   const g = googleClient();
   if (!g || !g.tokens) throw new Error('Sign in to Google Drive first.');
   const send = (p) => win && !win.isDestroyed() && win.webContents.send('compare:progress', p);
   send({ side: 'kDrive', folder: pair.kPath });
-  const k = await compare.walkKDrive(kd, pair.kId, (f) => send({ side: 'kDrive', folder: f }));
+  const k = await compare.walkKDrive(kdc, pair.kId, (f) => send({ side: 'kDrive', folder: f }));
   send({ side: 'Google Drive', folder: pair.gPath });
   const gt = await g.walk(pair.gId, (f) => send({ side: 'Google Drive', folder: f }));
   const r = compare.compareTrees(k, gt);
