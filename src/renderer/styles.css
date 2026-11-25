@@ -27,7 +27,7 @@ input { font: inherit; }
 .logo { width: 26px; height: 26px; margin-left: -4px; }
 .logo.big { width: 44px; height: 44px; margin-left: -6px; }
 .setup h1 { display: flex; align-items: center; gap: 10px; }
-.brand span { font-size: 14px; color: #b5b8be; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 4px; }
+.brand span { font-size: 14px; color: #b5b8be; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 4px; padding-left: 30px; /* lines up with the word SmarTag, right of the logo */ }
 .sec { display: flex; flex-direction: column; gap: 0; }
 .sec-head { display: flex; justify-content: space-between; align-items: center; padding: 0 8px 6px;
   font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--muted); }
@@ -461,3 +461,23 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 .content.home.plain { background: transparent; }
 .home-right { display: flex; align-items: center; gap: 12px; }
 .home-right .seg-b { width: 32px; height: 28px; }
+
+/* account cards: same height, buttons at the bottom */
+.acct-grid { align-items: stretch; }
+.acct { height: 100%; box-sizing: border-box; }
+.acct > .row:last-child { margin-top: auto; }
+
+/* top categories */
+.crule { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: #1a1b1e; border: 1px solid var(--line); border-radius: 10px; }
+.crule-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.crule .cname { height: 38px; font-size: 15px; font-weight: 700; width: 240px; }
+.crule-folders { display: flex; flex-wrap: wrap; gap: 6px; }
+.side .chead { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; padding: 4px 8px 6px; color: #e8e9eb;
+  font: inherit; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; text-align: left; }
+.side .chead:hover { color: var(--accent); }
+.side .chead .gchev { transition: transform .15s; color: var(--muted); }
+.side .chead.copen .gchev { transform: rotate(90deg); }
+.side .chead .n { color: var(--muted); font-weight: 600; letter-spacing: 0; }
+.side .sec.cat { gap: 2px; }
+.home-cat { display: flex; flex-direction: column; gap: 4px; margin-bottom: 18px; }
+.hc-head { font-size: 19px; font-weight: 800; margin: 4px 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }

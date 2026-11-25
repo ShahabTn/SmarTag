@@ -1,5 +1,11 @@
 # SmarTag — changes
 
+## 0.10.0
+- **Top categories** (Settings → Library): e.g. *Sessions 1*, *Sessions 2*, *Sessions 3*. Each holds its own library folders (choose from your folders, or add new ones from the Mac). The left column and the start page show each category as a foldable heading, with its own groups inside (01–10, 11–20 … counted per category) — so session 01 of one course never mixes with session 01 of another. Folders without a category show under “Not in a category”. Without categories everything looks as before.
+- **Choose in Google Drive…** in *Your folders*; the Google Drive copy folders are listed there too.
+- Accounts: kDrive and Google Drive cards have the same size.
+- Left column: the line under SmarTag lines up with the name.
+
 ## 0.9.0
 - **Settings in tabs**: 📁 Library (folders, session groups) · 🔑 Accounts · 🛡 Backup & copies · ⬇ Export · ⚙ Advanced. The last tab is remembered. Wider boxes.
 - **Accounts**: kDrive and Google Drive side by side — account, what SmarTag may do, where themes are saved, Save now, sign out. Google sign-in moved here from the backup check.

@@ -369,6 +369,46 @@
       /* ignore */
     }
   }
+  // ----- top categories (e.g. "Level 02-B"): each holds whole library folders; groups are made inside each one -----
+  function categoriesList() {
+    try {
+      const c = JSON.parse(localStorage.getItem('categories') || '[]');
+      return Array.isArray(c) ? c : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function setCategories(c) {
+    try {
+      localStorage.setItem('categories', JSON.stringify(c));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  // [{ cat: {id,name}|null, sessions, groups:[{key,name,sessions}] }] — group keys are unique per category
+  function sessionTree() {
+    const G = window.SmarGroups;
+    const rules = groupRules();
+    const all = S.snap.sessions;
+    const cats = categoriesList();
+    const keyed = (groups, pre) => groups.map((g) => Object.assign({}, g, { key: pre + g.key }));
+    if (!cats.length) return [{ cat: null, sessions: all, groups: keyed(G.buildGroups(all, rules), '') }];
+    const used = new Set();
+    const out = cats.map((c) => {
+      const ids = (c.rootIds || []).map(Number);
+      const ss = all.filter((x) => ids.indexOf(Number(x.rootId)) >= 0);
+      ss.forEach((x) => used.add(x.id));
+      return { cat: c, sessions: ss, groups: keyed(G.buildGroups(ss, rules), 'c' + c.id + ':').filter((g) => g.sessions.length) }; // inside a category: no empty groups
+    });
+    const rest = all.filter((x) => !used.has(x.id));
+    if (rest.length) out.push({ cat: { id: 'none', name: 'Not in a category' }, sessions: rest, groups: keyed(G.buildGroups(rest, rules), 'cnone:').filter((g) => g.sessions.length) });
+    return out;
+  }
+  function catIsOpen(c) {
+    const m = groupOpenMap();
+    return m['cat:' + c.id] !== undefined ? m['cat:' + c.id] : true;
+  }
+
   function groupOpenMap() {
     try {
       return JSON.parse(localStorage.getItem('groupOpen') || '{}');
@@ -376,12 +416,11 @@
       return {};
     }
   }
-  function groupIsOpen(g, total) {
+  function groupIsOpen(g, total, firstKey) {
     const m = groupOpenMap();
     if (m[g.key] !== undefined) return m[g.key];
     if (total === 1) return true;
-    const first = window.SmarGroups.buildGroups(S.snap.sessions, groupRules())[0];
-    return (first && first.key === g.key) || (S.view === 'session' && g.sessions.some((s) => s.id === S.sid)); // first group and the open session's group start open
+    return firstKey === g.key || (S.view === 'session' && g.sessions.some((s) => s.id === S.sid)); // first group and the open session's group start open
   }
 
   // ----- left column width -----
@@ -439,16 +478,35 @@
       const allVid = s.count > 0 && s.videos === s.count;
       return `<button class="nav sess ${on ? 'on' : ''}" data-action="open-session" data-id="${s.id}" style="--c:${col}" title="${esc(s.name)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span><span class="n">${s.count}</span></button>`;
     };
-    const groups = window.SmarGroups.buildGroups(S.snap.sessions, groupRules());
-    const sessions = groups
-      .map((g) => {
-        const open = groupIsOpen(g, groups.length);
-        return `<button class="ghead ${open ? 'gopen' : ''}" data-action="toggle-group" data-key="${esc(g.key)}" aria-expanded="${open}" title="${esc(g.name)}">
+    const groupHtml = (groups) => {
+      const firstKey = groups[0] && groups[0].key;
+      return groups
+        .map((g) => {
+          const open = groupIsOpen(g, groups.length, firstKey);
+          return `<button class="ghead ${open ? 'gopen' : ''}" data-action="toggle-group" data-key="${esc(g.key)}" aria-expanded="${open}" title="${esc(g.name)}">
           <svg class="gchev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
           <span class="grow">${esc(g.name)}</span><span class="n">${g.sessions.length}</span></button>
           ${open ? `<div class="gbody">${g.sessions.map(navFor).join('') || '<div class="hint" style="padding:2px 10px 4px 26px">empty</div>'}</div>` : ''}`;
-      })
-      .join('');
+        })
+        .join('');
+    };
+    const tree = sessionTree();
+    const sessionsBlock = tree[0] && !tree[0].cat
+      ? `<div class="sec">
+          <div class="sec-head"><span>SESSIONS</span><span>${S.snap.sessions.length}</span></div>
+          ${groupHtml(tree[0].groups) || '<div class="hint" style="padding:0 8px">No sessions yet</div>'}
+        </div>`
+      : tree
+          .map((t) => {
+            const open = catIsOpen(t.cat);
+            return `<div class="sec cat">
+            <button class="chead ${open ? 'copen' : ''}" data-action="toggle-cat" data-id="${esc(t.cat.id)}" aria-expanded="${open}" title="${esc(t.cat.name)}">
+              <svg class="gchev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+              <span class="grow">${esc(t.cat.name)}</span><span class="n">${t.sessions.length}</span></button>
+            ${open ? groupHtml(t.groups) || '<div class="hint" style="padding:0 8px 0 26px">no folders yet — Settings → Library</div>' : ''}
+          </div>`;
+          })
+          .join('');
     const themes = visCats()
       .map((c) => `<button class="nav ${S.view === 'theme' && S.tids.length === 1 && S.tids[0] === c.id ? 'on' : ''}" data-action="open-theme" data-id="${c.id}"><span class="dot" style="background:${esc(c.color)}"></span><span class="grow">${esc(c.name)}</span><span class="cnt" title="${plural(countTheme(c.id), 'item')} with this theme">${countTheme(c.id)}</span></button>`)
       .join('');
@@ -458,10 +516,7 @@
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
       <div class="side-scroll">
         <div class="brand" title="Start page (or click any free space here)"><b><img src="logo.svg" alt="" class="logo">SmarTag</b>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}<span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span></div>
-        <div class="sec">
-          <div class="sec-head"><span>SESSIONS</span><span>${S.snap.sessions.length}</span></div>
-          ${sessions || '<div class="hint" style="padding:0 8px">No sessions yet</div>'}
-        </div>
+        ${sessionsBlock}
         <div class="sec">
           <div class="sec-head">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>
           ${themes ? `<div class="side-themes tb-${themeLayout()}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}
@@ -628,8 +683,8 @@
       tagged += t;
     });
     const last = session(S.sid);
-    const groups = window.SmarGroups.buildGroups(S.snap.sessions, groupRules());
-    const tiles = groups
+    const tree = sessionTree();
+    const groupTiles = (groups) => groups
       .map((g) => {
         const t = g.sessions
           .map((s) => {
@@ -647,6 +702,9 @@
           .join('');
         return `<div class="home-group"><div class="hg-head">${esc(g.name)} <span class="hint">${plural(g.sessions.length, 'session')}</span></div><div class="stiles">${t || '<div class="hint">empty</div>'}</div></div>`;
       })
+      .join('');
+    const tiles = tree
+      .map((x) => (x.cat ? `<div class="home-cat"><div class="hc-head">${esc(x.cat.name)} <span class="hint">${plural(x.sessions.length, 'session')}</span></div>${groupTiles(x.groups) || '<div class="hint">No folders yet — add them in Settings → Library → Top categories.</div>'}</div>` : groupTiles(x.groups)))
       .join('');
     const tilesOn = homeTiles();
     const right = `<div class="seg" role="group" aria-label="Start page look" title="Start page: session tiles or a plain page">
@@ -873,6 +931,57 @@
     });
     const n = (g.ids || []).length;
     return fs.join('') + (n ? `<span class="hint">+ ${plural(n, 'session')} chosen</span>` : '');
+  }
+
+  function renderCategoriesPanel() {
+    const cats = categoriesList();
+    const roots = S.snap.roots || [];
+    const rootName = (rid) => {
+      const r = roots.find((x) => Number(x.id) === Number(rid));
+      return r ? r.name : null;
+    };
+    const inCat = new Set();
+    cats.forEach((c) => (c.rootIds || []).forEach((r) => inCat.add(Number(r))));
+    const free = roots.filter((r) => !inCat.has(Number(r.id)));
+    const tree = sessionTree();
+    const count = (c) => {
+      const t = tree.find((x) => x.cat && String(x.cat.id) === String(c.id));
+      return t ? t.sessions.length : 0;
+    };
+    const rows = cats
+      .map((c, i) => {
+        const chips = (c.rootIds || [])
+          .map((rid) => `<span class="chip none gfolder" title="${esc((roots.find((x) => Number(x.id) === Number(rid)) || {}).path || '')}">📁 ${esc(rootName(rid) || (c.rootNames || {})[rid] || 'folder')}<button class="x" data-action="cat-drop" data-cat="${c.id}" data-id="${rid}" aria-label="Take out of this category">×</button></span>`)
+          .join('');
+        const picking = S.pickCat === c.id;
+        return `
+        <div class="crule">
+          <div class="crule-top">
+            <input class="inp cname" data-cat="${c.id}" data-field="name" value="${esc(c.name)}" aria-label="Category name">
+            <span class="chip none">${plural((c.rootIds || []).length, 'folder')} · ${plural(count(c), 'session')}</span>
+            <span class="spacer"></span>
+            <button class="btn small" data-action="cat-pick" data-cat="${c.id}">${picking ? 'Done' : 'Choose from my folders…'}</button>
+            <button class="btn small" data-action="cat-add-mac" data-cat="${c.id}">+ Add folders from Mac…</button>
+            <button class="btn small" data-action="cat-move" data-cat="${c.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+            <button class="btn small" data-action="cat-move" data-cat="${c.id}" data-dir="1" ${i === cats.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+            <button class="btn small danger" data-action="cat-del" data-cat="${c.id}">Delete</button>
+          </div>
+          <div class="crule-folders">${chips || '<span class="hint">No folders yet — choose from your folders or add new ones from your Mac.</span>'}</div>
+          ${picking ? `<div class="gpicklist">${roots.map((r) => {
+            const other = cats.find((x) => x.id !== c.id && (x.rootIds || []).map(Number).indexOf(Number(r.id)) >= 0);
+            return `<label title="${esc(r.path || '')}"><input type="checkbox" data-action="cat-toggle-root" data-cat="${c.id}" data-id="${r.id}" ${(c.rootIds || []).map(Number).indexOf(Number(r.id)) >= 0 ? 'checked' : ''}> ${esc(r.name)}${other ? ` <span class="hint">(now in ${esc(other.name)})</span>` : ''}</label>`;
+          }).join('')}</div>` : ''}
+        </div>`;
+      })
+      .join('');
+    return `
+    <div class="panel">
+      <div class="p-head"><span class="p-title">📚 Top categories</span><span class="fold-sum"><span class="chip none">${cats.length ? plural(cats.length, 'category', 'categories') : 'none yet'}</span></span></div>
+      <div class="hint">For separate courses or levels, e.g. <b>Sessions 1</b>, <b>Sessions 2</b>, <b>Sessions 3</b>. Each category holds its own folders and gets its own groups (01–10, 11–20 … counted inside it), so session 01 of one course never mixes with session 01 of another.</div>
+      ${rows}
+      ${cats.length && free.length ? `<div class="hint">${plural(free.length, 'folder')} not in a category yet — they show under “Not in a category”.</div>` : ''}
+      <div class="row"><button class="btn ${cats.length ? '' : 'primary'}" data-action="cat-add">+ Add top category</button></div>
+    </div>`;
   }
 
   function renderGroupsPanel() {
@@ -1257,16 +1366,19 @@
     if (tab === 'library') {
       body = `
       <div class="panel fold">
-        ${foldHead('folders', '📁 Your folders', `<span class="chip none">${plural(roots.length, 'folder')}</span>`)}
+        ${foldHead('folders', '📁 Your folders', `<span class="chip none">${plural(roots.length, 'folder')}${(st.groots || []).length ? ` · ${(st.groots || []).length} in Google Drive` : ''}</span>`)}
         ${panelOpen('folders') ? `<div class="hint">Each folder inside these becomes one session in the left column. Add your pictures folder and your videos folder.</div>
-        ${folders || '<div class="hint">No folders yet.</div>'}` : ''}
+        ${folders || '<div class="hint">No folders yet.</div>'}
+        ${(st.groots || []).length ? `<div class="sub-title">Google Drive copy</div>${st.groots.map((r) => `<div class="folder-row"><span class="fr-icon">☁</span><span class="fr-text"><b>${esc(String(r.path).split(' / ').pop())}</b><span class="hint">${esc(String(r.path).split(' / ').slice(0, -1).join(' / '))}</span></span><button class="btn small" data-action="groot-remove" data-gid="${esc(r.gid)}">Remove</button></div>`).join('')}` : ''}` : ''}
         <div class="row">
           <button class="btn primary" data-action="add-from-mac">Choose on my Mac…</button>
           <button class="btn" data-action="add-folder">Choose in kDrive…</button>
+          <button class="btn" data-action="groot-add" ${S.google && S.google.connected ? '' : 'disabled title="Sign in to Google first (Accounts tab)"'}>Choose in Google Drive…</button>
           <button class="btn" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>↻ Re-read all folders</button>
         </div>
-        <div class="hint">“Choose on my Mac” works with folders synced by the kDrive app: SmarTag uses the same folder in kDrive, so your tags stay exactly as they are.</div>
+        <div class="hint">“Choose on my Mac” works with folders synced by the kDrive app: SmarTag uses the same folder in kDrive, so your tags stay exactly as they are. “Choose in Google Drive” adds folders of your Google Drive copy (used when the library shows the Google Drive copy — Backup &amp; copies tab).</div>
       </div>
+      ${renderCategoriesPanel()}
       ${renderGroupsPanel()}`;
     } else if (tab === 'accounts') {
       body = `<div class="acct-grid">${renderKdriveCard(st)}${renderGoogleCard()}</div>`;
@@ -1886,6 +1998,20 @@
         setGroupRules(r);
       }
       render();
+    } else if (t.dataset.cat && t.dataset.field === 'name') {
+      const c = categoriesList();
+      const x = c.find((k) => String(k.id) === t.dataset.cat);
+      if (x && t.value.trim()) x.name = t.value.trim();
+      setCategories(c);
+      render();
+    } else if (t.dataset.action === 'cat-toggle-root') {
+      const c = categoriesList();
+      const rid = Number(t.dataset.id);
+      c.forEach((k) => (k.rootIds = (k.rootIds || []).map(Number).filter((r) => r !== rid))); // one category per folder
+      const x = c.find((k) => String(k.id) === t.dataset.cat);
+      if (x && t.checked) x.rootIds.push(rid);
+      setCategories(c);
+      render();
     } else if (t.dataset.action === 'grp-toggle-session') {
       const r = groupRules();
       const g = (r.groups || []).find((x) => String(x.id) === t.dataset.grp);
@@ -2393,11 +2519,75 @@
       case 'grp-pick':
         S.pickGroup = S.pickGroup === Number(el.dataset.grp) ? null : Number(el.dataset.grp);
         return render();
+      case 'cat-add': {
+        const c = categoriesList();
+        const nid = Math.max(0, ...c.map((x) => Number(x.id) || 0)) + 1;
+        c.push({ id: nid, name: 'Sessions ' + nid, rootIds: [] });
+        setCategories(c);
+        S.pickCat = nid;
+        return render();
+      }
+      case 'cat-del': {
+        setCategories(categoriesList().filter((x) => String(x.id) !== el.dataset.cat));
+        toast('Category removed — its folders stay in SmarTag');
+        return render();
+      }
+      case 'cat-move': {
+        const c = categoriesList();
+        const i = c.findIndex((x) => String(x.id) === el.dataset.cat);
+        const j = i + Number(el.dataset.dir);
+        if (i >= 0 && j >= 0 && j < c.length) [c[i], c[j]] = [c[j], c[i]];
+        setCategories(c);
+        return render();
+      }
+      case 'cat-pick':
+        S.pickCat = S.pickCat === Number(el.dataset.cat) ? null : Number(el.dataset.cat);
+        return render();
+      case 'cat-drop': {
+        const c = categoriesList();
+        const x = c.find((k) => String(k.id) === el.dataset.cat);
+        if (x) x.rootIds = (x.rootIds || []).filter((r) => Number(r) !== Number(id));
+        setCategories(c);
+        return render();
+      }
+      case 'cat-add-mac': {
+        let res;
+        try {
+          res = await api.addRootFromMac();
+        } catch (err) {
+          return toast(err.message, true);
+        }
+        if (!res) return;
+        if (!res.added.length) return toast(res.failed.length ? `Not found in kDrive: ${res.failed.map((x) => x.path.split('/').pop()).join(', ')}` : 'No folder added', true);
+        const c = categoriesList();
+        const ids = res.added.map((f) => Number(f.id));
+        c.forEach((k) => (k.rootIds = (k.rootIds || []).filter((r) => ids.indexOf(Number(r)) < 0))); // a folder is in one category only
+        const x = c.find((k) => String(k.id) === el.dataset.cat);
+        if (x) {
+          x.rootIds = [...(x.rootIds || []), ...ids];
+          x.rootNames = Object.assign({}, x.rootNames);
+          res.added.forEach((f) => (x.rootNames[Number(f.id)] = String(f.path || f.name || '').split(' / ').pop()));
+        }
+        setCategories(c);
+        toast(`${plural(ids.length, 'folder')} in “${x ? x.name : ''}”` + (res.failed.length ? ` · ${res.failed.length} not found in kDrive` : ''), res.failed.length > 0);
+        return reloadAfterSource();
+      }
+      case 'toggle-cat': {
+        const m = groupOpenMap();
+        m['cat:' + el.dataset.id] = !catIsOpen({ id: el.dataset.id });
+        try {
+          localStorage.setItem('groupOpen', JSON.stringify(m));
+        } catch (err) {
+          /* ignore */
+        }
+        return render();
+      }
       case 'toggle-group': {
-        const groups = window.SmarGroups.buildGroups(S.snap.sessions, groupRules());
+        const t = sessionTree().find((x) => x.groups.some((g) => g.key === el.dataset.key));
+        const groups = t ? t.groups : [];
         const g = groups.find((x) => x.key === el.dataset.key);
         const m = groupOpenMap();
-        m[el.dataset.key] = !(g && groupIsOpen(g, groups.length));
+        m[el.dataset.key] = !(g && groupIsOpen(g, groups.length, groups[0] && groups[0].key));
         try {
           localStorage.setItem('groupOpen', JSON.stringify(m));
         } catch (err) {

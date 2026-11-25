@@ -365,6 +365,32 @@ const assert = require('assert');
   await page.screenshot({ path: shots + '/26-groups-settings.png' });
   const names = await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent));
   assert.ok(names.includes('February'), 'custom group shows in the left column');
+  // top categories: each holds its own folders, groups are made inside each one
+  await page.click('[data-action=cat-add]');
+  await page.waitForSelector('.crule input[data-field=name]');
+  await page.fill('.crule input[data-field=name]', 'Sessions 3');
+  await page.press('.crule input[data-field=name]', 'Enter');
+  await page.check('.gpicklist input[data-action=cat-toggle-root][data-id="100"]');
+  await page.waitForSelector('.side .chead:has-text("Sessions 3")');
+  await page.waitForSelector('.side .chead:has-text("Not in a category")');
+  assert.strictEqual(await page.textContent('.side .chead:has-text("Sessions 3") .n'), '7');
+  await page.click('[data-action=cat-add]');
+  await page.check('.crule >> nth=1 >> input[data-action=cat-toggle-root][data-id="500"]');
+  await page.waitForFunction(() => !document.querySelector('.side .chead[data-id=none]'));
+  await page.screenshot({ path: shots + '/30-categories.png', fullPage: true });
+  // fold a category in the left column
+  await page.click('.side .chead:has-text("Sessions 3")');
+  await page.waitForFunction(() => !document.querySelector('.side .nav.sess[title="01_260103"]') && !document.querySelector('.side .ghead[data-key^="c1:"]'));
+  await page.click('.side .chead:has-text("Sessions 3")');
+  // start page shows the categories
+  await page.click('.side .brand');
+  await page.waitForSelector('.hc-head:has-text("Sessions 3")');
+  await page.screenshot({ path: shots + '/31-start-categories.png' });
+  await page.click('[data-action=open-settings]');
+  await page.click('.crule >> nth=1 >> [data-action=cat-del]');
+  await page.click('[data-action=cat-del]');
+  await page.waitForSelector('.side .sec-head:has-text("SESSIONS")');
+
   // a new group straight from folders picked on the Mac (e.g. later folders with other names)
   await page.click('.row [data-action=grp-add-folders]');
   await page.waitForSelector('.toast:has-text("2 folders in group")');
