@@ -38,7 +38,7 @@ It builds **SmarTag.app**, puts it in **Applications** and starts it. The first 
 - The app is built on your Mac and signed only locally (not by Apple). If macOS still says it can't be opened:
   right-click SmarTag in Applications → **Open** → **Open** (once).
 - With git signed in to GitHub you can skip the zip — install / update straight from here:
-  `git clone https://github.com/ShahabTn/SmarTag.git ~/smartag 2>/dev/null || git -C ~/smartag pull; bash ~/smartag/scripts/install-mac.sh`
+  `git clone https://github.com/ShahabTn/SmarTag.git ~/SmarTag-src 2>/dev/null || git -C ~/SmarTag-src pull; bash ~/SmarTag-src/scripts/install-mac.sh`
 
 <details><summary>Run without installing (developer mode)</summary>
 
