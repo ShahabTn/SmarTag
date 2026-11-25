@@ -302,6 +302,9 @@ const assert = require('assert');
   await page.click('[data-action=export-themes]');
   await page.waitForSelector('.toast:has-text("Saved")');
   // --- backup check: kDrive <-> Google Drive ---
+  assert.strictEqual(await page.locator('#gClientId').count(), 0, 'backup check folded away by default');
+  await page.click('[data-action=toggle-panel][data-key=backup]');
+  await page.waitForSelector('#gClientId');
   await page.fill('#gClientId', 'not-a-client-id');
   await page.click('[data-action=g-save-client]');
   await page.waitForSelector('.toast.bad');
@@ -340,6 +343,7 @@ const assert = require('assert');
   await page.waitForSelector('.pair >> nth=1');
 
   // library source: switch to the Google Drive copy and back
+  await page.click('[data-action=toggle-panel][data-key=source]');
   await page.click('[data-action=groot-from-pairs]');
   await page.waitForSelector('[data-action=groot-remove]');
   await page.click('[data-action=set-source][data-source=google]');
@@ -359,6 +363,12 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('[data-action=cmp-export]').count(), 0, 'no export in the backup check');
   await page.click('[data-action=open-settings]');
   await page.waitForSelector('.chip.bad:has-text("2 missing")');
+  // folded: the header still shows the status
+  await page.click('[data-action=toggle-panel][data-key=backup]');
+  await page.waitForSelector('.fold-head[data-key=backup] .chip.bad:has-text("missing in Google Drive")');
+  assert.strictEqual(await page.locator('.pair').count(), 0);
+  await page.screenshot({ path: shots + '/22-folded.png' });
+  await page.click('[data-action=toggle-panel][data-key=backup]');
   await page.click('[data-action=export-report][data-format=docx]');
   await page.waitForSelector('.toast:has-text("SmarTag export.docx")');
 

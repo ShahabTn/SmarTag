@@ -75,7 +75,7 @@ right-click the app → **Open** → **Open**.
 
 ## Backup check: kDrive ↔ Google Drive
 
-Settings → **Backup check** compares a kDrive folder with its copy in Google Drive and lists:
+Settings → **Backup check** (click the header to open it) compares a kDrive folder with its copy in Google Drive and lists:
 🔴 files **missing in Google Drive** · 🟠 files with a **different size** · ⚪ files **only in Google Drive**.
 The result is shown in the app. Read-only on both sides — nothing is copied, changed or deleted.
 

@@ -635,15 +635,35 @@
     <div class="hint" style="max-width:760px">“Show” hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>`;
   }
 
+  // fold-away panels in Settings (remembered)
+  function panelOpen(key) {
+    try {
+      return localStorage.getItem('panel:' + key) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+  function foldHead(key, title, summary) {
+    const open = panelOpen(key);
+    return `<button class="fold-head" data-action="toggle-panel" data-key="${key}" aria-expanded="${open}">
+      <svg class="chev ${open ? 'open' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      <span class="fold-title">${title}</span>
+      ${summary ? `<span class="fold-sum">${summary}</span>` : ''}
+      <span class="fold-hint">${open ? 'Hide' : 'Show'}</span>
+    </button>`;
+  }
+
   function renderSourcePanel() {
     const st = S.status || {};
     const G = S.google || {};
     const onG = st.source === 'google';
     const groots = st.groots || [];
     const pairsG = (G.pairs || []).filter((p) => !groots.some((r) => r.gid === p.gId));
+    const sum = onG ? '<span class="chip warn">showing Google Drive copy</span>' : '<span class="chip none">kDrive</span>';
+    if (!panelOpen('source')) return `<div class="panel fold">${foldHead('source', 'Library source', sum)}</div>`;
     return `
-    <div class="panel">
-      <div class="field">Library source</div>
+    <div class="panel fold">
+      ${foldHead('source', 'Library source', sum)}
       <div class="hint">Normally SmarTag shows your kDrive. If kDrive is not available, switch to the <b>Google Drive copy</b>: you see the same folders and can tag the same way — themes and notes are matched by folder + file name. Changes made there stay on this Mac and go to kDrive when you switch back.</div>
       <div class="seg big" role="group" aria-label="Library source">
         <button class="seg-b wide ${!onG ? 'on' : ''}" data-action="set-source" data-source="kdrive" aria-pressed="${!onG}">kDrive</button>
@@ -700,9 +720,18 @@
       ${pairs || '<div class="hint">No folder pairs yet.</div>'}
       <div class="row"><button class="btn" data-action="pair-add">+ Add folder pair</button><span class="hint">e.g. kDrive “02_Lectures (1-30)” ↔ Google Drive “02_Lectures (1-30)”</span></div>`;
     }
+    let sum = '';
+    if (G && G.pairs && G.pairs.length) {
+      const miss = G.pairs.reduce((a, p) => a + (p.last ? p.last.counts.missing : 0), 0);
+      const checked = G.pairs.filter((p) => p.last).length;
+      sum = !checked ? `<span class="chip none">${plural(G.pairs.length, 'pair')} · not checked yet</span>`
+        : miss ? `<span class="chip bad">${miss} missing in Google Drive</span>`
+        : '<span class="chip good">✓ complete</span>';
+    } else if (G && !G.connected) sum = '<span class="chip none">not set up</span>';
+    if (!panelOpen('backup')) return `<div class="panel fold">${foldHead('backup', 'Backup check — kDrive ↔ Google Drive', sum)}</div>`;
     return `
-    <div class="panel">
-      <div class="field">Backup check — kDrive ↔ Google Drive</div>
+    <div class="panel fold">
+      ${foldHead('backup', 'Backup check — kDrive ↔ Google Drive', sum)}
       <div class="hint">Finds pictures and videos that are in kDrive but <b>missing</b> (or a different size) in your Google Drive backup. Read-only on both sides: nothing is copied, changed or deleted.</div>
       ${body}
     </div>`;
@@ -1747,6 +1776,15 @@
         S.gpick = null;
         S.pairDraft = null;
         await loadGoogle();
+        return render();
+      }
+      case 'toggle-panel': {
+        const k = el.dataset.key;
+        try {
+          localStorage.setItem('panel:' + k, panelOpen(k) ? '0' : '1');
+        } catch (err) {
+          /* ignore */
+        }
         return render();
       }
       case 'set-source': {

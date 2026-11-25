@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.5.4
+- Settings: *Backup check* and *Library source* fold away (closed by default, remembered). The folded header still shows the status, e.g. "✓ complete" or "12 missing in Google Drive".
+
 ## 0.5.3
 - Fix: Google Drive folders picked by browsing were saved with an app-internal number instead of Google's folder ID, so the backup check failed with "404: File not found". Browsing now saves the real ID, and existing pairs / library folders are repaired automatically by their path.
 
