@@ -378,6 +378,16 @@ const assert = require('assert');
   await page.check('.crule >> nth=1 >> input[data-action=cat-toggle-root][data-id="500"]');
   await page.waitForFunction(() => !document.querySelector('.side .chead[data-id=none]'));
   await page.screenshot({ path: shots + '/30-categories.png', fullPage: true });
+  // fold the categories box: the header still tells what is inside
+  await page.click('[data-action=toggle-panel][data-key=cats]');
+  await page.waitForFunction(() => !document.querySelector('.crule'));
+  assert.match(await page.textContent('.fold-head[data-key=cats]'), /Sessions 3 · 1 folder · 7 sessions/);
+  await page.click('[data-action=toggle-panel][data-key=groups]');
+  await page.waitForFunction(() => !document.querySelector('.grule'));
+  await page.screenshot({ path: shots + '/33-folded-boxes.png' });
+  await page.click('[data-action=toggle-panel][data-key=groups]');
+  await page.click('[data-action=toggle-panel][data-key=cats]');
+  await page.waitForSelector('.crule');
   // fold a category in the left column
   await page.click('.side .chead:has-text("Sessions 3")');
   await page.waitForFunction(() => !document.querySelector('.side .nav.sess[title="01_260103"]') && !document.querySelector('.side .ghead[data-key^="c1:"]'));

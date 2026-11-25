@@ -481,3 +481,4 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 .side .sec.cat { gap: 2px; }
 .home-cat { display: flex; flex-direction: column; gap: 4px; margin-bottom: 18px; }
 .hc-head { font-size: 19px; font-weight: 800; margin: 4px 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.fold-sum { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }

@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.11.2
+- **Top categories** and **Session groups** fold away like *Your folders* (remembered). Folded, the header still shows each category with its folders and sessions, how many folders are not in a category, and the group names.
+
 ## 0.11.1
 - Folders picked on the Mac are remembered as such: “💻 picked on Mac” in *Your folders*, and Advanced shows how many. They are still read from the same folder in kDrive (that is correct — tags belong to the kDrive files). Picking an already-added folder on the Mac again just marks it, no duplicate.
 

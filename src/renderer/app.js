@@ -902,11 +902,14 @@
   }
 
   // fold-away panels in Settings (remembered)
-  const ALWAYS_OPEN = new Set(['groups', 'backup', 'source', 'advanced']); // these now live open in their own Settings tab
+  const ALWAYS_OPEN = new Set(['backup', 'source', 'advanced']);
+  const OPEN_BY_DEFAULT = new Set(['cats', 'groups']); // foldable, open until you fold them // these now live open in their own Settings tab
   function panelOpen(key) {
     if (ALWAYS_OPEN.has(key)) return true;
     try {
-      return localStorage.getItem('panel:' + key) === '1';
+      const v = localStorage.getItem('panel:' + key);
+      if (v === null) return OPEN_BY_DEFAULT.has(key);
+      return v === '1';
     } catch (e) {
       return false;
     }
@@ -974,9 +977,13 @@
         </div>`;
       })
       .join('');
+    const sum = cats.length
+      ? cats.map((c) => `<span class="chip none" title="${esc(c.name)}">${esc(c.name)} · ${plural((c.rootIds || []).length, 'folder')} · ${plural(count(c), 'session')}</span>`).join(' ') + (free.length ? ` <span class="chip warn">${plural(free.length, 'folder')} not in a category</span>` : '')
+      : '<span class="chip none">none yet</span>';
+    if (!panelOpen('cats')) return `<div class="panel fold">${foldHead('cats', '📚 Top categories', sum)}</div>`;
     return `
-    <div class="panel">
-      <div class="p-head"><span class="p-title">📚 Top categories</span><span class="fold-sum"><span class="chip none">${cats.length ? plural(cats.length, 'category', 'categories') : 'none yet'}</span></span></div>
+    <div class="panel fold">
+      ${foldHead('cats', '📚 Top categories', sum)}
       <div class="hint">For separate courses or levels, e.g. <b>Sessions 1</b>, <b>Sessions 2</b>, <b>Sessions 3</b>. Each category holds its own folders and gets its own groups (01–10, 11–20 … counted inside it), so session 01 of one course never mixes with session 01 of another.</div>
       ${rows}
       ${cats.length && free.length ? `<div class="hint">${plural(free.length, 'folder')} not in a category yet — they show under “Not in a category”.</div>` : ''}
@@ -989,7 +996,8 @@
     const rules = groupRules();
     const roots = S.snap.roots || [];
     const built = G.buildGroups(S.snap.sessions, rules);
-    const sum = `<span class="chip none">${rules.mode === 'custom' ? plural((rules.groups || []).length, 'group') + ' (your rules)' : 'Automatic: groups of 10'}</span>`;
+    const sum = `<span class="chip none">${rules.mode === 'custom' ? plural((rules.groups || []).length, 'group') + ' (your rules)' : 'Automatic: groups of 10'}</span>` +
+      (rules.mode === 'custom' ? ' ' + (rules.groups || []).slice(0, 6).map((g) => `<span class="chip none">${esc(g.name)}</span>`).join(' ') + ((rules.groups || []).length > 6 ? ' <span class="hint">…</span>' : '') : '');
     if (!panelOpen('groups')) return `<div class="panel fold">${foldHead('groups', '🗂 Session groups', sum)}</div>`;
     let body;
     if (rules.mode !== 'custom') {
