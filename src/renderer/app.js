@@ -345,7 +345,18 @@
 
   // ----- main app -----
 
+  function sideHidden() {
+    try {
+      return localStorage.getItem('sideHidden') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
   function renderApp() {
+    if (sideHidden()) {
+      return `<div class="app"><div class="side-rail"><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}`;
+    }
     return `<div class="app">${renderSide()}<main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}`;
   }
 
@@ -412,6 +423,7 @@
         <div class="foot-row">
           <button class="btn small" data-action="refresh" ${S.progress ? 'disabled' : ''} title="Check kDrive for new sessions and pictures">↻ Refresh</button>
           <button class="btn small ${S.view === 'settings' ? 'primary' : ''}" data-action="open-settings">Settings</button>
+          <button class="btn small hide-side" data-action="toggle-side" title="Hide the left column" aria-label="Hide the left column">«</button>
         </div>
       </div>
     </aside>`;
@@ -660,10 +672,10 @@
     const groots = st.groots || [];
     const pairsG = (G.pairs || []).filter((p) => !groots.some((r) => r.gid === p.gId));
     const sum = onG ? '<span class="chip warn">showing Google Drive copy</span>' : '<span class="chip none">kDrive</span>';
-    if (!panelOpen('source')) return `<div class="panel fold">${foldHead('source', 'Library source', sum)}</div>`;
+    if (!panelOpen('source')) return `<div class="panel fold">${foldHead('source', '☁ Google Drive copy (if kDrive is not available)', sum)}</div>`;
     return `
     <div class="panel fold">
-      ${foldHead('source', 'Library source', sum)}
+      ${foldHead('source', '☁ Google Drive copy (if kDrive is not available)', sum)}
       <div class="hint">Normally SmarTag shows your kDrive. If kDrive is not available, switch to the <b>Google Drive copy</b>: you see the same folders and can tag the same way — themes and notes are matched by folder + file name. Changes made there stay on this Mac and go to kDrive when you switch back.</div>
       <div class="seg big" role="group" aria-label="Library source">
         <button class="seg-b wide ${!onG ? 'on' : ''}" data-action="set-source" data-source="kdrive" aria-pressed="${!onG}">kDrive</button>
@@ -728,10 +740,10 @@
         : miss ? `<span class="chip bad">${miss} missing in Google Drive</span>`
         : '<span class="chip good">✓ complete</span>';
     } else if (G && !G.connected) sum = '<span class="chip none">not set up</span>';
-    if (!panelOpen('backup')) return `<div class="panel fold">${foldHead('backup', 'Backup check — kDrive ↔ Google Drive', sum)}</div>`;
+    if (!panelOpen('backup')) return `<div class="panel fold">${foldHead('backup', '🛡 Backup check — kDrive ↔ Google Drive', sum)}</div>`;
     return `
     <div class="panel fold">
-      ${foldHead('backup', 'Backup check — kDrive ↔ Google Drive', sum)}
+      ${foldHead('backup', '🛡 Backup check — kDrive ↔ Google Drive', sum)}
       <div class="hint">Finds pictures and videos that are in kDrive but <b>missing</b> (or a different size) in your Google Drive backup. Read-only on both sides: nothing is copied, changed or deleted.</div>
       ${body}
     </div>`;
@@ -892,53 +904,73 @@
     const st = S.status || {};
     const c = S.cache;
     const mb = c ? (c.bytes / 1048576).toFixed(1) : '…';
+    const roots = st.roots || [];
+    const folders = roots
+      .map((r) => {
+        const parts = String(r.path || r.id).split(' / ');
+        const name = parts.pop();
+        return `<div class="folder-row"><span class="fr-icon">📁</span><span class="fr-text"><b>${esc(name)}</b><span class="hint">${esc(parts.join(' / '))}</span></span>${roots.length > 1 ? `<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button>` : ''}</div>`;
+      })
+      .join('');
+    const advSum = `<span class="chip none">${esc(syncText() || 'account, backups, cache')}</span>`;
     return `
     <div class="panel">
+      <div class="p-title">📁 Your folders</div>
+      <div class="hint">Each folder inside these becomes one session in the left column. Add your pictures folder and your videos folder.</div>
+      ${folders || '<div class="hint">No folders yet.</div>'}
+      <div class="row">
+        <button class="btn primary" data-action="add-from-mac">Choose on my Mac…</button>
+        <button class="btn" data-action="add-folder">Choose in kDrive…</button>
+        <button class="btn" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>↻ Re-read all folders</button>
+      </div>
+      <div class="hint">“Choose on my Mac” works with folders synced by the kDrive app: SmarTag uses the same folder in kDrive, so your tags stay exactly as they are.</div>
+    </div>
+
+    <div class="panel">
+      <div class="p-title">⬇ Export your tags and notes</div>
+      <div class="hint">A list of every tagged picture and video: folder, file name, themes and notes.</div>
+      <div class="row">
+        <button class="btn primary" data-action="export-report" data-format="pdf">PDF…</button>
+        <button class="btn primary" data-action="export-report" data-format="docx">Word…</button>
+        <button class="btn" data-action="export-report" data-format="csv">Excel / Numbers…</button>
+      </div>
+    </div>
+
+    ${renderBackupPanel()}
+    ${renderSourcePanel()}
+
+    ${!panelOpen('advanced') ? `<div class="panel fold">${foldHead('advanced', '⚙ Advanced', advSum)}</div>` : `
+    <div class="panel fold">
+      ${foldHead('advanced', '⚙ Advanced', advSum)}
+      <div class="sub-title">Account</div>
       <div class="kv">
         <span>kDrive</span><span>${esc(st.driveName || '')} #${esc(st.driveId)}</span>
         <span>Sessions / items</span><span>${S.snap.sessions.length} / ${byId.size}</span>
-        <span>Token storage</span><span>${st.secureToken ? 'Encrypted (macOS Keychain)' : 'Not encrypted on this system'}</span>
+        <span>Token</span><span>${st.secureToken ? 'Encrypted in macOS Keychain' : 'Not encrypted on this system'}</span>
       </div>
-      <div class="field" style="margin-top:6px">Library folders</div>
-      <div class="hint">Each folder inside these becomes one session. Add your videos folder here too.</div>
-      ${(st.roots || []).map((r) => `<div class="row"><span>📁 ${esc(r.path || r.id)}</span>${(st.roots || []).length > 1 ? `<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button>` : ''}</div>`).join('')}
-      <div class="row"><button class="btn" data-action="add-folder">+ Add folder</button><button class="btn" data-action="change-folder">Replace with another folder</button></div>
-      <div class="row"><button class="btn" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>Full refresh (re-read every session)</button><span class="hint">Re-reads every session folder from kDrive (read only).</span></div>
-    </div>
-    ${renderBackupPanel()}
-    ${renderSourcePanel()}
-    <div class="panel">
-      <div class="field">Preview cache</div>
-      <div class="hint">Only small previews are kept on this Mac, never your full pictures. Oldest are removed when the limit is reached.</div>
-      <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="toggle-prefetch" ${c && c.prefetch === false ? '' : 'checked'}> Load previews of all sessions in the background (opening a session is then instant)</label>
+
+      <div class="sub-title">Themes &amp; notes — saving and backups</div>
+      <div class="hint">Saved on this Mac and in kDrive as <b>_SmarTag-themes.json</b>. On a new Mac just connect and they come back. This Mac also keeps a backup every day and before every delete.</div>
+      <div class="row"><span>${esc(syncText()) || '—'}</span><button class="btn small" data-action="sync-now">Save to kDrive now</button></div>
+      <div class="row">
+        <button class="btn small" data-action="export-themes">Save a copy…</button>
+        <button class="btn small" data-action="import-themes">Restore from backup…</button>
+        <button class="btn small" data-action="open-backups">Open backups folder</button>
+      </div>
+
+      <div class="sub-title">Previews on this Mac</div>
+      <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="toggle-prefetch" ${c && c.prefetch === false ? '' : 'checked'}> Load previews of all sessions in the background</label>
       <div class="row">
         <span>Used: <b>${mb} MB</b></span>
         <span class="hint">Limit</span>
-        <input class="inp" id="cacheLimit" data-focus="cacheLimit" style="width:110px;height:34px" value="${c ? c.limitMB : ''}"> <span class="hint">MB</span>
-        <button class="btn small" data-action="cache-limit">Save limit</button>
-        <button class="btn small" data-action="cache-clear">Clear cache</button>
+        <input class="inp" id="cacheLimit" data-focus="cacheLimit" style="width:100px;height:32px" value="${c ? c.limitMB : ''}"> <span class="hint">MB</span>
+        <button class="btn small" data-action="cache-limit">Save</button>
+        <button class="btn small" data-action="cache-clear">Clear</button>
       </div>
-    </div>
-    <div class="panel">
-      <div class="field">Your themes — backups</div>
-      <div class="hint">Themes are saved on this Mac and in kDrive as <b>_SmarTag-themes.json</b> (in your session folder). On a new Mac, just connect — they come back. kDrive keeps older versions of that file; this Mac also keeps a backup every day and before every delete.</div>
-      <div class="row"><span>${esc(syncText()) || '—'}</span><button class="btn small" data-action="sync-now">Save to kDrive now</button></div>
-      <div class="field" style="margin-top:6px">Export a list of everything you tagged</div>
-      <div class="hint">One line per picture or video: folder, file name, themes and notes. Handy to read, print — or to move to another cloud one day.</div>
-      <div class="row">
-        <button class="btn primary" data-action="export-report" data-format="pdf">Export as PDF…</button>
-        <button class="btn primary" data-action="export-report" data-format="docx">Export as Word…</button>
-        <button class="btn" data-action="export-report" data-format="csv">Export for Excel / Numbers…</button>
-      </div>
-      <div class="row">
-        <button class="btn" data-action="export-themes">Save a copy…</button>
-        <button class="btn" data-action="import-themes">Restore from backup…</button>
-        <button class="btn" data-action="open-backups">Open backups folder</button>
-      </div>
-    </div>
-    <div class="panel">
-      <div class="row"><button class="btn danger" data-action="logout">Disconnect kDrive</button><span class="hint">Removes the token from this Mac. Your themes stay on this Mac and in kDrive.</span></div>
-    </div>`;
+
+      <div class="sub-title">Connection</div>
+      <div class="row"><button class="btn small danger" data-action="logout">Disconnect kDrive</button><span class="hint">Removes the token from this Mac. Themes and notes stay.</span></div>
+    </div>`}`;
   }
 
   // load the next and previous big picture while you look at this one
@@ -1778,6 +1810,13 @@
         await loadGoogle();
         return render();
       }
+      case 'toggle-side':
+        try {
+          localStorage.setItem('sideHidden', sideHidden() ? '0' : '1');
+        } catch (err) {
+          /* ignore */
+        }
+        return render();
       case 'toggle-panel': {
         const k = el.dataset.key;
         try {
@@ -1901,6 +1940,15 @@
         S.mode = 'setup';
         return setupBrowse();
       }
+      case 'add-from-mac':
+        try {
+          const f = await api.addRootFromMac();
+          if (!f) return;
+          toast('Added: ' + f.path);
+          return reloadAfterSource();
+        } catch (err) {
+          return toast(err.message, true);
+        }
       case 'root-remove':
         try {
           await api.removeRoot(id);

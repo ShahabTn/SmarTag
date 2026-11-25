@@ -90,6 +90,19 @@ const { RemoteSync } = require('../src/main/sync');
   assert.strictEqual(JSON.parse(remote.content).pictures['321'].note, '01:28:00 SMT explained\n02:12 PSP', 'note saved in kDrive file');
   assert.strictEqual(JSON.parse(remote.content).pictures['321'].session, '02_260105');
 
+  // ---- folder picked on the Mac -> the same folder in kDrive (read-only) ----
+  fake.add(800, 1, 'Private', 'dir');
+  fake.add(801, 800, '01_XAUUSD_Trade', 'dir');
+  fake.add(802, 801, '02_Lectures (1-30)', 'dir');
+  let found = await kd.findFolderForLocalPath('/Users/shahab/kDrive/Private/01_XAUUSD_Trade/02_Lectures (1-30)');
+  assert.deepStrictEqual(found, { id: 802, path: 'Private / 01_XAUUSD_Trade / 02_Lectures (1-30)' });
+  found = await kd.findFolderForLocalPath('/Users/shahab/kDrive/01_XAUUSD_Trade/02_Lectures (1-30)');
+  assert.deepStrictEqual(found, { id: 802, path: 'Private / 01_XAUUSD_Trade / 02_Lectures (1-30)' }, 'sync folder = Private');
+  found = await kd.findFolderForLocalPath('/Users/shahab/Library/CloudStorage/kDrive-shahab/Elsewhere/02_Lectures (1-30)');
+  assert.strictEqual(found.id, 802, 'found by search');
+  await assert.rejects(kd.findFolderForLocalPath('/Users/shahab/kDrive/Nope/Missing'), /not found in your kDrive/);
+  await assert.rejects(kd.findFolderForLocalPath('/Users/shahab/kDrive'), /inside your kDrive folder/);
+
   // ---- export list (PDF / CSV) ----
   const report = require('../src/main/report');
   const rows = report.buildRows({ sessions: lib.data.sessions, files: lib.data.files, roots: [{ id: 100, path: 'My folder / 01_Pictures (1-30)' }, { id: 600, path: 'My folder / 02_Videos' }], store });

@@ -42,6 +42,9 @@ npm install                          # first time only, downloads Electron (~200
 npm start
 ```
 
+Later you can add more folders in **Settings → Your folders**: *Choose on my Mac…* (Finder, for folders synced
+by the kDrive app — SmarTag then uses the same folder in kDrive, so tags stay intact) or *Choose in kDrive…*.
+
 First start: paste the token → pick your kDrive → open folders until you're in
 **01_Pictures (1-30)** (the folder that *contains* the sessions) → **Use this folder**.
 

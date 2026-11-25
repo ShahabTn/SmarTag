@@ -281,6 +281,57 @@ class KDrive {
     return this.fetch(this._url(`/2/drive/${this.driveId}/files/${fileId}/download`), { method: 'GET', headers });
   }
 
+  // ---------- a folder picked on the Mac (kDrive desktop sync) -> the same folder in kDrive ----------
+  // Only reads. Returns { id, path: 'Private / A / B' } or throws a friendly error.
+  async findFolderForLocalPath(localPath) {
+    const segs = String(localPath).split('/').filter(Boolean);
+    // part after the kDrive sync folder, e.g. ~/kDrive/… or ~/Library/CloudStorage/kDrive-…/…
+    let start = -1;
+    segs.forEach((x, i) => {
+      if (/^kdrive([ _-].*|\d+)?$/i.test(x)) start = i;
+    });
+    const rel = start >= 0 ? segs.slice(start + 1) : segs;
+    if (!rel.length) throw new Error('Pick a folder inside your kDrive folder, not the kDrive folder itself.');
+
+    // 1) walk the same names down from the top of kDrive (or from one level below it, e.g. "Private")
+    const walk = async (baseId, names) => {
+      let cur = baseId;
+      for (const n of names) {
+        const next = (await this.listChildren(cur, { onlyDirs: true })).find((d) => d.name.normalize('NFC') === n.normalize('NFC'));
+        if (!next) return null;
+        cur = next.id;
+      }
+      return cur;
+    };
+    const top = await this.listChildren(1, { onlyDirs: true });
+    let id = await walk(1, rel);
+    if (id) return { id, path: rel.join(' / ') };
+    for (const base of top) {
+      id = await walk(base.id, rel);
+      if (id) return { id, path: [base.name].concat(rel).join(' / ') };
+    }
+
+    // 2) search the folder name and pick the one whose path ends like the Mac path
+    const leaf = rel[rel.length - 1];
+    let hits = [];
+    try {
+      const json = await this.request('GET', `/3/drive/${this.driveId}/files/search`, { query: { query: leaf, limit: 30 } });
+      hits = (json.data || []).filter((f) => f.type === 'dir' && f.name === leaf);
+    } catch (e) {
+      if (e.status === 0) throw e;
+    }
+    let best = null;
+    for (const h of hits) {
+      const f = await this.getFile(h.id);
+      const kp = String(f.path || '').split('/').filter(Boolean);
+      let n = 0;
+      while (n < kp.length && n < segs.length && kp[kp.length - 1 - n].normalize('NFC') === segs[segs.length - 1 - n].normalize('NFC')) n++;
+      if (!best || n > best.n) best = { n, id: h.id, path: kp.join(' / ') };
+    }
+    if (best && (best.n >= 2 || hits.length === 1)) return { id: best.id, path: best.path };
+    throw new Error(`“${leaf}” was not found in your kDrive. Pick a folder that is synced with kDrive.`);
+  }
+
   // ---------- the app's own themes file ----------
 
   // Find the themes file: first in the given folder, else anywhere in the drive.

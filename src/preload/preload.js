@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('api', {
   setTheme: (categoryId, fileIds, on) => call('theme:set', { categoryId, fileIds, on }),
   setNote: (fileId, text) => call('note:set', { fileId, text }),
   removeRoot: (id) => call('roots:remove', { id }),
+  addRootFromMac: () => call('roots:addFromMac'),
   createTheme: (name, color) => call('theme:create', { name, color }),
   updateTheme: (id, name, color) => call('theme:update', { id, name, color }),
   deleteTheme: (id) => call('theme:delete', { id }),

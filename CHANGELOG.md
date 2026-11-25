@@ -1,5 +1,13 @@
 # SmarTag — changes
 
+## 0.6.0
+- **Choose folders on your Mac** (Settings → Your folders → *Choose on my Mac…*): pick a folder synced by the
+  kDrive desktop app in Finder; SmarTag uses the same folder in kDrive (same files and IDs), so tags stay intact.
+  Nothing is read from the Mac.
+- **Settings reorganized**: Your folders · Export · Backup check · Google Drive copy · Advanced
+  (account, saving & backups, previews, disconnect). The last three fold away.
+- **Hide the left column** with « at the bottom of it; » on the thin strip brings it back.
+
 ## 0.5.4
 - Settings: *Backup check* and *Library source* fold away (closed by default, remembered). The folded header still shows the status, e.g. "✓ complete" or "12 missing in Google Drive".
 

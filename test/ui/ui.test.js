@@ -292,11 +292,22 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.card').count(), 1);
   await page.fill('#search', '');
 
+  // --- hide / show the left column ---
+  await page.click('.side [data-action=toggle-side]');
+  await page.waitForSelector('.side-rail');
+  assert.strictEqual(await page.locator('aside.side').count(), 0);
+  await page.click('.side-rail [data-action=toggle-side]');
+  await page.waitForSelector('aside.side');
+
   // --- untagged + settings ---
   await page.click('[data-action=open-untagged]');
   await page.waitForSelector('.group-head');
   await page.click('[data-action=open-settings]');
+  await page.waitForSelector('text=Your folders');
+  assert.strictEqual(await page.locator('text=12.4 MB').count(), 0, 'Advanced folded away');
+  await page.click('[data-action=toggle-panel][data-key=advanced]');
   await page.waitForSelector('text=12.4 MB');
+  await page.screenshot({ path: shots + '/23-settings.png', fullPage: true });
   await page.click('[data-action=export-report][data-format=pdf]');
   await page.waitForSelector('.toast:has-text("SmarTag export.pdf")');
   await page.click('[data-action=export-themes]');

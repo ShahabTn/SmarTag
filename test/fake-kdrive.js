@@ -63,6 +63,13 @@ function makeFake() {
         const more = start + 2 < kids.length;
         return ok(res, page.map(out), { has_more: more, cursor: more ? String(start + 2) : null });
       }
+      if (req.method === 'GET' && (m = u.pathname.match(/^\/3\/drive\/7\/files\/(\d+)$/))) {
+        const f = files.get(+m[1]);
+        if (!f) return fail(res, 404, 'object_not_found');
+        const names = [];
+        for (let x = f; x && x.id !== 1; x = files.get(x.parent_id)) names.unshift(x.name);
+        return ok(res, Object.assign(out(f), { path: '/' + names.join('/') }));
+      }
       if (req.method === 'GET' && u.pathname === '/2/drive/7/categories') return ok(res, [...cats.values()]);
       if (req.method === 'POST' && u.pathname === '/2/drive/7/categories') {
         const c = { id: nextCat++, name: json.name, color: json.color, is_predefined: false };
