@@ -607,6 +607,14 @@
     </div>`;
   }
 
+  function homeTiles() {
+    try {
+      return localStorage.getItem('homeTiles') !== '0';
+    } catch (e) {
+      return true;
+    }
+  }
+
   function renderHome() {
     const vis = new Set(visCats().map((c) => c.id));
     let items = 0;
@@ -640,9 +648,15 @@
         return `<div class="home-group"><div class="hg-head">${esc(g.name)} <span class="hint">${plural(g.sessions.length, 'session')}</span></div><div class="stiles">${t || '<div class="hint">empty</div>'}</div></div>`;
       })
       .join('');
-    const right = last ? `<button class="btn primary" data-action="open-session" data-id="${last.id}">▶ Continue: ${esc(last.name)}</button>` : '';
+    const tilesOn = homeTiles();
+    const right = `<div class="seg" role="group" aria-label="Start page look" title="Start page: session tiles or a plain page">
+        <button class="seg-b ${tilesOn ? 'on' : ''}" data-action="${tilesOn ? '' : 'home-tiles'}" aria-pressed="${tilesOn}" aria-label="Show sessions"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
+        <button class="seg-b ${tilesOn ? '' : 'on'}" data-action="${tilesOn ? 'home-tiles' : ''}" aria-pressed="${!tilesOn}" aria-label="Plain page"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
+      </div>` + (last ? `<button class="btn primary" data-action="open-session" data-id="${last.id}">▶ Continue: ${esc(last.name)}</button>` : '');
+    const rightBox = `<div class="home-right">${right}</div>`;
     const sub = `${plural(S.snap.sessions.length, 'session')} · ${plural(items, 'item')} · ${tagged} tagged · ${plural(noteCount(), 'note')}`;
-    return renderTop('SmarTag', sub, right) + `<div class="content home" id="content">${tiles || '<div class="hint">No sessions yet — add your folders in Settings.</div>'}</div>`;
+    if (!tilesOn) return renderTop('SmarTag', sub, rightBox) + `<div class="content home plain" id="content"></div>`;
+    return renderTop('SmarTag', sub, rightBox) + `<div class="content home" id="content">${tiles || '<div class="hint">No sessions yet — add your folders in Settings.</div>'}</div>`;
   }
 
   function goHome() {
@@ -822,16 +836,17 @@
   }
   function renderGsyncRow() {
     const g = S.google || {};
-    if (!g.connected) return `<div class="row"><label class="toggle" style="font-size:13px;opacity:.6"><input type="checkbox" disabled> Also save to Google Drive</label><span class="hint">Connect Google Drive first (Backup check).</span></div>`;
-    return `<div class="row">
-      <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="gsync-toggle" ${g.syncOn ? 'checked' : ''} ${S.gsyncBusy ? 'disabled' : ''}> Also save to Google Drive <span class="hint">(My Drive / SmarTag / _SmarTag-themes.json)</span></label>
-      ${g.syncOn ? `<span>${esc(gsyncText()) || '—'}</span><button class="btn small" data-action="gsync-now">Save to Google Drive now</button>` : ''}
-    </div>
+    if (!g.connected) return `<div class="row"><label class="toggle" style="font-size:13px;opacity:.6"><input type="checkbox" disabled> Also save to Google Drive</label><span class="hint">Sign in to Google first.</span></div>`;
+    return `<label class="toggle" style="font-size:14px"><input type="checkbox" data-action="gsync-toggle" ${g.syncOn ? 'checked' : ''} ${S.gsyncBusy ? 'disabled' : ''}> Also save themes &amp; notes to Google Drive</label>
+    <div class="hint" style="margin-top:-8px">File: My Drive / SmarTag / _SmarTag-themes.json</div>
+    ${g.syncOn ? `<div class="row"><button class="btn small" data-action="gsync-now">Save to Google Drive now</button></div>` : ''}
     ${g.syncOn ? '' : `<div class="hint">Switching on asks Google once for one more permission: “files created by SmarTag”. Google only lets that permission touch SmarTag's own file — your pictures and videos stay read-only.</div>`}`;
   }
 
   // fold-away panels in Settings (remembered)
+  const ALWAYS_OPEN = new Set(['groups', 'backup', 'source', 'advanced']); // these now live open in their own Settings tab
   function panelOpen(key) {
+    if (ALWAYS_OPEN.has(key)) return true;
     try {
       return localStorage.getItem('panel:' + key) === '1';
     } catch (e) {
@@ -839,6 +854,7 @@
     }
   }
   function foldHead(key, title, summary) {
+    if (ALWAYS_OPEN.has(key)) return `<div class="p-head"><span class="p-title">${title}</span>${summary ? `<span class="fold-sum">${summary}</span>` : ''}</div>`;
     const open = panelOpen(key);
     return `<button class="fold-head" data-action="toggle-panel" data-key="${key}" aria-expanded="${open}">
       <svg class="chev ${open ? 'open' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -846,6 +862,17 @@
       ${summary ? `<span class="fold-sum">${summary}</span>` : ''}
       <span class="fold-hint">${open ? 'Hide' : 'Show'}</span>
     </button>`;
+  }
+
+  function manualSummary(g) {
+    const roots = S.snap.roots || [];
+    const fs = (g.rootIds || []).map((rid) => {
+      const r = roots.find((x) => Number(x.id) === Number(rid));
+      const nm = r ? r.name : (g.rootNames || {})[rid] || 'folder';
+      return `<span class="chip none gfolder" title="Everything inside this folder">📁 ${esc(nm)}<button class="x" data-action="grp-drop-folder" data-grp="${g.id}" data-id="${rid}" aria-label="Take out of this group">×</button></span>`;
+    });
+    const n = (g.ids || []).length;
+    return fs.join('') + (n ? `<span class="hint">+ ${plural(n, 'session')} chosen</span>` : '');
   }
 
   function renderGroupsPanel() {
@@ -859,7 +886,7 @@
     if (rules.mode !== 'custom') {
       body = `
         <div class="hint">Now: <b>automatic</b> — sessions 01–10, 11–20, … by the number at the start of the folder name. Video folders go to “Videos”, folders without a number to “Other”.</div>
-        <div class="row"><button class="btn primary" data-action="grp-edit-tens">Change these groups…</button><button class="btn" data-action="grp-per-folder">One group per library folder</button><button class="btn" data-action="grp-add">+ Add my own group</button></div>`;
+        <div class="row"><button class="btn primary" data-action="grp-edit-tens">Change these groups…</button><button class="btn" data-action="grp-add-folders">+ New group from folders…</button><button class="btn" data-action="grp-per-folder">One group per library folder</button><button class="btn" data-action="grp-add">+ Add my own group</button></div>`;
     } else {
       const counts = new Map(built.map((b) => [b.key, b.sessions.length]));
       const rows = (rules.groups || [])
@@ -872,7 +899,7 @@
                 ? `<input class="inp" style="width:170px" data-grp="${g.id}" data-field="text" value="${esc(g.text || '')}" placeholder="Lectures">`
                 : g.type === 'root'
                   ? `<select class="inp" data-grp="${g.id}" data-field="rootId">${roots.map((r) => `<option value="${r.id}" ${Number(r.id) === Number(g.rootId) ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`
-                  : `<button class="btn small" data-action="grp-pick" data-grp="${g.id}">${S.pickGroup === g.id ? 'Done' : 'Choose sessions…'}</button>`;
+                  : `${manualSummary(g)}<button class="btn small" data-action="grp-pick" data-grp="${g.id}">${S.pickGroup === g.id ? 'Done' : 'Choose sessions…'}</button><button class="btn small" data-action="grp-add-folders" data-grp="${g.id}" title="Pick folders on your Mac: they are added to SmarTag and everything in them goes into this group">+ Add folders…</button>`;
           const pickList =
             g.type === 'manual' && S.pickGroup === g.id
               ? `<div class="gpicklist">${S.snap.sessions
@@ -882,18 +909,19 @@
           return `
           <div class="grule">
             <input class="inp gname" data-grp="${g.id}" data-field="name" value="${esc(g.name)}" aria-label="Group name">
-            <select class="inp" data-grp="${g.id}" data-field="type" aria-label="Rule">
+            <select class="inp gtype" data-grp="${g.id}" data-field="type" aria-label="Rule">
               <option value="range" ${g.type === 'range' ? 'selected' : ''}>Session number</option>
               <option value="contains" ${g.type === 'contains' ? 'selected' : ''}>Name contains</option>
-              <option value="manual" ${g.type === 'manual' ? 'selected' : ''}>Picked by hand</option>
+              <option value="manual" ${g.type === 'manual' ? 'selected' : ''}>Chosen folders</option>
               <option value="root" ${g.type === 'root' ? 'selected' : ''}>Library folder</option>
             </select>
-            ${params}
-            <span class="chip none">${plural(n, 'session')}</span>
-            <span class="spacer"></span>
-            <button class="btn small" data-action="grp-move" data-grp="${g.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
-            <button class="btn small" data-action="grp-move" data-grp="${g.id}" data-dir="1" ${i === rules.groups.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
-            <button class="btn small danger" data-action="grp-del" data-grp="${g.id}">Delete</button>
+            <div class="gparams">${params}</div>
+            <span class="chip none gcount">${plural(n, 'session')}</span>
+            <div class="gbtns">
+              <button class="btn small" data-action="grp-move" data-grp="${g.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up">↑</button>
+              <button class="btn small" data-action="grp-move" data-grp="${g.id}" data-dir="1" ${i === rules.groups.length - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down">↓</button>
+              <button class="btn small danger" data-action="grp-del" data-grp="${g.id}" aria-label="Delete group" title="Delete group">Delete</button>
+            </div>
           </div>${pickList}`;
         })
         .join('');
@@ -901,7 +929,8 @@
       body = `
         <div class="hint">A session goes into the <b>first</b> group whose rule fits (↑ ↓ change the order). Sessions that fit none go to “Other”${rest ? ` — now ${plural(rest, 'session')}` : ''}.</div>
         ${rows || '<div class="hint">No groups yet.</div>'}
-        <div class="row"><button class="btn primary" data-action="grp-add">+ Add group</button><button class="btn" data-action="grp-per-folder">One group per library folder</button><button class="btn" data-action="grp-auto">Back to automatic (groups of 10)</button></div>`;
+        <div class="row"><button class="btn primary" data-action="grp-add">+ Add group</button><button class="btn" data-action="grp-add-folders" title="Pick folders on your Mac (e.g. new ones with other names): they become one new group">+ New group from folders…</button><button class="btn" data-action="grp-per-folder">One group per library folder</button><button class="btn" data-action="grp-auto">Back to automatic (groups of 10)</button></div>
+        <div class="hint">Tip: folders you add later with other names (e.g. “…_Team_02”) land in a group by itself if its rule is <b>Name contains</b> “Team” — put that group above the number groups.</div>`;
     }
     return `
     <div class="panel fold">
@@ -925,7 +954,7 @@
       <div class="hint">Normally SmarTag shows your kDrive. If kDrive is not available, switch to the <b>Google Drive copy</b>: you see the same folders and can tag the same way — themes and notes are matched by folder + file name. Changes made there stay on this Mac and go to kDrive when you switch back.</div>
       <div class="seg big" role="group" aria-label="Library source">
         <button class="seg-b wide ${!onG ? 'on' : ''}" data-action="set-source" data-source="kdrive" aria-pressed="${!onG}">kDrive</button>
-        <button class="seg-b wide ${onG ? 'on' : ''}" data-action="set-source" data-source="google" aria-pressed="${onG}" ${G.connected ? '' : 'disabled title="Sign in to Google first (Backup check below)"'}>Google Drive copy</button>
+        <button class="seg-b wide ${onG ? 'on' : ''}" data-action="set-source" data-source="google" aria-pressed="${onG}" ${G.connected ? '' : 'disabled title="Sign in to Google first (Settings → Accounts)"'}>Google Drive copy</button>
       </div>
       ${G.connected ? `
         <div class="field" style="margin-top:4px">Google Drive library folders</div>
@@ -933,7 +962,7 @@
         <div class="row">
           <button class="btn" data-action="groot-add">+ Add Google Drive folder</button>
           ${pairsG.length ? `<button class="btn" data-action="groot-from-pairs">Use my backup-pair folders (${pairsG.length})</button>` : ''}
-        </div>` : '<div class="hint">Sign in to Google in “Backup check” below to use this.</div>'}
+        </div>` : '<div class="row"><span class="hint">Sign in to Google first.</span><button class="btn" data-action="set-stab" data-tab="accounts">Go to Accounts</button></div>'}
     </div>`;
   }
 
@@ -941,16 +970,8 @@
     const G = S.google;
     let body;
     if (!G) body = '<div class="hint">Loading…</div>';
-    else if (!G.hasClient) {
-      body = `
-      <div class="hint">One-time setup: create a free Google “client ID” (about 5 minutes — the steps are in README.md, section <b>Google Drive</b>), then paste it here.</div>
-      <label class="field">Client ID<input id="gClientId" data-focus="gClientId" placeholder="…apps.googleusercontent.com" autocomplete="off"></label>
-      <label class="field">Client secret<input id="gClientSecret" data-focus="gClientSecret" type="password" placeholder="GOCSPX-…" autocomplete="off"></label>
-      <div class="row"><button class="btn primary" data-action="g-save-client">Save</button></div>`;
-    } else if (!G.connected) {
-      body = `
-      <div class="row"><button class="btn primary" data-action="g-login">Sign in with Google</button><span class="hint">Opens your browser. SmarTag asks for <b>read-only</b> access (it can view your files, never change or delete them).</span></div>
-      <div class="row"><button class="btn small" data-action="g-forget">Change client ID</button></div>`;
+    else if (!G.connected) {
+      body = `<div class="row"><span class="hint">Connect Google Drive first.</span><button class="btn primary" data-action="set-stab" data-tab="accounts">Go to Accounts</button></div>`;
     } else {
       const pairs = G.pairs
         .map((p) => {
@@ -974,7 +995,7 @@
         })
         .join('');
       body = `
-      <div class="row"><span>Signed in to Google as <b>${esc(G.email || '…')}</b></span><button class="btn small" data-action="g-logout">Sign out</button></div>
+      <div class="hint">Signed in to Google as <b>${esc(G.email || '…')}</b></div>
       ${pairs || '<div class="hint">No folder pairs yet.</div>'}
       <div class="row"><button class="btn" data-action="pair-add">+ Add folder pair</button><span class="hint">e.g. kDrive “02_Lectures (1-30)” ↔ Google Drive “02_Lectures (1-30)”</span></div>`;
     }
@@ -1146,11 +1167,84 @@
     render();
   }
 
+  const STABS = [
+    ['library', '📁 Library'],
+    ['accounts', '🔑 Accounts'],
+    ['backup', '🛡 Backup & copies'],
+    ['export', '⬇ Export'],
+    ['advanced', '⚙ Advanced'],
+  ];
+  function settingsTab() {
+    let t = null;
+    try {
+      t = localStorage.getItem('settingsTab');
+    } catch (e) {}
+    return STABS.some((x) => x[0] === t) ? t : 'library';
+  }
+
+  function renderKdriveCard(st) {
+    return `
+    <div class="panel acct">
+      <div class="p-head"><span class="p-title">kDrive</span><span class="chip good">connected</span></div>
+      <div class="kv">
+        <span>Drive</span><span>${esc(st.driveName || '')} #${esc(st.driveId)}</span>
+        <span>Access</span><span>Reads your files · writes only <b>_SmarTag-themes.json</b></span>
+        <span>Sign-in</span><span>${st.secureToken ? 'Token encrypted in macOS Keychain' : 'Token not encrypted on this system'}</span>
+        <span>Themes &amp; notes</span><span>${esc(syncText()) || '—'}</span>
+      </div>
+      <div class="row">
+        <button class="btn small" data-action="sync-now">Save to kDrive now</button>
+        <span class="spacer"></span>
+        <button class="btn small danger" data-action="logout">Disconnect kDrive</button>
+      </div>
+    </div>`;
+  }
+
+  function renderGoogleCard() {
+    const G = S.google;
+    let body;
+    let chip = '<span class="chip none">not set up</span>';
+    if (!G) body = '<div class="hint">Loading…</div>';
+    else if (!G.hasClient) {
+      body = `
+      <div class="hint">One-time setup: create a free Google “client ID” (about 5 minutes — the steps are in README.md, section <b>Google Drive</b>), then paste it here.</div>
+      <label class="field">Client ID<input id="gClientId" data-focus="gClientId" placeholder="…apps.googleusercontent.com" autocomplete="off"></label>
+      <label class="field">Client secret<input id="gClientSecret" data-focus="gClientSecret" type="password" placeholder="GOCSPX-…" autocomplete="off"></label>
+      <div class="row"><button class="btn primary" data-action="g-save-client">Save</button></div>`;
+    } else if (!G.connected) {
+      chip = '<span class="chip warn">signed out</span>';
+      body = `
+      <div class="row"><button class="btn primary" data-action="g-login">Sign in with Google</button></div>
+      <div class="hint">Opens your browser. SmarTag asks for <b>read-only</b> access (it can view your files, never change or delete them).</div>
+      <div class="row"><button class="btn small" data-action="g-forget">Change client ID</button></div>`;
+    } else {
+      chip = '<span class="chip good">connected</span>';
+      body = `
+      <div class="kv">
+        <span>Account</span><span>${esc(G.email || '…')}</span>
+        <span>Access</span><span>${G.canWrite ? 'Reads your files · writes only SmarTag’s own <b>_SmarTag-themes.json</b>' : 'Read only'}</span>
+        <span>Themes &amp; notes</span><span>${G.syncOn ? esc(gsyncText()) || '—' : 'not saved here (switch on below)'}</span>
+      </div>
+      ${renderGsyncRow()}
+      <div class="row">
+        <span class="spacer"></span>
+        <button class="btn small" data-action="g-forget">Change client ID</button>
+        <button class="btn small danger" data-action="g-logout">Sign out of Google</button>
+      </div>`;
+    }
+    return `
+    <div class="panel acct">
+      <div class="p-head"><span class="p-title">Google Drive</span>${chip}</div>
+      ${body}
+    </div>`;
+  }
+
   function renderSettings() {
     const st = S.status || {};
     const c = S.cache;
     const mb = c ? (c.bytes / 1048576).toFixed(1) : '…';
     const roots = st.roots || [];
+    const tab = settingsTab();
     const folders = roots
       .map((r) => {
         const parts = String(r.path || r.id).split(' / ');
@@ -1158,69 +1252,74 @@
         return `<div class="folder-row"><span class="fr-icon">📁</span><span class="fr-text"><b>${esc(name)}</b><span class="hint">${esc(parts.join(' / '))}</span></span>${roots.length > 1 ? `<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button>` : ''}</div>`;
       })
       .join('');
-    const advSum = `<span class="chip none">${esc(syncText() || 'account, backups, cache')}</span>`;
-    return `
-    <div class="panel fold">
-      ${foldHead('folders', '📁 Your folders', `<span class="chip none">${plural(roots.length, 'folder')}</span>`)}
-      ${panelOpen('folders') ? `<div class="hint">Each folder inside these becomes one session in the left column. Add your pictures folder and your videos folder.</div>
-      ${folders || '<div class="hint">No folders yet.</div>'}` : ''}
-      <div class="row">
-        <button class="btn primary" data-action="add-from-mac">Choose on my Mac…</button>
-        <button class="btn" data-action="add-folder">Choose in kDrive…</button>
-        <button class="btn" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>↻ Re-read all folders</button>
+    const tabs = `<div class="stabs" role="tablist">${STABS.map(([k, label]) => `<button class="stab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-action="set-stab" data-tab="${k}">${label}</button>`).join('')}</div>`;
+    let body = '';
+    if (tab === 'library') {
+      body = `
+      <div class="panel fold">
+        ${foldHead('folders', '📁 Your folders', `<span class="chip none">${plural(roots.length, 'folder')}</span>`)}
+        ${panelOpen('folders') ? `<div class="hint">Each folder inside these becomes one session in the left column. Add your pictures folder and your videos folder.</div>
+        ${folders || '<div class="hint">No folders yet.</div>'}` : ''}
+        <div class="row">
+          <button class="btn primary" data-action="add-from-mac">Choose on my Mac…</button>
+          <button class="btn" data-action="add-folder">Choose in kDrive…</button>
+          <button class="btn" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>↻ Re-read all folders</button>
+        </div>
+        <div class="hint">“Choose on my Mac” works with folders synced by the kDrive app: SmarTag uses the same folder in kDrive, so your tags stay exactly as they are.</div>
       </div>
-      <div class="hint">“Choose on my Mac” works with folders synced by the kDrive app: SmarTag uses the same folder in kDrive, so your tags stay exactly as they are.</div>
-    </div>
-
-    ${renderGroupsPanel()}
-
-    <div class="panel">
-      <div class="p-title">⬇ Export your tags and notes</div>
-      <div class="hint">A list of every tagged picture and video: folder, file name, themes and notes.</div>
-      <div class="row">
-        <button class="btn primary" data-action="export-report" data-format="pdf">PDF…</button>
-        <button class="btn primary" data-action="export-report" data-format="docx">Word…</button>
-        <button class="btn" data-action="export-report" data-format="csv">Excel / Numbers…</button>
+      ${renderGroupsPanel()}`;
+    } else if (tab === 'accounts') {
+      body = `<div class="acct-grid">${renderKdriveCard(st)}${renderGoogleCard()}</div>`;
+    } else if (tab === 'backup') {
+      body = `
+      <div class="panel">
+        <div class="p-title">💾 Your themes &amp; notes</div>
+        <div class="hint">Saved on this Mac and in kDrive as <b>_SmarTag-themes.json</b>${S.google && S.google.syncOn ? ' — and in Google Drive (My Drive / SmarTag)' : ''}. On a new Mac just connect and they come back. This Mac also keeps a backup every day and before every delete.</div>
+        <div class="kv">
+          <span>kDrive</span><span>${esc(syncText()) || '—'}</span>
+          <span>Google Drive</span><span>${S.google && S.google.syncOn ? esc(gsyncText()) || '—' : `off · <button class="link" data-action="set-stab" data-tab="accounts">switch on in Accounts</button>`}</span>
+        </div>
+        <div class="row">
+          <button class="btn small" data-action="export-themes">Save a copy…</button>
+          <button class="btn small" data-action="import-themes">Restore from backup…</button>
+          <button class="btn small" data-action="open-backups">Open backups folder</button>
+        </div>
       </div>
-    </div>
-
-    ${renderBackupPanel()}
-    ${renderSourcePanel()}
-
-    ${!panelOpen('advanced') ? `<div class="panel fold">${foldHead('advanced', '⚙ Advanced', advSum)}</div>` : `
-    <div class="panel fold">
-      ${foldHead('advanced', '⚙ Advanced', advSum)}
-      <div class="sub-title">Account</div>
-      <div class="kv">
-        <span>kDrive</span><span>${esc(st.driveName || '')} #${esc(st.driveId)}</span>
-        <span>Sessions / items</span><span>${S.snap.sessions.length} / ${byId.size}</span>
-        <span>Token</span><span>${st.secureToken ? 'Encrypted in macOS Keychain' : 'Not encrypted on this system'}</span>
-        <span>Google Drive</span><span>${S.google && S.google.connected ? esc(S.google.email || 'connected') + (S.google.canWrite ? ' · can save the themes file' : ' · read only') : 'not connected'}</span>
+      ${renderBackupPanel()}
+      ${renderSourcePanel()}`;
+    } else if (tab === 'export') {
+      body = `
+      <div class="panel">
+        <div class="p-title">⬇ Export your tags and notes</div>
+        <div class="hint">A list of every tagged picture and video: folder, file name, themes and notes.</div>
+        <div class="row">
+          <button class="btn primary" data-action="export-report" data-format="pdf">PDF…</button>
+          <button class="btn primary" data-action="export-report" data-format="docx">Word…</button>
+          <button class="btn" data-action="export-report" data-format="csv">Excel / Numbers…</button>
+        </div>
+      </div>`;
+    } else {
+      body = `
+      <div class="panel">
+        <div class="p-title">🖼 Previews on this Mac</div>
+        <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="toggle-prefetch" ${c && c.prefetch === false ? '' : 'checked'}> Load previews of all sessions in the background</label>
+        <div class="row">
+          <span>Used: <b>${mb} MB</b></span>
+          <span class="hint">Limit</span>
+          <input class="inp" id="cacheLimit" data-focus="cacheLimit" style="width:100px;height:32px" value="${c ? c.limitMB : ''}"> <span class="hint">MB</span>
+          <button class="btn small" data-action="cache-limit">Save</button>
+          <button class="btn small" data-action="cache-clear">Clear</button>
+        </div>
       </div>
-
-      <div class="sub-title">Themes &amp; notes — saving and backups</div>
-      <div class="hint">Saved on this Mac and in kDrive as <b>_SmarTag-themes.json</b> — and in Google Drive too, if you switch it on below. On a new Mac just connect and they come back. This Mac also keeps a backup every day and before every delete.</div>
-      <div class="row"><span>${esc(syncText()) || '—'}</span><button class="btn small" data-action="sync-now">Save to kDrive now</button></div>
-      ${renderGsyncRow()}
-      <div class="row">
-        <button class="btn small" data-action="export-themes">Save a copy…</button>
-        <button class="btn small" data-action="import-themes">Restore from backup…</button>
-        <button class="btn small" data-action="open-backups">Open backups folder</button>
-      </div>
-
-      <div class="sub-title">Previews on this Mac</div>
-      <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="toggle-prefetch" ${c && c.prefetch === false ? '' : 'checked'}> Load previews of all sessions in the background</label>
-      <div class="row">
-        <span>Used: <b>${mb} MB</b></span>
-        <span class="hint">Limit</span>
-        <input class="inp" id="cacheLimit" data-focus="cacheLimit" style="width:100px;height:32px" value="${c ? c.limitMB : ''}"> <span class="hint">MB</span>
-        <button class="btn small" data-action="cache-limit">Save</button>
-        <button class="btn small" data-action="cache-clear">Clear</button>
-      </div>
-
-      <div class="sub-title">Connection</div>
-      <div class="row"><button class="btn small danger" data-action="logout">Disconnect kDrive</button><span class="hint">Removes the token from this Mac. Themes and notes stay.</span></div>
-    </div>`}`;
+      <div class="panel">
+        <div class="p-title">ℹ Library</div>
+        <div class="kv">
+          <span>Sessions / items</span><span>${S.snap.sessions.length} / ${byId.size}</span>
+          <span>Library shown from</span><span>${st.source === 'google' ? 'Google Drive copy' : 'kDrive'}</span>
+        </div>
+      </div>`;
+    }
+    return `<div class="settings">${tabs}${body}</div>`;
   }
 
   // load the next and previous big picture while you look at this one
@@ -2038,6 +2137,54 @@
       case 'gsync-now':
         S.gsync = await api.googleSyncNow();
         return render();
+      case 'set-stab':
+        try {
+          localStorage.setItem('settingsTab', el.dataset.tab);
+        } catch (err) {}
+        if (S.view !== 'settings') openView('settings');
+        else render();
+        return;
+      case 'home-tiles':
+        try {
+          localStorage.setItem('homeTiles', homeTiles() ? '0' : '1');
+        } catch (err) {}
+        return render();
+      case 'grp-drop-folder': {
+        const r = groupRules();
+        const g = (r.groups || []).find((x) => String(x.id) === String(el.dataset.grp));
+        if (g) g.rootIds = (g.rootIds || []).filter((x) => Number(x) !== Number(id));
+        setGroupRules(r);
+        return render();
+      }
+      case 'grp-add-folders': {
+        let res;
+        try {
+          res = await api.addRootFromMac();
+        } catch (err) {
+          return toast(err.message, true);
+        }
+        if (!res) return;
+        if (!res.added.length) return toast(res.failed.length ? `Not found in kDrive: ${res.failed.map((x) => x.path.split('/').pop()).join(', ')}` : 'No folder added', true);
+        let r = groupRules();
+        if (r.mode !== 'custom') r = { mode: 'custom', groups: window.SmarGroups.tensAsRules(S.snap.sessions) };
+        const ids = res.added.map((f) => Number(f.id));
+        const names = {};
+        res.added.forEach((f) => (names[Number(f.id)] = String(f.path || f.name || '').split(' / ').pop()));
+        let g = el.dataset.grp ? (r.groups || []).find((x) => String(x.id) === String(el.dataset.grp)) : null;
+        if (g) {
+          g.type = 'manual';
+          g.rootIds = [...new Set([...(g.rootIds || []).map(Number), ...ids])];
+          g.rootNames = Object.assign({}, g.rootNames, names);
+        } else {
+          const nid = Math.max(0, ...(r.groups || []).map((x) => Number(x.id) || 0)) + 1;
+          const nm = String(res.added[0].path || res.added[0].name || 'New folders').split(' / ').pop();
+          g = { id: nid, name: res.added.length > 1 ? nm + ' …' : nm, type: 'manual', ids: [], rootIds: ids, rootNames: names };
+          r.groups = [g, ...(r.groups || [])]; // on top, so it wins over the number groups
+        }
+        setGroupRules(r);
+        toast(`${plural(ids.length, 'folder')} in group “${g.name}”` + (res.failed.length ? ` · ${res.failed.length} not found in kDrive` : ''), res.failed.length > 0);
+        return reloadAfterSource();
+      }
       case 'keys-open':
         S.keys = true;
         return render();

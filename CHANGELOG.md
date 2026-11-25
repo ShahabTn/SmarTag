@@ -1,5 +1,11 @@
 # SmarTag — changes
 
+## 0.9.0
+- **Settings in tabs**: 📁 Library (folders, session groups) · 🔑 Accounts · 🛡 Backup & copies · ⬇ Export · ⚙ Advanced. The last tab is remembered. Wider boxes.
+- **Accounts**: kDrive and Google Drive side by side — account, what SmarTag may do, where themes are saved, Save now, sign out. Google sign-in moved here from the backup check.
+- **Session groups**: roomier rows (name, rule, settings, count, ↑ ↓ Delete on one line). New **+ New group from folders…** and **+ Add folders…** (rule *Chosen folders*): pick folders on your Mac — e.g. new ones with other names — they are added to SmarTag and everything inside goes into that group. × takes a folder out of the group.
+- **Start page**: small switch next to *Continue* — session tiles or a plain dark page (remembered).
+
 ## 0.8.0
 - **Start page**: the app opens with nothing selected — one tile per session (grouped like the left column) with how much is tagged, and **▶ Continue** to the last session. Click the SmarTag logo or any free space in the left column to come back here.
 - **Save themes to Google Drive too** (Settings → Advanced): keeps `_SmarTag-themes.json` in *My Drive / SmarTag* as well as in kDrive. Asks Google once for the permission “files created by SmarTag” — Google lets that permission touch only SmarTag's own file; your pictures stay read-only. The app also blocks every other change before it leaves the Mac (tested).

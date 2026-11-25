@@ -5,7 +5,8 @@
    rules = { mode: 'custom', groups: [ {...} ] }    your own groups, first matching rule wins:
      { id, name, type: 'range',    from, to }       session number from … to …
      { id, name, type: 'contains', text }           folder name contains …
-     { id, name, type: 'manual',   ids: [..] }      picked by hand
+     { id, name, type: 'manual',   ids: [..], rootIds: [..] }   picked by hand: sessions, and/or every session
+                                                    inside folders you added for this group
      { id, name, type: 'root',     rootId }         everything in one library folder
    Sessions that fit no group go to "Other". */
 (function (root) {
@@ -35,7 +36,7 @@
       case 'contains':
         return !!String(g.text || '').trim() && String(s.name).toLowerCase().includes(String(g.text).trim().toLowerCase());
       case 'manual':
-        return (g.ids || []).map(Number).indexOf(Number(s.id)) >= 0;
+        return (g.ids || []).map(Number).indexOf(Number(s.id)) >= 0 || (g.rootIds || []).map(Number).indexOf(Number(s.rootId)) >= 0;
       case 'root':
         return Number(s.rootId) === Number(g.rootId);
       default:
@@ -115,7 +116,7 @@
       case 'contains':
         return `name contains “${g.text || ''}”`;
       case 'manual':
-        return `${(g.ids || []).length} picked by hand`;
+        return `${(g.ids || []).length + (g.rootIds || []).length} picked by hand`;
       case 'root': {
         const r = (roots || []).find((x) => Number(x.id) === Number(g.rootId));
         return `folder “${r ? r.name : '?'}”`;

@@ -11,6 +11,10 @@ const assert = require('assert');
   page.on('console', (m) => m.type() === 'error' && !/kimg|ERR_UNKNOWN_URL_SCHEME|Failed to load resource/.test(m.text()) && errors.push(m.text()));
   await page.goto('file://' + path.join(__dirname, 'harness.html'));
   const shots = process.env.SHOTS || '/tmp';
+  const tab = async (name) => {
+    await page.click(`.stab[data-tab=${name}]`);
+    await page.waitForSelector(`.stab.on[data-tab=${name}]`);
+  };
   // open a session the way a person does: unfold its group if needed, then click it
   const openSession = async (name) => {
     if (!(await page.locator(`.side .nav.sess[title="${name}"]`).count())) {
@@ -47,6 +51,13 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.home .stile').count(), 8);
   assert.strictEqual(await page.locator('.side .nav.sess.on').count(), 0, 'no session open');
   await page.screenshot({ path: shots + '/0-start-page.png' });
+  // plain dark start page, and back
+  await page.click('[data-action=home-tiles]');
+  await page.waitForSelector('.home.plain');
+  assert.strictEqual(await page.locator('.stile').count(), 0);
+  await page.screenshot({ path: shots + '/0-start-plain.png' });
+  await page.click('[data-action=home-tiles]');
+  await page.waitForSelector('.home .stile');
   await page.click('.top .btn.primary[data-action=open-session]'); // ▶ Continue
   await page.waitForSelector('.card');
   assert.strictEqual(await page.locator('.side .nav.sess.on').count(), 1);
@@ -335,7 +346,7 @@ const assert = require('assert');
   await page.waitForSelector('.side .nav.sess[title="03_260216"]');
   // rules in Settings
   await page.click('[data-action=open-settings]');
-  await page.click('[data-action=toggle-panel][data-key=groups]');
+  await page.waitForSelector('.stab.on[data-tab=library]');
   await page.click('[data-action=grp-edit-tens]');
   await page.waitForSelector('.grule');
   await page.click('[data-action=grp-add]');
@@ -354,6 +365,15 @@ const assert = require('assert');
   await page.screenshot({ path: shots + '/26-groups-settings.png' });
   const names = await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent));
   assert.ok(names.includes('February'), 'custom group shows in the left column');
+  // a new group straight from folders picked on the Mac (e.g. later folders with other names)
+  await page.click('.row [data-action=grp-add-folders]');
+  await page.waitForSelector('.toast:has-text("2 folders in group")');
+  await page.waitForSelector('.grule >> nth=0');
+  assert.strictEqual(await page.locator('.grule').first().locator('.gfolder').count(), 2, 'both folders listed in the new group');
+  assert.strictEqual(await page.locator('.grule').first().locator('select[data-field=type]').inputValue(), 'manual');
+  await page.click('.grule >> nth=0 >> [data-action=grp-drop-folder] >> nth=0');
+  assert.strictEqual(await page.locator('.grule').first().locator('.gfolder').count(), 1);
+  await page.screenshot({ path: shots + '/28-groups-folders.png', fullPage: true });
   await page.click('[data-action=grp-auto]');
   await page.waitForFunction(() => [...document.querySelectorAll('.side .ghead .grow')].map((e) => e.textContent).join() === 'Sessions 01–10,Videos');
 
@@ -446,17 +466,20 @@ const assert = require('assert');
   await page.waitForSelector('.group-head');
   await page.click('[data-action=open-settings]');
   await page.waitForSelector('text=Your folders');
-  assert.strictEqual(await page.locator('text=12.4 MB').count(), 0, 'Advanced folded away');
-  await page.click('[data-action=toggle-panel][data-key=advanced]');
-  await page.waitForSelector('text=12.4 MB');
+  assert.strictEqual(await page.locator('text=12.4 MB').count(), 0, 'cache info is on the Advanced tab');
   await page.screenshot({ path: shots + '/23-settings.png', fullPage: true });
+  await tab('advanced');
+  await page.waitForSelector('text=12.4 MB');
+  await tab('export');
   await page.click('[data-action=export-report][data-format=pdf]');
   await page.waitForSelector('.toast:has-text("SmarTag export.pdf")');
+  await tab('backup');
   await page.click('[data-action=export-themes]');
   await page.waitForSelector('.toast:has-text("Saved")');
-  // --- backup check: kDrive <-> Google Drive ---
-  assert.strictEqual(await page.locator('#gClientId').count(), 0, 'backup check folded away by default');
-  await page.click('[data-action=toggle-panel][data-key=backup]');
+  // --- Google account (Accounts tab), then the backup check ---
+  assert.strictEqual(await page.locator('#gClientId').count(), 0, 'Google sign-in lives in Accounts');
+  await page.click('.panel [data-action=set-stab][data-tab=accounts]');
+  await page.waitForSelector('.acct >> text=kDrive');
   await page.waitForSelector('#gClientId');
   await page.fill('#gClientId', 'not-a-client-id');
   await page.click('[data-action=g-save-client]');
@@ -466,6 +489,14 @@ const assert = require('assert');
   await page.click('[data-action=g-save-client]');
   await page.waitForSelector('[data-action=g-login]');
   await page.click('[data-action=g-login]');
+  await page.waitForSelector('.acct:has-text("Google Drive") .chip.good');
+  assert.strictEqual(await page.locator('.acct .chip.good').count(), 2, 'kDrive and Google both connected');
+  // save themes to Google Drive too
+  await page.check('[data-action=gsync-toggle]');
+  await page.waitForSelector('.toast:has-text("saved to Google Drive too")');
+  await page.waitForSelector('.acct:has-text("Themes saved in Google Drive")');
+  await page.screenshot({ path: shots + '/29-accounts.png', fullPage: true });
+  await tab('backup');
   await page.waitForSelector('text=Signed in to Google as');
   await page.click('[data-action=pair-add]');
   await page.waitForSelector('text=Step 1 of 2');
@@ -496,7 +527,6 @@ const assert = require('assert');
   await page.waitForSelector('.pair >> nth=1');
 
   // library source: switch to the Google Drive copy and back
-  await page.click('[data-action=toggle-panel][data-key=source]');
   await page.click('[data-action=groot-from-pairs]');
   await page.waitForSelector('[data-action=groot-remove]');
   await page.click('[data-action=set-source][data-source=google]');
@@ -515,17 +545,15 @@ const assert = require('assert');
   await page.screenshot({ path: shots + '/19-backup-result.png' });
   assert.strictEqual(await page.locator('[data-action=cmp-export]').count(), 0, 'no export in the backup check');
   await page.click('[data-action=open-settings]');
+  await page.waitForSelector('.stab.on[data-tab=backup]');
   await page.waitForSelector('.chip.bad:has-text("2 missing")');
-  // folded: the header still shows the status
-  await page.click('[data-action=toggle-panel][data-key=backup]');
-  await page.waitForSelector('.fold-head[data-key=backup] .chip.bad:has-text("missing in Google Drive")');
-  assert.strictEqual(await page.locator('.pair').count(), 0);
-  await page.screenshot({ path: shots + '/22-folded.png' });
-  await page.click('[data-action=toggle-panel][data-key=backup]');
+  await page.screenshot({ path: shots + '/22-backup-tab.png', fullPage: true });
+  await tab('export');
   await page.click('[data-action=export-report][data-format=docx]');
   await page.waitForSelector('.toast:has-text("SmarTag export.docx")');
 
   // the folder list folds away (closed by default), the buttons stay
+  await tab('library');
   assert.strictEqual(await page.locator('.folder-row').count(), 0, 'folder list folded');
   assert.ok(await page.locator('.fold-head[data-key=folders] .chip:has-text("2 folders")').count());
   await page.click('[data-action=toggle-panel][data-key=folders]');
