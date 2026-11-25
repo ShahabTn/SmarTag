@@ -236,6 +236,19 @@ class GDrive {
     return out;
   }
 
+  // "My Drive / A / B" -> Google folder ID of B
+  async resolvePath(gPath) {
+    const parts = String(gPath).split(' / ');
+    if (parts[0] !== 'My Drive') throw new Error(`Please remove this pair and add it again (folder “${gPath}”).`);
+    let cur = 'root';
+    for (const name of parts.slice(1)) {
+      const next = (await this.listChildren(cur, { onlyDirs: true })).find((d) => d.name === name);
+      if (!next) throw new Error(`The Google Drive folder “${gPath}” was not found. Remove the pair and add it again.`);
+      cur = next.gid;
+    }
+    return cur;
+  }
+
   // ---------- library source (same shape as the kDrive client) ----------
 
   static isMedia(f) {

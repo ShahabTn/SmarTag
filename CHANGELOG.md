@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.5.3
+- Fix: Google Drive folders picked by browsing were saved with an app-internal number instead of Google's folder ID, so the backup check failed with "404: File not found". Browsing now saves the real ID, and existing pairs / library folders are repaired automatically by their path.
+
 ## 0.5.2
 - Backup check: the result page opens as soon as you press *Compare now*, with a big progress display (what is being read, folders so far).
 - Errors stay visible on that page (red) instead of a short message; they are also printed in the terminal.

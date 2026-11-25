@@ -146,6 +146,15 @@ function fakeGoogle() {
   assert.deepStrictEqual(dirs.map((d) => d.name), ['02_Lectures (1-30)', '01_Pictures (1-30)']);
   assert.ok(g.log.filter((l) => l === 'POST /token').length >= 2, 'refreshed');
 
+  // ---- browsing gives Google's real IDs; old broken pairs are found again by path ----
+  assert.deepStrictEqual(dirs.map((d) => d.gid), ['G1', 'L1'], 'real Google folder IDs');
+  assert.strictEqual(await gd.resolvePath('My Drive / 02_Lectures (1-30)'), 'G1');
+  assert.strictEqual(await gd.resolvePath('My Drive / 02_Lectures (1-30) / Week 2'), 'G2');
+  await assert.rejects(gd.resolvePath('My Drive / Nope'), /not found/);
+  // walking from a real ID works with a fresh client (no internal numbers needed)
+  const fresh = new GDrive({ clientId: 'x', apiBase: B, tokenUrl: B + '/token', tokens: gd.tokens });
+  assert.strictEqual((await fresh.walk('G1')).files.length, 9);
+
   // ---- recursive listing with paging ----
   const gt = await gd.walk('G1');
   assert.strictEqual(gt.files.length, 9);

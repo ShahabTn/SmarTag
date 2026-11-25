@@ -500,11 +500,15 @@ handle('google:browse', async ({ folderId }) => {
   const g = googleClient();
   if (!g) throw new Error('Not connected to Google Drive.');
   const dirs = await g.listChildren(folderId || 'root', { onlyDirs: true });
-  return { dirs: dirs.map((d) => ({ id: d.id, name: d.name })) };
+  return { dirs: dirs.map((d) => ({ id: d.gid, name: d.name })) }; // Google's real folder ID
 });
 
 handle('source:set', async ({ source }) => {
   if (sync) await sync.flush();
+  if (source === 'google') {
+    const g = googleClient();
+    if (g && g.tokens) await repairGoogleIds(g).catch(() => {});
+  }
   prefetchGen++;
   config.source = source === 'google' ? 'google' : 'kdrive';
   saveConfig();
@@ -542,6 +546,31 @@ handle('pairs:remove', async ({ id }) => {
   return true;
 });
 
+// Version 0.5.0 saved app-internal numbers instead of Google folder IDs when you browsed.
+// Find such folders again by their path ("My Drive / A / B").
+const looksBroken = (gid) => /^-?\d+$/.test(String(gid));
+const resolveGooglePath = (g, gPath) => g.resolvePath(gPath);
+async function repairGoogleIds(g) {
+  let changed = false;
+  for (const p of config.pairs || []) {
+    if (looksBroken(p.gId)) {
+      p.gId = await resolveGooglePath(g, p.gPath);
+      changed = true;
+    }
+  }
+  for (const r of config.groots || []) {
+    if (looksBroken(r.gid)) {
+      try {
+        r.gid = await resolveGooglePath(g, r.path);
+        changed = true;
+      } catch (e) {
+        /* leave it; shown when used */
+      }
+    }
+  }
+  if (changed) saveConfig();
+}
+
 handle('compare:run', async ({ id }) => {
   const pair = (config.pairs || []).find((p) => p.id === id);
   if (!pair) throw new Error('Pair not found.');
@@ -554,6 +583,7 @@ handle('compare:run', async ({ id }) => {
   if (!kdc) throw new Error('Not connected to kDrive — connect it in Settings first.');
   const g = googleClient();
   if (!g || !g.tokens) throw new Error('Sign in to Google Drive first.');
+  await repairGoogleIds(g);
   const send = (p) => win && !win.isDestroyed() && win.webContents.send('compare:progress', p);
   send({ side: 'kDrive', folder: pair.kPath });
   const k = await compare.walkKDrive(kdc, pair.kId, (f) => send({ side: 'kDrive', folder: f }));
