@@ -1,13 +1,14 @@
 {
   "name": "smartag",
   "productName": "SmarTag",
-  "version": "0.11.2",
-  "description": "Tag, note and find your trading study pictures and videos in kDrive \u2014 without syncing them to your Mac.",
+  "version": "0.12.0",
+  "description": "Tag, note and find your trading study pictures and videos in kDrive — without syncing them to your Mac.",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
     "test": "node test/client.test.js && node test/google.test.js && node test/groups.test.js && node test/gsync.test.js && node test/macswitch.test.js",
-    "dist": "electron-builder --mac"
+    "dist": "electron-builder --mac",
+    "install-app": "bash scripts/install-mac.sh"
   },
   "devDependencies": {
     "electron": "^39.0.0",
@@ -26,7 +27,8 @@
         "dmg"
       ],
       "category": "public.app-category.productivity",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "identity": null
     }
   },
   "dependencies": {

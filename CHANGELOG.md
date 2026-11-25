@@ -1,5 +1,10 @@
 # SmarTag — changes
 
+## 0.12.0
+- **Full install as a Mac app**: one line in Terminal downloads the latest release, builds SmarTag.app, puts it in Applications and starts it (`scripts/install-mac.sh`, also `npm run install-app`). Same line updates. Tags and settings are kept.
+- README: install instructions, screenshots (made-up example charts; `node test/ui/screens.js` makes them).
+- Releases on GitHub with `smartag.zip`.
+
 ## 0.11.2
 - **Top categories** and **Session groups** fold away like *Your folders* (remembered). Folded, the header still shows each category with its folders and sessions, how many folders are not in a category, and the group names.
 

@@ -3,59 +3,71 @@
 A Mac app for your trading study pictures **and videos** in **kDrive**.
 Nothing is synced to your Mac: the app reads kDrive over the internet and keeps only small previews.
 
-- Add one or more **library folders** (e.g. your pictures folder and your videos folder); each folder inside = one **session**
+![Start page](docs/screenshots/01-start-page.png)
+
+- **Sessions** come from your folders (each folder inside = one session), in groups that fold (01–10, 11–20 …) and **top categories** for separate courses
 - **Themes** (SMT, PSP, Daily profile …) are your own — as many as you like
-- Tag with keys: select → type the theme number (`1` `2` = theme 12) or press **T** and type its name
-- **Undo** any tag change with ⌘Z (or the Undo button that appears)
-- **Videos** play inside the app; write **notes** with times like `01:28:00 SMT explained` — every time becomes a jump link
-- Search a theme (`psp`, `psp + smt`) or any word in your notes
-- Themes and notes are saved on your Mac **and** in one file in kDrive (`_SmarTag-themes.json`), so a new Mac gets everything back.
-  That file is the **only** thing the app ever writes to kDrive — pictures, videos, folders, comments and categories are never changed.
+- Tag with keys: select → type the theme number (`1` `2` = theme 12) or press **T** and type its name · **⌘Z** undoes
+- **Zoom** pictures (wheel, pinch, + −), **videos** play inside the app; **notes** with times like `01:28:00 SMT explained` become jump links
+- Search a theme (`psp`, `psp + smt`) or any word in your notes · press **?** for every shortcut
+- Themes and notes are saved on your Mac, in kDrive (`_SmarTag-themes.json`) and — if you like — in Google Drive.
+  That file is the **only** thing SmarTag ever writes. Pictures, videos, folders, comments and kDrive categories are never changed.
+- **Export / import** everything as one JSON file; lists as PDF, Word or Excel
+- **Backup check**: finds pictures and videos missing in your Google Drive backup
 
 ---
 
-## Install (Mac)
+## Install (Mac) — full app in Applications
+
+You need **Node.js** (LTS) from [nodejs.org](https://nodejs.org) once. Then paste this into **Terminal**:
 
 ```bash
-git clone https://github.com/ShahabTn/SmarTag.git ~/smartag
-cd ~/smartag && npm install && npm start
+curl -fL -o /tmp/smartag.zip https://github.com/ShahabTn/SmarTag/releases/latest/download/smartag.zip && unzip -oq /tmp/smartag.zip -d ~ && bash ~/smartag/scripts/install-mac.sh
 ```
 
-Update later: `cd ~/smartag && git pull && npm install && npm start`
+It downloads the latest version, builds **SmarTag.app**, puts it in **Applications** and starts it.
+The first time takes a few minutes. Run the **same line again to update**.
 
-## 1. Get a kDrive API token (once)
+- Already have `smartag.zip` in *Downloads*? Use this instead:
+  `unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~ && bash ~/smartag/scripts/install-mac.sh`
+- Your tags, notes, folders and settings are kept (they live in `~/Library/Application Support/SmarTag`, not in the app).
+- If macOS asks *"SmarTag wants to use your confidential information stored in 'SmarTag Safe Storage'"* → **Always Allow**
+  (that is your encrypted kDrive sign-in). If it asks for the kDrive token again, paste it — your tags are not affected.
+- The app is built on your Mac and signed only locally (not by Apple). If macOS still says it can't be opened:
+  right-click SmarTag in Applications → **Open** → **Open** (once).
+- Download only: [latest smartag.zip](https://github.com/ShahabTn/SmarTag/releases/latest) · all versions under *Releases*.
+
+<details><summary>Run without installing (developer mode)</summary>
+
+```bash
+unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~ && cd ~/smartag && npm install && npm start
+```
+or with git: `git clone https://github.com/ShahabTn/SmarTag.git ~/smartag && cd ~/smartag && npm install && npm start`
+</details>
+
+### First start: kDrive API token (once)
 
 1. Go to **manager.infomaniak.com** and sign in
 2. Profile (top right) → **Developer** → **API tokens**
 3. **Create a token**, application "Default application", add the scope **drive**
-4. Copy the token (you'll paste it into the app)
+4. Copy the token, paste it into SmarTag → pick your kDrive → open folders until you're in the folder that
+   *contains* the sessions (e.g. **01_Pictures (1-30)**) → **Use this folder**
 
-## 2. Run the app
+More folders later: **Settings → Library → Your folders** — *Choose on my Mac…* (folders synced by the kDrive app;
+SmarTag uses the same folder in kDrive, so tags stay intact), *Choose in kDrive…* or *Choose in Google Drive…*.
 
-You need **Node.js** (LTS) from nodejs.org — install it once.
+---
 
-Then in **Terminal**:
+## Screenshots
 
-```bash
-cd ~/smartag                        # wherever you unzipped it
-npm install                          # first time only, downloads Electron (~200 MB, outside your library)
-npm start
-```
+| | |
+|---|---|
+| ![Session with tagged pictures](docs/screenshots/02-session.png) **A session** — select pictures, type a theme number | ![Large view](docs/screenshots/03-large-view.png) **Large view** — zoom, themes, notes; the right panel hides |
+| ![One theme everywhere](docs/screenshots/04-theme.png) **One theme everywhere** — all PSP pictures from every session | ![Shortcuts](docs/screenshots/05-shortcuts.png) **All shortcuts** — press `?` |
+| ![Settings: library](docs/screenshots/06-settings-library.png) **Settings → Library** — folders, top categories, session groups | ![Start page with categories](docs/screenshots/09-start-categories.png) **Start page** with top categories |
+| ![Accounts](docs/screenshots/07-accounts.png) **Accounts** — kDrive and Google Drive side by side | ![Export and import](docs/screenshots/08-export-import.png) **Export & import** — JSON backup, PDF/Word/Excel lists |
 
-Later you can add more folders in **Settings → Your folders**: *Choose on my Mac…* (Finder, for folders synced
-by the kDrive app — SmarTag then uses the same folder in kDrive, so tags stay intact) or *Choose in kDrive…*.
-
-First start: paste the token → pick your kDrive → open folders until you're in
-**01_Pictures (1-30)** (the folder that *contains* the sessions) → **Use this folder**.
-
-## 3. Make a real Mac app (optional)
-
-```bash
-npm run dist
-```
-
-You'll find a `.dmg` in `dist/`. It isn't signed by Apple, so the first time:
-right-click the app → **Open** → **Open**.
+*(Screenshots use made-up example charts.)*
 
 ---
 
@@ -127,15 +139,22 @@ Changes are kept on this Mac and saved to kDrive the next time you switch back t
 ## For developers
 
 ```
-src/main/kdrive.js    kDrive API client — read-only (rate-limited queue, listing, thumbnails + disk cache)
-src/main/themes.js    your themes + which pictures have them, stored locally, with backups
-src/main/library.js   sessions / pictures / themes index
-src/main/main.js      Electron main process, IPC, kimg:// image protocol
+src/main/kdrive.js     kDrive API client (rate-limited queue, listing, thumbnails + disk cache, Mac path → kDrive folder)
+src/main/gdrive.js     Google Drive client (read; writes only SmarTag's own themes file with drive.file)
+src/main/themes.js     your themes + which files have them + notes, stored locally, with backups, JSON import/merge
+src/main/sync.js       keeps the themes file in kDrive (and Google Drive) up to date — newest wins
+src/main/library.js    sessions / files index, relinking by folder + file name
+src/main/compare.js    backup check kDrive ↔ Google Drive
+src/main/main.js       Electron main process, IPC, kimg:// and kvid:// protocols
 src/preload/preload.js bridge → window.api
-src/renderer/         the window (plain HTML/CSS/JS)
-test/                 node test/client.test.js (fake kDrive API) · node test/ui/ui.test.js (Playwright)
+src/renderer/          the window (plain HTML/CSS/JS; groups.js = session groups)
+scripts/install-mac.sh build SmarTag.app and install it into /Applications
 ```
 
-kDrive endpoints used — GET only (api.infomaniak.com): `/2/drive/init?with=drives`, `/2/drive/{id}`,
-`/3/drive/{id}/files/{folder}/files`, `/2/drive/{id}/files/{file}/thumbnail`, `/2/drive/{id}/files/{file}/preview`.
-`KDrive.request()` throws for any method other than GET; `test/client.test.js` checks that only GET requests ever go out.
+Tests: `npm test` (fake kDrive and fake Google APIs) · `node test/ui/ui.test.js` (Playwright, clicks through the UI) ·
+`node test/ui/screens.js docs/screenshots` (README screenshots).
+
+**Write lock.** kDrive: every request is GET, except one: `POST /3/drive/{id}/upload` of `_SmarTag-themes.json` as a new
+version — anything else is refused in `KDrive.request()` before it leaves the Mac (`test/client.test.js` checks it).
+Google Drive: GET, plus creating the folder *SmarTag* and creating/updating only SmarTag's own themes file
+(`test/gsync.test.js`); Google's `drive.file` permission itself can't reach any other file.
