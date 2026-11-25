@@ -25,6 +25,7 @@
     confirmMark: null,
     confirmUndo: false,
     rate: 1,
+    zoom: { s: 1, x: 0, y: 0 },
     google: null,
     gpick: null,
     pairDraft: null,
@@ -353,6 +354,46 @@
 
   // ----- main app -----
 
+  // ----- session groups (rules saved on this Mac) -----
+  function groupRules() {
+    try {
+      return JSON.parse(localStorage.getItem('sessionGroups') || 'null') || { mode: 'auto10' };
+    } catch (e) {
+      return { mode: 'auto10' };
+    }
+  }
+  function setGroupRules(r) {
+    try {
+      localStorage.setItem('sessionGroups', JSON.stringify(r));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  function groupOpenMap() {
+    try {
+      return JSON.parse(localStorage.getItem('groupOpen') || '{}');
+    } catch (e) {
+      return {};
+    }
+  }
+  function groupIsOpen(g, total) {
+    const m = groupOpenMap();
+    if (m[g.key] !== undefined) return m[g.key];
+    if (total === 1) return true;
+    const first = window.SmarGroups.buildGroups(S.snap.sessions, groupRules())[0];
+    return (first && first.key === g.key) || g.sessions.some((s) => s.id === S.sid); // first group and the open session's group start open
+  }
+
+  // ----- left column width -----
+  function sideWidth() {
+    try {
+      const w = Number(localStorage.getItem('sideWidth'));
+      return w >= 200 && w <= 560 ? w : 260;
+    } catch (e) {
+      return 260;
+    }
+  }
+
   function sideHidden() {
     try {
       return localStorage.getItem('sideHidden') === '1';
@@ -396,23 +437,25 @@
       const col = rootColor(s.rootId);
       const on = S.view === 'session' && S.sid === s.id;
       const allVid = s.count > 0 && s.videos === s.count;
-      return `<button class="nav sess ${on ? 'on' : ''}" data-action="open-session" data-id="${s.id}" style="--c:${col}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span><span class="n">${s.count}</span></button>`;
+      return `<button class="nav sess ${on ? 'on' : ''}" data-action="open-session" data-id="${s.id}" style="--c:${col}" title="${esc(s.name)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span><span class="n">${s.count}</span></button>`;
     };
-    const sessions = roots.length > 1
-      ? roots
-          .map((r) => {
-            const list = S.snap.sessions.filter((s) => s.rootId === r.id);
-            if (list.length === 1 && list[0].id === r.id) return navFor(list[0]); // folder is itself one session: name once
-            return `<div class="root-head" title="${esc(r.name)}" style="color:${rootColor(r.id)}">${esc(r.name)}</div>` + (list.map(navFor).join('') || '<div class="hint" style="padding:0 8px">empty</div>');
-          })
-          .join('')
-      : S.snap.sessions.map(navFor).join('');
+    const groups = window.SmarGroups.buildGroups(S.snap.sessions, groupRules());
+    const sessions = groups
+      .map((g) => {
+        const open = groupIsOpen(g, groups.length);
+        return `<button class="ghead ${open ? 'gopen' : ''}" data-action="toggle-group" data-key="${esc(g.key)}" aria-expanded="${open}" title="${esc(g.name)}">
+          <svg class="gchev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          <span class="grow">${esc(g.name)}</span><span class="n">${g.sessions.length}</span></button>
+          ${open ? `<div class="gbody">${g.sessions.map(navFor).join('') || '<div class="hint" style="padding:2px 10px 4px 26px">empty</div>'}</div>` : ''}`;
+      })
+      .join('');
     const themes = visCats()
       .map((c) => `<button class="nav ${S.view === 'theme' && S.tids.length === 1 && S.tids[0] === c.id ? 'on' : ''}" data-action="open-theme" data-id="${c.id}"><span class="dot" style="background:${esc(c.color)}"></span><span class="grow">${esc(c.name)}</span><span class="cnt" title="${plural(countTheme(c.id), 'item')} with this theme">${countTheme(c.id)}</span></button>`)
       .join('');
     const st = statusText();
     return `
-    <aside class="side">
+    <aside class="side" style="width:${sideWidth()}px">
+      <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
       <div class="side-scroll">
         <div class="brand"><b><img src="logo.svg" alt="" class="logo">SmarTag</b>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}<span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span></div>
         <div class="sec">
@@ -691,6 +734,69 @@
     </button>`;
   }
 
+  function renderGroupsPanel() {
+    const G = window.SmarGroups;
+    const rules = groupRules();
+    const roots = S.snap.roots || [];
+    const built = G.buildGroups(S.snap.sessions, rules);
+    const sum = `<span class="chip none">${rules.mode === 'custom' ? plural((rules.groups || []).length, 'group') + ' (your rules)' : 'Automatic: groups of 10'}</span>`;
+    if (!panelOpen('groups')) return `<div class="panel fold">${foldHead('groups', '🗂 Session groups', sum)}</div>`;
+    let body;
+    if (rules.mode !== 'custom') {
+      body = `
+        <div class="hint">Now: <b>automatic</b> — sessions 01–10, 11–20, … by the number at the start of the folder name. Video folders go to “Videos”, folders without a number to “Other”.</div>
+        <div class="row"><button class="btn primary" data-action="grp-edit-tens">Change these groups…</button><button class="btn" data-action="grp-per-folder">One group per library folder</button><button class="btn" data-action="grp-add">+ Add my own group</button></div>`;
+    } else {
+      const counts = new Map(built.map((b) => [b.key, b.sessions.length]));
+      const rows = (rules.groups || [])
+        .map((g, i) => {
+          const n = counts.get('g:' + g.id) || 0;
+          const params =
+            g.type === 'range'
+              ? `<span class="hint">from</span><input class="inp gnum" type="number" min="0" data-grp="${g.id}" data-field="from" value="${esc(g.from)}"><span class="hint">to</span><input class="inp gnum" type="number" min="0" data-grp="${g.id}" data-field="to" value="${esc(g.to)}">`
+              : g.type === 'contains'
+                ? `<input class="inp" style="width:170px" data-grp="${g.id}" data-field="text" value="${esc(g.text || '')}" placeholder="Lectures">`
+                : g.type === 'root'
+                  ? `<select class="inp" data-grp="${g.id}" data-field="rootId">${roots.map((r) => `<option value="${r.id}" ${Number(r.id) === Number(g.rootId) ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`
+                  : `<button class="btn small" data-action="grp-pick" data-grp="${g.id}">${S.pickGroup === g.id ? 'Done' : 'Choose sessions…'}</button>`;
+          const pickList =
+            g.type === 'manual' && S.pickGroup === g.id
+              ? `<div class="gpicklist">${S.snap.sessions
+                  .map((x) => `<label><input type="checkbox" data-action="grp-toggle-session" data-grp="${g.id}" data-id="${x.id}" ${(g.ids || []).map(Number).indexOf(Number(x.id)) >= 0 ? 'checked' : ''}> ${esc(x.name)}</label>`)
+                  .join('')}</div>`
+              : '';
+          return `
+          <div class="grule">
+            <input class="inp gname" data-grp="${g.id}" data-field="name" value="${esc(g.name)}" aria-label="Group name">
+            <select class="inp" data-grp="${g.id}" data-field="type" aria-label="Rule">
+              <option value="range" ${g.type === 'range' ? 'selected' : ''}>Session number</option>
+              <option value="contains" ${g.type === 'contains' ? 'selected' : ''}>Name contains</option>
+              <option value="manual" ${g.type === 'manual' ? 'selected' : ''}>Picked by hand</option>
+              <option value="root" ${g.type === 'root' ? 'selected' : ''}>Library folder</option>
+            </select>
+            ${params}
+            <span class="chip none">${plural(n, 'session')}</span>
+            <span class="spacer"></span>
+            <button class="btn small" data-action="grp-move" data-grp="${g.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+            <button class="btn small" data-action="grp-move" data-grp="${g.id}" data-dir="1" ${i === rules.groups.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+            <button class="btn small danger" data-action="grp-del" data-grp="${g.id}">Delete</button>
+          </div>${pickList}`;
+        })
+        .join('');
+      const rest = counts.get('g:other') || 0;
+      body = `
+        <div class="hint">A session goes into the <b>first</b> group whose rule fits (↑ ↓ change the order). Sessions that fit none go to “Other”${rest ? ` — now ${plural(rest, 'session')}` : ''}.</div>
+        ${rows || '<div class="hint">No groups yet.</div>'}
+        <div class="row"><button class="btn primary" data-action="grp-add">+ Add group</button><button class="btn" data-action="grp-per-folder">One group per library folder</button><button class="btn" data-action="grp-auto">Back to automatic (groups of 10)</button></div>`;
+    }
+    return `
+    <div class="panel fold">
+      ${foldHead('groups', '🗂 Session groups', sum)}
+      <div class="hint">Groups fold open and closed in the left column, so a long list of sessions stays short.</div>
+      ${body}
+    </div>`;
+  }
+
   function renderSourcePanel() {
     const st = S.status || {};
     const G = S.google || {};
@@ -952,6 +1058,8 @@
       <div class="hint">“Choose on my Mac” works with folders synced by the kDrive app: SmarTag uses the same folder in kDrive, so your tags stay exactly as they are.</div>
     </div>
 
+    ${renderGroupsPanel()}
+
     <div class="panel">
       <div class="p-title">⬇ Export your tags and notes</div>
       <div class="hint">A list of every tagged picture and video: folder, file name, themes and notes.</div>
@@ -1013,6 +1121,54 @@
     return S.noteDraft[f.id] !== undefined ? S.noteDraft[f.id] : f.note || '';
   }
 
+  // ----- zoom for pictures -----
+  const ZMIN = 1;
+  const ZMAX = 8;
+  function zoomButtons() {
+    return `<span class="seg zoom" role="group" aria-label="Zoom">
+      <button class="seg-b" data-action="zoom-out" title="Zoom out (−)" aria-label="Zoom out"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.5-4.5M7.5 10.5h6"/></svg></button>
+      <button class="seg-b wide" data-action="zoom-fit" title="Fit to window (0)" id="zoomPct">${Math.round(S.zoom.s * 100)}%</button>
+      <button class="seg-b" data-action="zoom-in" title="Zoom in (+) — or use the mouse wheel / pinch" aria-label="Zoom in"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.5-4.5M7.5 10.5h6M10.5 7.5v6"/></svg></button>
+    </span>`;
+  }
+  function applyZoom() {
+    const w = document.getElementById('zoomwrap');
+    if (w) w.style.transform = `translate(${S.zoom.x}px,${S.zoom.y}px) scale(${S.zoom.s})`;
+    const b = document.getElementById('zoombox');
+    if (b) b.classList.toggle('zoomed', S.zoom.s > 1);
+    const p = document.getElementById('zoomPct');
+    if (p) p.textContent = Math.round(S.zoom.s * 100) + '%';
+  }
+  // zoom to scale s, keeping the point (cx, cy) inside the box where it is
+  function zoomTo(s, cx, cy) {
+    const box = document.getElementById('zoombox');
+    if (!box) return;
+    s = Math.max(ZMIN, Math.min(ZMAX, s));
+    if (cx === undefined) {
+      cx = box.clientWidth / 2;
+      cy = box.clientHeight / 2;
+    }
+    const z = S.zoom;
+    z.x = cx - ((cx - z.x) * s) / z.s;
+    z.y = cy - ((cy - z.y) * s) / z.s;
+    z.s = s;
+    if (s === 1) {
+      z.x = 0;
+      z.y = 0;
+    }
+    clampZoom();
+    applyZoom();
+  }
+  function clampZoom() {
+    const box = document.getElementById('zoombox');
+    if (!box) return;
+    const z = S.zoom;
+    const w = box.clientWidth;
+    const h = box.clientHeight;
+    z.x = Math.min(0, Math.max(w - w * z.s, z.x));
+    z.y = Math.min(0, Math.max(h - h * z.s, z.y));
+  }
+
   const RATES = [1, 1.5, 2];
   function speedButtons() {
     return `<span class="seg speed" role="group" aria-label="Playback speed">${RATES.map(
@@ -1046,6 +1202,14 @@
       .join('')}</div>`;
   }
 
+  function vsideHidden() {
+    try {
+      return localStorage.getItem('vsideHidden') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
   function renderViewer() {
     const v = S.viewer;
     setTimeout(() => preloadAround(v), 300);
@@ -1069,20 +1233,24 @@
           <span class="t">${esc(f.name)}</span><span class="s">${esc(s ? s.name : '')}${f.sub ? ' / ' + esc(f.sub) : ''} · ${v.i + 1} of ${v.ids.length}</span>
           <span class="spacer"></span>
           ${undoControl()}
-          ${isVid(f) ? speedButtons() : ''}
+          ${isVid(f) ? speedButtons() : zoomButtons()}
           <button class="btn small" data-action="viewer-close">Close (Esc)</button>
         </div>
         ${isVid(f) ? `<div class="v-stage video"><div id="vidslot" data-id="${f.id}" data-src="kvid://v/${f.id}?t=${encodeURIComponent(videoType(f.name))}"></div><div id="vidmsg" class="hint"></div>
           ${v.i > 0 ? '<button class="v-nav l" data-action="viewer-prev" aria-label="Previous">‹</button>' : ''}
           ${v.i < v.ids.length - 1 ? '<button class="v-nav r" data-action="viewer-next" aria-label="Next">›</button>' : ''}
         </div>` : `<div class="v-stage">
-          <img class="low" alt="" src="kimg://grid/${f.id}?v=${v_}">
-          <img alt="${esc(f.name)}" src="kimg://preview/${f.id}?v=${v_}">
+          <div class="zoombox ${S.zoom.s > 1 ? 'zoomed' : ''}" id="zoombox">
+            <div class="zoomwrap" id="zoomwrap" style="transform:translate(${S.zoom.x}px,${S.zoom.y}px) scale(${S.zoom.s})">
+              <img class="low" alt="" src="kimg://grid/${f.id}?v=${v_}" draggable="false">
+              <img alt="${esc(f.name)}" src="kimg://preview/${f.id}?v=${v_}" draggable="false">
+            </div>
+          </div>
           ${v.i > 0 ? '<button class="v-nav l" data-action="viewer-prev" aria-label="Previous">‹</button>' : ''}
           ${v.i < v.ids.length - 1 ? '<button class="v-nav r" data-action="viewer-next" aria-label="Next">›</button>' : ''}
         </div>`}
       </div>
-      <div class="v-side">
+      ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show themes and notes" aria-label="Show themes and notes">«</button></div>' : `<div class="v-side">
         ${(() => {
           const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div><div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}">${btns || '<span class="hint">No themes yet.</span>'}</div>`;
           const notesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
@@ -1092,8 +1260,9 @@
         })()}
         <div class="hint" style="margin-top:8px">${isVid(f)
           ? 'Space play/pause · ← → 5 s · Shift+0 = 1× · Shift+2 = 1.5× · Shift+3 = 2× (S cycles) · Shift+← → previous/next · times like 01:28:00 in notes are jump links · theme number or T to tag'
-          : '← → next item · type a theme number (1 2 = 12) · T = find by name · R = copy themes from previous picture'}</div>
-      </div>
+          : '← → next item · + / − / 0 or mouse wheel = zoom · drag = move · type a theme number (1 2 = 12) · T = find by name · R = copy themes from previous picture'}</div>
+        <div class="vside-foot"><button class="btn small" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">» Hide panel</button></div>
+      </div>`}
     </div>`;
   }
 
@@ -1487,6 +1656,30 @@
       } catch (err) {
         toast('Rename failed: ' + err.message, true);
       }
+    } else if (t.dataset.grp && t.dataset.field) {
+      const r = groupRules();
+      const g = (r.groups || []).find((x) => String(x.id) === t.dataset.grp);
+      if (g) {
+        const f = t.dataset.field;
+        g[f] = f === 'from' || f === 'to' || f === 'rootId' ? Number(t.value) : t.value;
+        if (f === 'type') {
+          if (g.type === 'range' && g.from === undefined) Object.assign(g, { from: 1, to: 10 });
+          if (g.type === 'manual' && !g.ids) g.ids = [];
+          if (g.type === 'root' && !g.rootId && (S.snap.roots || [])[0]) g.rootId = S.snap.roots[0].id;
+        }
+        setGroupRules(r);
+      }
+      render();
+    } else if (t.dataset.action === 'grp-toggle-session') {
+      const r = groupRules();
+      const g = (r.groups || []).find((x) => String(x.id) === t.dataset.grp);
+      if (g) {
+        const id = Number(t.dataset.id);
+        g.ids = (g.ids || []).map(Number).filter((x) => x !== id);
+        if (t.checked) g.ids.push(id);
+        setGroupRules(r);
+      }
+      render();
     } else if (t.dataset.action === 'pick-dir') {
       const st = S.setup;
       st.picked = st.picked || {};
@@ -1577,10 +1770,18 @@
         render();
       } else if (e.key === 'ArrowRight' && v.i < v.ids.length - 1) {
         v.i++;
+        S.zoom = { s: 1, x: 0, y: 0 };
         render();
       } else if (e.key === 'ArrowLeft' && v.i > 0) {
         v.i--;
+        S.zoom = { s: 1, x: 0, y: 0 };
         render();
+      } else if (!player && (e.key === '+' || e.key === '=')) {
+        zoomTo(S.zoom.s * 1.5);
+      } else if (!player && (e.key === '-' || e.key === '_')) {
+        zoomTo(S.zoom.s / 1.5);
+      } else if (!player && e.key === '0' && !keyBuf) {
+        zoomTo(1);
       } else if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
         onDigit(e.key);
       } else if (e.key === 't' || e.key === 'T') {
@@ -1614,6 +1815,7 @@
 
 
   function openViewer(id) {
+    S.zoom = { s: 1, x: 0, y: 0 };
     const ids = S.visibleIds.length ? S.visibleIds : [id];
     S.viewer = { ids: ids.slice(), i: Math.max(0, ids.indexOf(id)) };
     render();
@@ -1853,6 +2055,62 @@
         await loadGoogle();
         return render();
       }
+      case 'grp-edit-tens':
+        setGroupRules({ mode: 'custom', groups: window.SmarGroups.tensAsRules(S.snap.sessions) });
+        return render();
+      case 'grp-per-folder':
+        setGroupRules({ mode: 'custom', groups: window.SmarGroups.perFolder(S.snap.roots || []) });
+        return render();
+      case 'grp-auto':
+        setGroupRules({ mode: 'auto10' });
+        S.pickGroup = null;
+        return render();
+      case 'grp-add': {
+        let r = groupRules();
+        if (r.mode !== 'custom') r = { mode: 'custom', groups: window.SmarGroups.tensAsRules(S.snap.sessions) };
+        const last = r.groups.filter((g) => g.type === 'range').pop();
+        const from = last ? Number(last.to) + 1 : 1;
+        r.groups.push({ id: Date.now(), name: 'New group', type: 'range', from, to: from + 9 });
+        setGroupRules(r);
+        return render();
+      }
+      case 'grp-del': {
+        const r = groupRules();
+        r.groups = (r.groups || []).filter((g) => String(g.id) !== el.dataset.grp);
+        setGroupRules(r);
+        return render();
+      }
+      case 'grp-move': {
+        const r = groupRules();
+        const i = r.groups.findIndex((g) => String(g.id) === el.dataset.grp);
+        const j = i + Number(el.dataset.dir);
+        if (i >= 0 && j >= 0 && j < r.groups.length) [r.groups[i], r.groups[j]] = [r.groups[j], r.groups[i]];
+        setGroupRules(r);
+        return render();
+      }
+      case 'grp-pick':
+        S.pickGroup = S.pickGroup === Number(el.dataset.grp) ? null : Number(el.dataset.grp);
+        return render();
+      case 'toggle-group': {
+        const groups = window.SmarGroups.buildGroups(S.snap.sessions, groupRules());
+        const g = groups.find((x) => x.key === el.dataset.key);
+        const m = groupOpenMap();
+        m[el.dataset.key] = !(g && groupIsOpen(g, groups.length));
+        try {
+          localStorage.setItem('groupOpen', JSON.stringify(m));
+        } catch (err) {
+          /* ignore */
+        }
+        return render();
+      }
+      case 'toggle-vside':
+        try {
+          localStorage.setItem('vsideHidden', vsideHidden() ? '0' : '1');
+        } catch (err) {
+          /* ignore */
+        }
+        S.zoom = { s: 1, x: 0, y: 0 };
+        return render();
       case 'toggle-side':
         try {
           localStorage.setItem('sideHidden', sideHidden() ? '0' : '1');
@@ -2035,10 +2293,18 @@
         return render();
       case 'viewer-prev':
         if (S.viewer.i > 0) S.viewer.i--;
+        S.zoom = { s: 1, x: 0, y: 0 };
         return render();
       case 'viewer-next':
         if (S.viewer.i < S.viewer.ids.length - 1) S.viewer.i++;
+        S.zoom = { s: 1, x: 0, y: 0 };
         return render();
+      case 'zoom-in':
+        return zoomTo(S.zoom.s * 1.5);
+      case 'zoom-out':
+        return zoomTo(S.zoom.s / 1.5);
+      case 'zoom-fit':
+        return zoomTo(1);
       case 'viewer-apply':
         return applyTheme(id, [S.viewer.ids[S.viewer.i]]);
       case 'cache-clear':
@@ -2155,6 +2421,72 @@
     S.progress = p.step === 'done' ? null : p;
     render();
   });
+  // pictures: wheel or pinch zooms where the mouse is; drag moves; double-click zooms in / back
+  document.addEventListener(
+    'wheel',
+    (e) => {
+      const box = e.target.closest && e.target.closest('#zoombox');
+      if (!box) return;
+      e.preventDefault();
+      const r = box.getBoundingClientRect();
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025));
+      zoomTo(S.zoom.s * factor, e.clientX - r.left, e.clientY - r.top);
+    },
+    { passive: false }
+  );
+  document.addEventListener('pointerdown', (e) => {
+    const box = e.target.closest && e.target.closest('#zoombox');
+    if (!box || S.zoom.s <= 1 || e.button !== 0) return;
+    const x0 = e.clientX - S.zoom.x;
+    const y0 = e.clientY - S.zoom.y;
+    box.setPointerCapture(e.pointerId);
+    box.classList.add('grabbing');
+    const move = (ev) => {
+      S.zoom.x = ev.clientX - x0;
+      S.zoom.y = ev.clientY - y0;
+      clampZoom();
+      applyZoom();
+    };
+    const up = () => {
+      box.removeEventListener('pointermove', move);
+      box.removeEventListener('pointerup', up);
+      box.classList.remove('grabbing');
+    };
+    box.addEventListener('pointermove', move);
+    box.addEventListener('pointerup', up);
+  });
+  document.addEventListener('dblclick', (e) => {
+    const box = e.target.closest && e.target.closest('#zoombox');
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    zoomTo(S.zoom.s > 1 ? 1 : 2.5, e.clientX - r.left, e.clientY - r.top);
+  });
+
+  // drag the right edge of the left column
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target || e.target.id !== 'sideGrip') return;
+    const side = e.target.parentElement;
+    const x0 = e.clientX;
+    const w0 = side.offsetWidth;
+    e.target.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing');
+    const move = (ev) => {
+      side.style.width = Math.max(200, Math.min(560, w0 + ev.clientX - x0)) + 'px';
+    };
+    const up = () => {
+      e.target.removeEventListener('pointermove', move);
+      e.target.removeEventListener('pointerup', up);
+      document.body.classList.remove('resizing');
+      try {
+        localStorage.setItem('sideWidth', String(side.offsetWidth));
+      } catch (err) {
+        /* ignore */
+      }
+    };
+    e.target.addEventListener('pointermove', move);
+    e.target.addEventListener('pointerup', up);
+  });
+
   api.onCompareProgress((p) => {
     S.cmpProgress = p.done ? 'Comparing…' : `Reading ${p.side}: ${p.folder}`;
     if (!p.done) S.cmpFolders = (S.cmpFolders || 0) + 1;

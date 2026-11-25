@@ -70,6 +70,10 @@ right-click the app → **Open** → **Open**.
 | Videos | Double-click to play · Space play/pause · ← → 5 s · Shift+← → previous/next · *+ Add current time* in notes |
 | Open large | Double-click a picture, or the ⤢ button |
 | In the large view | ← → next picture · 1–9 toggle theme · **R** copy themes from the previous picture · Esc close |
+| Zoom a picture (large view) | 🔍 − / + at the top · mouse wheel or pinch · **+ / −** keys · drag to move · double-click = 2.5× / back · **0** = fit |
+| Hide the right panel (large view) | **» Hide panel** at its bottom · **«** on the right edge brings it back |
+| Session groups | Sessions fold into groups (01–10, 11–20 …, Videos). Click a group to open/close it. Own rules: **Settings → Session groups** |
+| Wider left column | Drag its right edge |
 | See one theme everywhere | Click it on the left, or type it in the search box |
 | Combine themes | Search `psp + smt` |
 | Pictures with no theme | **Untagged** on the left |

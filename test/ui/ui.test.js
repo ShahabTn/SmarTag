@@ -11,6 +11,19 @@ const assert = require('assert');
   page.on('console', (m) => m.type() === 'error' && !/kimg|ERR_UNKNOWN_URL_SCHEME|Failed to load resource/.test(m.text()) && errors.push(m.text()));
   await page.goto('file://' + path.join(__dirname, 'harness.html'));
   const shots = process.env.SHOTS || '/tmp';
+  // open a session the way a person does: unfold its group if needed, then click it
+  const openSession = async (name) => {
+    if (!(await page.locator(`.side .nav.sess[title="${name}"]`).count())) {
+      const heads = page.locator('.side .ghead:not(.gopen)');
+      for (let i = 0; i < (await heads.count()); i++) {
+        await heads.nth(i).click();
+        if (await page.locator(`.side .nav.sess[title="${name}"]`).count()) break;
+        await heads.nth(i).click();
+      }
+    }
+    await page.click(`.side .nav.sess[title="${name}"]`);
+  };
+
 
   // --- setup ---
   await page.fill('#tokenInput', 'BAD');
@@ -35,7 +48,7 @@ const assert = require('assert');
 
   // tag bar is hidden by default; show it for the button-based checks below
   assert.strictEqual(await page.locator('.toolbar .tb').count(), 0, 'tag buttons hidden by default');
-  await page.click('.nav:has-text("07_260530")');
+  await openSession('07_260530');
   assert.match(await page.textContent('h1'), /07_260530/);
   await page.click('[data-action=toggle-bar]');
   await page.waitForSelector('.toolbar .tb');
@@ -126,7 +139,7 @@ const assert = require('assert');
     await page.keyboard.press('Enter');
     await page.waitForSelector(`.nav:has-text("Theme ${k}")`);
   }
-  await page.click('.nav:has-text("03_260216")');
+  await openSession('03_260216');
   await page.locator('.card .thumb').nth(0).click();
   const ids = await page.evaluate(() => {
     const m = {};
@@ -220,7 +233,7 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.card.sel').count(), 0, 'opening did not select');
 
   // --- videos: player, notes with time marks, tagging keeps the video playing ---
-  await page.click('.nav:has-text("02_Videos")');
+  await openSession('02_Videos');
   await page.waitForSelector('.vbadge');
   assert.match(await page.textContent('.sub'), /2 videos/);
   await page.locator('.card .fname').first().click();
@@ -292,8 +305,77 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.card').count(), 1);
   await page.fill('#search', '');
 
+  // --- session groups in the left column ---
+  assert.deepStrictEqual(await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent)), ['Sessions 01–10', 'Videos'], 'automatic groups of 10');
+  await page.click('.ghead:has-text("Sessions 01–10")');
+  await page.waitForFunction(() => !document.querySelector('.side .nav.sess[title="03_260216"]'));
+  await page.click('.ghead:has-text("Sessions 01–10")');
+  await page.waitForSelector('.side .nav.sess[title="03_260216"]');
+  // rules in Settings
+  await page.click('[data-action=open-settings]');
+  await page.click('[data-action=toggle-panel][data-key=groups]');
+  await page.click('[data-action=grp-edit-tens]');
+  await page.waitForSelector('.grule');
+  await page.click('[data-action=grp-add]');
+  const lastRule = page.locator('.grule').last();
+  await lastRule.locator('select[data-field=type]').selectOption('contains');
+  await lastRule.locator('input[data-field=text]').fill('_2602');
+  await lastRule.locator('input[data-field=text]').press('Enter');
+  await lastRule.locator('input[data-field=name]').fill('February');
+  await lastRule.locator('input[data-field=name]').press('Tab');
+  await page.waitForSelector('.side .ghead:has-text("February")');
+  // move "February" to the top so it wins over the number groups
+  for (let k = 0; k < 3; k++) {
+    const up = page.locator('.grule').last().locator('[data-action=grp-move][data-dir="-1"]');
+    if (await up.isEnabled()) await up.click();
+  }
+  await page.screenshot({ path: shots + '/26-groups-settings.png' });
+  const names = await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent));
+  assert.ok(names.includes('February'), 'custom group shows in the left column');
+  await page.click('[data-action=grp-auto]');
+  await page.waitForFunction(() => [...document.querySelectorAll('.side .ghead .grow')].map((e) => e.textContent).join() === 'Sessions 01–10,Videos');
+
+  // --- wider left column by dragging its edge ---
+  const sideBox = await page.locator('aside.side').boundingBox();
+  const grip = await page.locator('#sideGrip').boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 120, grip.y + grip.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const wider = await page.locator('aside.side').boundingBox();
+  assert.ok(wider.width > sideBox.width + 100, 'column got wider');
+  assert.strictEqual(await page.evaluate(() => localStorage.getItem('sideWidth')), String(Math.round(wider.width)));
+
+  // --- zoom a picture, hide the right panel ---
+  await openSession('03_260216');
+  await page.locator('.card .fname').nth(1).click();
+  await page.waitForSelector('#zoombox');
+  await page.click('[data-action=zoom-in]');
+  assert.match(await page.getAttribute('#zoomwrap', 'style'), /scale\(1\.5\)/);
+  assert.strictEqual(await page.textContent('#zoomPct'), '150%');
+  const zb = await page.locator('#zoombox').boundingBox();
+  await page.mouse.move(zb.x + zb.width / 3, zb.y + zb.height / 3);
+  await page.mouse.wheel(0, -300);
+  const sc = await page.evaluate(() => /scale\(([\d.]+)\)/.exec(document.getElementById('zoomwrap').style.transform)[1]);
+  assert.ok(Number(sc) > 1.5, 'wheel zooms in');
+  // drag moves the zoomed picture
+  const before0 = await page.getAttribute('#zoomwrap', 'style');
+  await page.mouse.down();
+  await page.mouse.move(zb.x + zb.width / 3 + 80, zb.y + zb.height / 3 + 40, { steps: 4 });
+  await page.mouse.up();
+  assert.notStrictEqual(await page.getAttribute('#zoomwrap', 'style'), before0, 'drag moves');
+  await page.screenshot({ path: shots + '/27-zoom.png' });
+  await page.keyboard.press('0');
+  assert.strictEqual(await page.textContent('#zoomPct'), '100%');
+  await page.click('[data-action=toggle-vside]');
+  await page.waitForSelector('.vside-rail');
+  assert.strictEqual(await page.locator('.v-side').count(), 0);
+  await page.click('.vside-rail [data-action=toggle-vside]');
+  await page.waitForSelector('.v-side');
+  await page.keyboard.press('Escape');
+
   // --- tag lock ---
-  await page.click('.nav:has-text("03_260216")');
+  await openSession('03_260216');
   await page.locator('.card .thumb').nth(4).click();
   await page.click('.side [data-action=toggle-lock]');
   await page.waitForSelector('.side .lock-btn.on');

@@ -1,5 +1,12 @@
 # SmarTag — changes
 
+## 0.7.0
+- **Session groups** in the left column: fold open and closed. Default: groups of 10 by the session's leading number (01–10, 11–20 …), video-only sessions in “Videos”, the rest in “Other”. The first group and the open session's group start open; your open/closed choice is remembered.
+- **Settings → Session groups**: your own rules — number range, “name contains”, picked by hand, or one per library folder. First matching rule wins; ↑ ↓ change the order. “Back to groups of 10” resets.
+- **Wider left column**: drag its right edge (200–560 px, remembered).
+- **Zoom** in the large view: magnifier − / + buttons with %, mouse wheel / pinch at the cursor, + − keys, drag to move, double-click 2.5×, 0 = fit. Resets on the next picture.
+- **Hide the right panel** in the large view: “» Hide panel” at its bottom, « on the edge brings it back (remembered).
+
 ## 0.6.3
 - **Tag lock**: the lock in place of “THEMES” (left column and viewer) stops all tagging and untagging — buttons, number keys, T, R and Undo — until you unlock it. Notes stay editable.
 
