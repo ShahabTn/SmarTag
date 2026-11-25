@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.6.3
+- **Tag lock**: the lock in place of “THEMES” (left column and viewer) stops all tagging and untagging — buttons, number keys, T, R and Undo — until you unlock it. Notes stay editable.
+
 ## 0.6.2
 - Add **several folders at once**: ⌘-click several folders in *Choose on my Mac…*, or tick folders (also in different places) in *Choose in kDrive…* and press *Add N folders*.
 

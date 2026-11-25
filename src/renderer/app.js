@@ -420,7 +420,7 @@
           ${sessions || '<div class="hint" style="padding:0 8px">No sessions yet</div>'}
         </div>
         <div class="sec">
-          <div class="sec-head"><span>THEMES</span><span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>
+          <div class="sec-head">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>
           ${themes ? `<div class="side-themes tb-${themeLayout()}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}
           <button class="nav ${S.view === 'untagged' ? 'on' : ''}" data-action="open-untagged" style="margin-top:6px"><span class="dot dot-empty"></span><span class="grow">Untagged</span><span class="n">${untaggedCount()}</span></button>
         </div>
@@ -547,6 +547,24 @@
       .join('')}</span>`;
   }
 
+  function tagsLocked() {
+    try {
+      return localStorage.getItem('tagsLocked') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+  function lockBtn() {
+    const on = tagsLocked();
+    const icon = on
+      ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+      : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
+    return `<button class="lock-btn ${on ? 'on' : ''}" data-action="toggle-lock" aria-pressed="${on}" title="${on ? 'Tags are locked — nothing can be tagged or untagged. Click to unlock.' : 'Lock tags (stops accidental tagging/untagging)'}" aria-label="${on ? 'Unlock tags' : 'Lock tags'}">${icon}</button>`;
+  }
+  function lockedToast() {
+    toast('Tags are locked 🔒 — click the yellow lock to unlock', true);
+  }
+
   function keysOn() {
     try {
       return localStorage.getItem('numberKeys') !== '0';
@@ -574,8 +592,8 @@
     if (!barShown()) {
       return `
     <div class="top" id="tbwrap" style="padding-top:10px"><div class="toolbar slim">
-      ${keysToggle()}
-      <span class="lbl ${n ? 'on' : ''}">${n ? plural(n, 'item') + ' selected — ' + (keysOn() ? 'type a theme number or press T' : 'press T to tag') : 'Click pictures to select them, then ' + (keysOn() ? 'type a theme number or press T' : 'press T')}</span>
+      ${lockBtn()}${keysToggle()}
+      <span class="lbl ${n ? 'on' : ''}">${tagsLocked() ? '🔒 Tags are locked — click the lock to tag or untag' : n ? plural(n, 'item') + ' selected — ' + (keysOn() ? 'type a theme number or press T' : 'press T to tag') : 'Click pictures to select them, then ' + (keysOn() ? 'type a theme number or press T' : 'press T')}</span>
       <span class="spacer"></span>
       ${undoControl()}
       <button class="btn small" data-action="select-all">Select all</button>
@@ -591,8 +609,8 @@
       })
       .join('');
     return `
-    <div class="top" id="tbwrap" style="padding-top:14px"><div class="toolbar">
-      ${keysToggle()}
+    <div class="top" id="tbwrap" style="padding-top:14px"><div class="toolbar ${tagsLocked() ? 'is-locked' : ''}">
+      ${lockBtn()}${keysToggle()}
       <span class="lbl ${n ? 'on' : ''}">${n ? plural(n, 'item') + ' selected → tag as:' : 'Select pictures or videos, then press a theme:'}</span>
       ${btns || '<span class="hint">Create themes first (+ New / Edit)</span>'}
       <span class="spacer"></span>
@@ -1066,7 +1084,7 @@
       </div>
       <div class="v-side">
         ${(() => {
-          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span>THEMES</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div><div class="v-themes tb-${themeLayout()}">${btns || '<span class="hint">No themes yet.</span>'}</div>`;
+          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div><div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}">${btns || '<span class="hint">No themes yet.</span>'}</div>`;
           const notesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
         <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="${isVid(f) ? 'e.g.\n01:28:00 SMT explained\n02:12:30 PSP example' : 'Your notes about this picture…'}">${esc(noteText(f))}</textarea>
         <div id="marks">${renderMarks(f)}</div>`;
@@ -1083,6 +1101,7 @@
 
   // opts.force: true = add, false = remove (used by undo); otherwise toggle
   async function applyTheme(cid, ids, opts = {}) {
+    if (tagsLocked()) return lockedToast();
     ids = ids.filter((id) => byId.has(id));
     if (!ids.length || S.busy) return;
     const all = opts.force === undefined ? ids.every((id) => byId.get(id).f.categories.indexOf(cid) >= 0) : !opts.force;
@@ -1108,6 +1127,7 @@
   }
 
   function askUndo() {
+    if (tagsLocked()) return lockedToast();
     if (!S.undo.length || S.busy) return;
     S.toast = null;
     S.confirmUndo = true;
@@ -1139,6 +1159,7 @@
   }
 
   async function copyPrevThemes() {
+    if (tagsLocked()) return lockedToast();
     const v = S.viewer;
     if (!v || v.i === 0) return;
     const cur = byId.get(v.ids[v.i]).f;
@@ -1371,6 +1392,7 @@
   }
 
   function onDigit(d) {
+    if (tagsLocked()) return lockedToast();
     if (!keysOn()) return toast('Number keys are off — turn them on with the “Number keys” switch');
     if (!keyTargets().length) return toast('Select pictures first');
     if (!keyBuf && d === '0') return;
@@ -1418,6 +1440,7 @@
   }
 
   function openPicker() {
+    if (tagsLocked()) return lockedToast();
     if (!keyTargets().length) return toast('Select pictures first');
     S.picker = { q: '' };
     render();
@@ -1905,6 +1928,14 @@
         return undoLast();
       case 'undo-no':
         S.confirmUndo = false;
+        return render();
+      case 'toggle-lock':
+        try {
+          localStorage.setItem('tagsLocked', tagsLocked() ? '0' : '1');
+        } catch (err) {
+          /* ignore */
+        }
+        toast(tagsLocked() ? 'Tags locked 🔒 — no tagging or untagging until you unlock' : 'Tags unlocked');
         return render();
       case 'toggle-keys':
         try {

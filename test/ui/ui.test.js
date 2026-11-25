@@ -292,6 +292,24 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.card').count(), 1);
   await page.fill('#search', '');
 
+  // --- tag lock ---
+  await page.click('.nav:has-text("03_260216")');
+  await page.locator('.card .thumb').nth(4).click();
+  await page.click('.side [data-action=toggle-lock]');
+  await page.waitForSelector('.side .lock-btn.on');
+  before = await nCalls();
+  await page.keyboard.press('2');
+  await page.keyboard.press('t');
+  await page.keyboard.press('Meta+z');
+  await page.waitForTimeout(600);
+  assert.strictEqual(await nCalls(), before, 'locked: no tag changes at all');
+  assert.strictEqual(await page.locator('.picker').count(), 0, 'locked: T does not open');
+  await page.waitForSelector('.toast.bad:has-text("locked")');
+  await page.screenshot({ path: shots + '/25-locked.png' });
+  await page.click('.side [data-action=toggle-lock]');
+  await page.waitForSelector('.side .lock-btn:not(.on)');
+  await page.keyboard.press('Escape');
+
   // --- several folders at once ---
   await page.click('[data-action=open-settings]');
   await page.click('[data-action=add-folder]');
