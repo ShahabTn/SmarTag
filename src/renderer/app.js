@@ -1358,7 +1358,7 @@
       .map((r) => {
         const parts = String(r.path || r.id).split(' / ');
         const name = parts.pop();
-        return `<div class="folder-row"><span class="fr-icon">📁</span><span class="fr-text"><b>${esc(name)}</b><span class="hint">${esc(parts.join(' / '))}</span></span>${roots.length > 1 ? `<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button>` : ''}</div>`;
+        return `<div class="folder-row"><span class="fr-icon">📁</span><span class="fr-text"><b>${esc(name)}</b><span class="hint">${esc(parts.join(' / '))}</span></span>${r.mac ? `<span class="chip none" title="Picked on this Mac: ${esc(r.mac)} — read from the same folder in kDrive">💻 picked on Mac</span>` : ''}${roots.length > 1 ? `<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button>` : ''}</div>`;
       })
       .join('');
     const tabs = `<div class="stabs" role="tablist">${STABS.map(([k, label]) => `<button class="stab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-action="set-stab" data-tab="${k}">${label}</button>`).join('')}</div>`;
@@ -1436,7 +1436,8 @@
         <div class="p-title">ℹ Library</div>
         <div class="kv">
           <span>Sessions / items</span><span>${S.snap.sessions.length} / ${byId.size}</span>
-          <span>Library shown from</span><span>${st.source === 'google' ? 'Google Drive copy' : 'kDrive'}</span>
+          <span>Library shown from</span><span>${st.source === 'google' ? 'Google Drive copy' : `kDrive${(st.roots || []).length ? ` — ${(st.roots || []).filter((r) => r.mac).length} of ${plural((st.roots || []).length, 'folder')} marked as picked on this Mac` : ''}`}</span>
+          <span></span><span class="hint">Folders picked on the Mac are only used to find the same folder in kDrive. Pictures and videos are always read from kDrive, and your tags belong to the kDrive files, so they are the same either way.</span>
         </div>
       </div>`;
     }

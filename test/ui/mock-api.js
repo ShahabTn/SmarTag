@@ -44,7 +44,7 @@
   const G = { clientId: '', connected: false, pairs: [], results: {}, source: 'kdrive', groots: [] };
   window.__calls = [];
   window.api = {
-    status: async () => ({ configured, source: G.source, groots: G.groots, driveId: 7, driveName: 'Shahab kDrive', rootId: 100, rootPath: 'My folder / 01_Pictures (1-30)', roots: [{ id: 100, path: 'My folder / 01_Pictures (1-30)' }, { id: 500, path: 'My folder / 02_Videos' }], secureToken: true }),
+    status: async () => ({ configured, source: G.source, groots: G.groots, driveId: 7, driveName: 'Shahab kDrive', rootId: 100, rootPath: 'My folder / 01_Pictures (1-30)', roots: [{ id: 100, path: 'My folder / 01_Pictures (1-30)', mac: '/Users/me/kDrive/My folder/01_Pictures (1-30)' }, { id: 500, path: 'My folder / 02_Videos' }], secureToken: true }),
     connect: async (t) => {
       await wait(50);
       if (t !== 'GOOD') throw new Error('kDrive refused this token. Check that it has the "drive" scope.');

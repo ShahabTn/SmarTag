@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.11.1
+- Folders picked on the Mac are remembered as such: “💻 picked on Mac” in *Your folders*, and Advanced shows how many. They are still read from the same folder in kDrive (that is correct — tags belong to the kDrive files). Picking an already-added folder on the Mac again just marks it, no duplicate.
+
 ## 0.11.0
 - **Export & import JSON** (Settings → ⇅ Export & import): one file with all your themes, which picture/video has which theme, and your notes (with folder + file name). Import asks: **Add to my tags** (same theme names joined, nothing removed, a different note added below yours) or **Replace everything**. A copy of your current state is saved first. Files that got new ids are found again by folder + file name.
 - Tested: switching your folders from “Choose in kDrive” to “Choose on my Mac” (both ~/kDrive and ~/Library/CloudStorage/kDrive-…) keeps every tag and note — the Mac folder is the same kDrive folder, same file ids (test/macswitch.test.js).

@@ -351,7 +351,9 @@ handle('roots:addFromMac', async () => {
   for (const p of r.filePaths) {
     try {
       const found = await kd.findFolderForLocalPath(p);
-      if (!config.roots.some((x) => x.id === Number(found.id))) config.roots.push({ id: Number(found.id), path: found.path });
+      const have = config.roots.find((x) => x.id === Number(found.id));
+      if (have) have.mac = p; // same kDrive folder: just remember it was also picked on the Mac
+      else config.roots.push({ id: Number(found.id), path: found.path, mac: p }); // mac = where you picked it; files are still read from kDrive
       added.push(found);
     } catch (e) {
       failed.push({ path: p, error: e.message });
