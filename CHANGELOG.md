@@ -1,5 +1,9 @@
 # SmarTag — changes
 
+## 0.11.0
+- **Export & import JSON** (Settings → ⇅ Export & import): one file with all your themes, which picture/video has which theme, and your notes (with folder + file name). Import asks: **Add to my tags** (same theme names joined, nothing removed, a different note added below yours) or **Replace everything**. A copy of your current state is saved first. Files that got new ids are found again by folder + file name.
+- Tested: switching your folders from “Choose in kDrive” to “Choose on my Mac” (both ~/kDrive and ~/Library/CloudStorage/kDrive-…) keeps every tag and note — the Mac folder is the same kDrive folder, same file ids (test/macswitch.test.js).
+
 ## 0.10.0
 - **Top categories** (Settings → Library): e.g. *Sessions 1*, *Sessions 2*, *Sessions 3*. Each holds its own library folders (choose from your folders, or add new ones from the Mac). The left column and the start page show each category as a foldable heading, with its own groups inside (01–10, 11–20 … counted per category) — so session 01 of one course never mixes with session 01 of another. Folders without a category show under “Not in a category”. Without categories everything looks as before.
 - **Choose in Google Drive…** in *Your folders*; the Google Drive copy folders are listed there too.

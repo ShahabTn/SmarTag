@@ -1280,7 +1280,7 @@
     ['library', '📁 Library'],
     ['accounts', '🔑 Accounts'],
     ['backup', '🛡 Backup & copies'],
-    ['export', '⬇ Export'],
+    ['export', '⇅ Export & import'],
     ['advanced', '⚙ Advanced'],
   ];
   function settingsTab() {
@@ -1393,7 +1393,7 @@
         </div>
         <div class="row">
           <button class="btn small" data-action="export-themes">Save a copy…</button>
-          <button class="btn small" data-action="import-themes">Restore from backup…</button>
+          <button class="btn small" data-action="import-themes" data-from="backups">Restore from backup…</button>
           <button class="btn small" data-action="open-backups">Open backups folder</button>
         </div>
       </div>
@@ -1402,11 +1402,20 @@
     } else if (tab === 'export') {
       body = `
       <div class="panel">
-        <div class="p-title">⬇ Export your tags and notes</div>
-        <div class="hint">A list of every tagged picture and video: folder, file name, themes and notes.</div>
+        <div class="p-title">💾 Tags &amp; notes as JSON — export and import</div>
+        <div class="hint">One file with <b>everything</b>: your themes (names, colours), which picture or video has which theme, and your notes — with folder and file name, so they are found again later. Keep it anywhere as a backup and import it back any time.</div>
         <div class="row">
-          <button class="btn primary" data-action="export-report" data-format="pdf">PDF…</button>
-          <button class="btn primary" data-action="export-report" data-format="docx">Word…</button>
+          <button class="btn primary" data-action="export-themes">Export JSON…</button>
+          <button class="btn primary" data-action="import-themes">Import JSON…</button>
+        </div>
+        <div class="hint">Import asks first: <b>Add to my tags</b> (keeps yours, adds the file's — nothing is removed) or <b>Replace everything</b>. A copy of your current state is saved before either.</div>
+      </div>
+      <div class="panel">
+        <div class="p-title">⬇ Export a list to read or print</div>
+        <div class="hint">A list of every tagged picture and video: folder, file name, themes and notes. (For reading only — to bring tags back, use the JSON above.)</div>
+        <div class="row">
+          <button class="btn" data-action="export-report" data-format="pdf">PDF…</button>
+          <button class="btn" data-action="export-report" data-format="docx">Word…</button>
           <button class="btn" data-action="export-report" data-format="csv">Excel / Numbers…</button>
         </div>
       </div>`;
@@ -2829,11 +2838,13 @@
       }
       case 'import-themes': {
         try {
-          const snap = await api.importThemes();
-          if (snap) {
-            S.snap = snap;
+          const r = await api.importThemes(el.dataset.from || '');
+          if (r) {
+            S.snap = r.snap;
             reindex();
-            toast('Themes restored');
+            const x = r.result;
+            toast((x.mode === 'merge' ? `Added: ${plural(x.files, 'file')} with tags or notes` + (x.themesAdded ? ` · ${plural(x.themesAdded, 'new theme')}` : '') : `Replaced: ${plural(x.themes, 'theme')} · ${plural(x.files, 'tagged file')}`) + (x.relinked ? ` · ${x.relinked} found again by name` : ''));
+            render();
           }
         } catch (err) {
           toast('Restore failed: ' + err.message, true);

@@ -255,6 +255,50 @@ class ThemeStore {
   importJson(text) {
     this.replaceWith(text, 'import', { keepTimestamp: false });
   }
+
+  // Add a backup to what you have: themes with the same name are joined, new themes added,
+  // tags only added (never removed), a different note is added below yours. A copy is kept first.
+  mergeJson(text) {
+    const d = normalize(JSON.parse(text));
+    this.snapshot('import');
+    const map = new Map();
+    let themesAdded = 0;
+    for (const t of d.themes) {
+      const same = this.data.themes.find((x) => x.name.trim().toLowerCase() === t.name.trim().toLowerCase());
+      if (same) map.set(t.id, same.id);
+      else {
+        const id = this.data.nextId++;
+        this.data.themes.push({ id, name: t.name, color: t.color });
+        map.set(t.id, id);
+        themesAdded++;
+      }
+    }
+    let files = 0;
+    for (const [fid, p] of Object.entries(d.pictures)) {
+      const cur = this.data.pictures[fid] || { themes: [], name: p.name || '', session: p.session || '' };
+      const add = p.themes.map((t) => map.get(t)).filter((t) => t && cur.themes.indexOf(t) < 0);
+      cur.themes = cur.themes.concat(add);
+      if (p.note && p.note.trim()) {
+        if (!cur.note || !cur.note.trim()) cur.note = p.note;
+        else if (cur.note.indexOf(p.note) < 0) cur.note = cur.note + '\n' + p.note;
+      }
+      if (!cur.name) cur.name = p.name || '';
+      if (!cur.session) cur.session = p.session || '';
+      if (cur.themes.length || (cur.note && cur.note.trim())) {
+        this.data.pictures[fid] = cur;
+        files++;
+      }
+    }
+    this.save();
+    return { themesAdded, files };
+  }
+
+  // what a backup file holds (for the question before importing)
+  static describe(text) {
+    const d = normalize(JSON.parse(text));
+    const ps = Object.values(d.pictures);
+    return { themes: d.themes.length, tagged: ps.filter((p) => p.themes.length).length, notes: ps.filter((p) => p.note).length, updatedAt: d.updatedAt };
+  }
 }
 
 module.exports = { ThemeStore, normalize };

@@ -60,7 +60,7 @@ contextBridge.exposeInMainWorld('api', {
   compareResult: (id) => call('compare:result', { id }),
   exportCompare: (id, format) => call('compare:export', { id, format }),
   onCompareProgress: (cb) => ipcRenderer.on('compare:progress', (_e, p) => cb(p)),
-  importThemes: () => call('backup:import'),
+  importThemes: (from) => call('backup:import', { from }),
   openBackups: () => call('backup:open'),
 
   onProgress: (cb) => ipcRenderer.on('lib:progress', (_e, p) => cb(p)),

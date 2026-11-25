@@ -114,7 +114,7 @@
     openWeb: async () => true,
     exportThemes: async () => '/Users/me/Documents/SmarTag themes.json',
     exportReport: async (f) => '/Users/me/Documents/SmarTag export.' + f,
-    importThemes: async () => null,
+    importThemes: async () => ({ snap: snap(), result: { mode: 'merge', files: 3, themesAdded: 1, relinked: 0 } }),
     openBackups: async () => true,
     syncStart: async () => ({ result: 'same', snap: snap(), status: { state: 'ok', text: 'Themes saved in kDrive' } }),
     syncStatus: async () => ({ state: 'ok', text: 'Themes saved in kDrive' }),

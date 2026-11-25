@@ -480,9 +480,9 @@ handle('backup:export', async () => {
   if (!store) throw new Error('Not connected yet.');
   const day = new Date().toISOString().slice(0, 10);
   const r = await dialog.showSaveDialog(win, {
-    title: 'Save a copy of your themes',
-    defaultPath: path.join(app.getPath('documents'), `SmarTag themes ${day}.json`),
-    filters: [{ name: 'Themes backup', extensions: ['json'] }],
+    title: 'Export tags & notes (SmarTag JSON)',
+    defaultPath: path.join(app.getPath('documents'), `SmarTag tags ${day}.json`),
+    filters: [{ name: 'SmarTag JSON', extensions: ['json'] }],
   });
   if (r.canceled || !r.filePath) return null;
   fs.writeFileSync(r.filePath, store.exportJson());
@@ -737,26 +737,45 @@ handle('compare:export', async ({ id, format }) => {
   });
 });
 
-handle('backup:import', async () => {
+handle('backup:import', async ({ from } = {}) => {
   if (!store) throw new Error('Not connected yet.');
   const r = await dialog.showOpenDialog(win, {
-    title: 'Restore themes from a backup',
-    defaultPath: backupDir(),
+    title: 'Import tags & notes (SmarTag JSON)',
+    defaultPath: from === 'backups' ? backupDir() : app.getPath('documents'),
     properties: ['openFile'],
-    filters: [{ name: 'Themes backup', extensions: ['json'] }],
+    filters: [{ name: 'SmarTag JSON', extensions: ['json'] }],
   });
   if (r.canceled || !r.filePaths.length) return null;
+  const text = fs.readFileSync(r.filePaths[0], 'utf8');
+  let info;
+  try {
+    info = ThemeStore.describe(text);
+  } catch (e) {
+    throw new Error('This is not a SmarTag JSON file (' + e.message + ')');
+  }
+  const when = info.updatedAt ? new Date(info.updatedAt).toLocaleString() : 'unknown date';
   const ok = await dialog.showMessageBox(win, {
-    type: 'warning',
-    buttons: ['Restore', 'Cancel'],
-    defaultId: 1,
-    cancelId: 1,
-    message: 'Replace your current themes with this backup?',
-    detail: 'A copy of your current themes is saved first, so you can go back. kDrive is not changed.',
+    type: 'question',
+    buttons: ['Add to my tags', 'Replace everything', 'Cancel'],
+    defaultId: 0,
+    cancelId: 2,
+    message: `Import ${path.basename(r.filePaths[0])}?`,
+    detail:
+      `This file: ${info.themes} themes · ${info.tagged} tagged pictures/videos · ${info.notes} notes · last change ${when}.\n\n` +
+      'Add to my tags: keeps everything you have and adds what is in the file (same theme names are joined, nothing is removed).\n' +
+      'Replace everything: your tags and notes become exactly the file.\n\n' +
+      'Either way a copy of your current state is saved first. Pictures and kDrive tags are never touched.',
   });
-  if (ok.response !== 0) return null;
-  store.importJson(fs.readFileSync(r.filePaths[0], 'utf8'));
-  return lib.snapshot();
+  if (ok.response === 2) return null;
+  let result;
+  if (ok.response === 0) result = Object.assign({ mode: 'merge' }, store.mergeJson(text));
+  else {
+    store.importJson(text);
+    result = { mode: 'replace', themes: info.themes, files: info.tagged };
+  }
+  // files that got new ids (re-uploaded, other drive) are found again by folder + file name
+  result.relinked = lib && !lib.matchByName ? lib.relink() : 0;
+  return { snap: lib.snapshot(), result };
 });
 
 handle('backup:open', async () => {
