@@ -1,5 +1,9 @@
 # SmarTag — changes
 
+## 0.5.2
+- Backup check: the result page opens as soon as you press *Compare now*, with a big progress display (what is being read, folders so far).
+- Errors stay visible on that page (red) instead of a short message; they are also printed in the terminal.
+
 ## 0.5.1
 - Fix: the backup check failed with "Not connected to kDrive" while the library source was set to the Google Drive copy.
 

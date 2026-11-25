@@ -350,7 +350,9 @@ const assert = require('assert');
   assert.deepStrictEqual(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setSource').map((c) => c[1])), ['google', 'kdrive']);
 
   await page.click('[data-action=cmp-run] >> nth=0');
+  await page.waitForSelector('.cmp-running');
   await page.waitForSelector('h1:has-text("Backup check")');
+  await page.waitForSelector('.cmp-chips');
   assert.ok((await page.textContent('.content')).includes('Week 3/Lecture 05.mp4'));
   assert.match(await page.textContent('.cmp-chips'), /2\s*missing in Google Drive/);
   await page.screenshot({ path: shots + '/19-backup-result.png' });

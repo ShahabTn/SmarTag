@@ -212,6 +212,7 @@ function handle(name, fn) {
     try {
       return { ok: true, data: await fn(arg) };
     } catch (err) {
+      console.error(`[SmarTag] ${name} failed:`, err && err.stack ? err.stack : err); // visible in iTerm
       return { ok: false, error: err.message || String(err), status: err.status || 0 };
     }
   });

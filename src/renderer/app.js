@@ -737,6 +737,19 @@
 
   function renderCompare() {
     const c = S.cmp;
+    if (S.cmpBusy) {
+      return `<div class="cmp-running">
+        <div class="spinner" aria-hidden="true"></div>
+        <div><div class="cr-title">Checking your backup…</div>
+        <div class="cr-line" id="cmpProgress">${esc(S.cmpProgress)}</div>
+        <div class="hint" id="cmpCount">${S.cmpFolders ? S.cmpFolders + ' folders read' : ''}</div>
+        <div class="hint" style="margin-top:6px">SmarTag reads every folder in kDrive, then every folder in Google Drive. A big folder with many videos can take a few minutes. You can keep using the app.</div></div>
+      </div>`;
+    }
+    if (c && c.error) {
+      return `<div class="cmp-error"><b>The check could not finish.</b><br>${esc(c.error)}</div>
+        <div class="row"><button class="btn primary" data-action="cmp-run" data-pid="${c.pair ? c.pair.id : ''}">Try again</button><button class="btn" data-action="open-settings">Back to Settings</button></div>`;
+    }
     if (!c || !c.result) return '<div class="empty">No result yet.</div>';
     const r = c.result;
     const n = r.counts;
@@ -828,18 +841,19 @@
 
   async function runCompare(pid) {
     if (S.cmpBusy) return;
+    const pair = ((S.google || {}).pairs || []).find((p) => p.id === pid);
     S.cmpBusy = pid;
     S.cmpProgress = 'Starting…';
-    render();
+    S.cmpFolders = 0;
+    S.cmp = { pair, result: S.cmp && S.cmp.pair && S.cmp.pair.id === pid ? S.cmp.result : null, error: '' };
+    openView('compare'); // show the progress right away on its own page
     try {
       const r = await api.runCompare(pid);
       await loadGoogle();
-      const pair = S.google.pairs.find((p) => p.id === pid);
-      S.cmp = { pair, result: r };
-      S.view = 'compare';
+      S.cmp = { pair: S.google.pairs.find((p) => p.id === pid) || pair, result: r, error: '' };
       toast(r.counts.missing ? `${plural(r.counts.missing, 'file')} missing in Google Drive` : 'Backup complete ✓', !!r.counts.missing);
     } catch (e) {
-      toast('Check failed: ' + e.message, true);
+      S.cmp.error = e.message;
     }
     S.cmpBusy = null;
     render();
@@ -1991,8 +2005,11 @@
   });
   api.onCompareProgress((p) => {
     S.cmpProgress = p.done ? 'Comparing…' : `Reading ${p.side}: ${p.folder}`;
+    if (!p.done) S.cmpFolders = (S.cmpFolders || 0) + 1;
     const el = document.getElementById('cmpProgress');
     if (el) el.textContent = S.cmpProgress;
+    const c2 = document.getElementById('cmpCount');
+    if (c2) c2.textContent = S.cmpFolders + ' folders read';
   });
   api.onSync((st) => {
     S.sync = st;
