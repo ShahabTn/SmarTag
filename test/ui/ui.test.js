@@ -405,7 +405,7 @@ const assert = require('assert');
 
   assert.ok((await page.textContent('.panel')).includes('02_Videos'), 'folders listed');
   await page.click('[data-action=add-folder]');
-  await page.waitForSelector('text=Pick a folder to add');
+  await page.waitForSelector('text=Pick folders to add');
   await page.click('.dirs button:has-text("My folder")');
   await page.click('[data-action=setup-save]');
   await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'save').pop()[1].mode === 'add');
