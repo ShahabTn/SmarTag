@@ -19,23 +19,26 @@ Nothing is synced to your Mac: the app reads kDrive over the internet and keeps 
 
 ## Install (Mac) — full app in Applications
 
-You need **Node.js** (LTS) from [nodejs.org](https://nodejs.org) once. Then paste this into **Terminal**:
+You need **Node.js** (LTS) from [nodejs.org](https://nodejs.org) once.
+
+1. Get **smartag.zip** — from the folder [`download/`](download/) here on GitHub (open `smartag.zip` → **Download raw file**),
+   or the one you were sent. It lands in *Downloads*.
+2. Paste this into **Terminal**:
 
 ```bash
-curl -fL -o /tmp/smartag.zip https://github.com/ShahabTn/SmarTag/releases/latest/download/smartag.zip && unzip -oq /tmp/smartag.zip -d ~ && bash ~/smartag/scripts/install-mac.sh
+unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~ && bash ~/smartag/scripts/install-mac.sh
 ```
 
-It downloads the latest version, builds **SmarTag.app**, puts it in **Applications** and starts it.
-The first time takes a few minutes. Run the **same line again to update**.
+It builds **SmarTag.app**, puts it in **Applications** and starts it. The first time takes a few minutes.
+**To update:** get the new smartag.zip and run the same line again.
 
-- Already have `smartag.zip` in *Downloads*? Use this instead:
-  `unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~ && bash ~/smartag/scripts/install-mac.sh`
 - Your tags, notes, folders and settings are kept (they live in `~/Library/Application Support/SmarTag`, not in the app).
 - If macOS asks *"SmarTag wants to use your confidential information stored in 'SmarTag Safe Storage'"* → **Always Allow**
   (that is your encrypted kDrive sign-in). If it asks for the kDrive token again, paste it — your tags are not affected.
 - The app is built on your Mac and signed only locally (not by Apple). If macOS still says it can't be opened:
   right-click SmarTag in Applications → **Open** → **Open** (once).
-- Download only: [latest smartag.zip](https://github.com/ShahabTn/SmarTag/releases/latest) · all versions under *Releases*.
+- With git signed in to GitHub you can skip the zip — install / update straight from here:
+  `git clone https://github.com/ShahabTn/SmarTag.git ~/smartag 2>/dev/null || git -C ~/smartag pull; bash ~/smartag/scripts/install-mac.sh`
 
 <details><summary>Run without installing (developer mode)</summary>
 
