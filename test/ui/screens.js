@@ -53,7 +53,8 @@ function fakeCharts() {
     if (!cache.has(key)) cache.set(key, chart(m[2], big ? 1400 : 480, big ? 860 : 300));
     img.src = cache.get(key);
   };
-  new MutationObserver(() => document.querySelectorAll('img[src^="kimg:"]').forEach(fix)).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+  const logo = () => document.querySelectorAll('img[src="logo.svg"]').forEach((i) => (i.src = '../../src/renderer/logo.svg'));
+  new MutationObserver(() => (document.querySelectorAll('img[src^="kimg:"]').forEach(fix), logo())).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
 }
 
 (async () => {

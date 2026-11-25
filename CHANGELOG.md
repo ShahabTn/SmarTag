@@ -1,5 +1,10 @@
 # SmarTag — changes
 
+## 0.12.1
+- **New logo** (brand “One line, one gold point”): ivory tag line, gold point as the eyelet, ink background. App icon (Dock / Applications), logo in the left column and on the first-start screen, README header.
+- Wordmark **SmarTag.** with the gold point; accent colour now brand gold `#E8B94A`.
+- Brand files (SVG, PNG, favicon, colours) in `docs/brand/`.
+
 ## 0.12.0
 - **Full install as a Mac app**: one line in Terminal unzips smartag.zip, builds SmarTag.app, puts it in Applications and starts it (`scripts/install-mac.sh`, also `npm run install-app`). Same line updates. Tags and settings are kept.
 - README: install instructions, screenshots (made-up example charts; `node test/ui/screens.js` makes them).

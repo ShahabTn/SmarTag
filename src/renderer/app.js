@@ -296,7 +296,7 @@
       </div>`;
     } else if (st.step === 2) {
       const prev = S.status && S.status.driveId && S.status.rootId
-        ? `<div class="panel" style="border-color:#f5c542"><div class="field">Continue where you were?</div>
+        ? `<div class="panel" style="border-color:#E8B94A"><div class="field">Continue where you were?</div>
             <div class="hint">${esc(S.status.driveName || 'kDrive')} · ${esc(S.status.rootPath || '')}</div>
             <div class="row"><button class="btn primary" data-action="setup-previous">Use this folder again</button></div></div>`
         : '';
@@ -330,7 +330,7 @@
           : '<div class="hint" style="padding:14px">No sub-folders here.</div>';
       const here = st.crumbs[st.crumbs.length - 1];
       const note = !st.loading && st.images
-        ? `<div class="hint" style="color:#f5c542">This folder holds ${plural(st.images, 'picture or video', 'pictures or videos')} itself — it looks like <b>one session</b>. To see all sessions, go one level up and use the folder that contains them (or use this one: it then shows as a single session).</div>`
+        ? `<div class="hint" style="color:#E8B94A">This folder holds ${plural(st.images, 'picture or video', 'pictures or videos')} itself — it looks like <b>one session</b>. To see all sessions, go one level up and use the folder that contains them (or use this one: it then shows as a single session).</div>`
         : '';
       body = `
       <div class="panel">
@@ -349,7 +349,7 @@
         ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
       </div>`;
     }
-    return `<div class="setup"><div class="setup-in"><h1><img src="logo.svg" alt="" class="logo big">SmarTag</h1><div class="steps">${steps}</div>${body}</div></div>`;
+    return `<div class="setup"><div class="setup-in"><h1><img src="logo.svg" alt="" class="logo big"><span class="wm">SmarTag<i>.</i></span></h1><div class="steps">${steps}</div>${body}</div></div>`;
   }
 
   // ----- main app -----
@@ -515,7 +515,7 @@
     <aside class="side" style="width:${sideWidth()}px">
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
       <div class="side-scroll">
-        <div class="brand" title="Start page (or click any free space here)"><b><img src="logo.svg" alt="" class="logo">SmarTag</b>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}<span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span></div>
+        <div class="brand" title="Start page (or click any free space here)"><b><img src="logo.svg" alt="" class="logo"><span class="wm">SmarTag<i>.</i></span></b>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}<span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span></div>
         ${sessionsBlock}
         <div class="sec">
           <div class="sec-head">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>

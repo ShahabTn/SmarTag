@@ -1,4 +1,8 @@
-# SmarTag
+<p align="center"><img src="docs/brand/svg/smartag-rounded.svg" width="112" alt="SmarTag logo"></p>
+
+<h1 align="center">SmarTag<span>.</span></h1>
+
+<p align="center"><i>One line, one gold point — your pictures get meaning.</i></p>
 
 A Mac app for your trading study pictures **and videos** in **kDrive**.
 Nothing is synced to your Mac: the app reads kDrive over the internet and keeps only small previews.
@@ -74,7 +78,7 @@ SmarTag uses the same folder in kDrive, so tags stay intact), *Choose in kDrive�
 | ![Settings: library](docs/screenshots/06-settings-library.png) **Settings → Library** — folders, top categories, session groups | ![Start page with categories](docs/screenshots/09-start-categories.png) **Start page** with top categories |
 | ![Accounts](docs/screenshots/07-accounts.png) **Accounts** — kDrive and Google Drive side by side | ![Export and import](docs/screenshots/08-export-import.png) **Export & import** — JSON backup, PDF/Word/Excel lists |
 
-*(Screenshots use made-up example charts.)*
+*(Screenshots use made-up example charts.)* · Logo and colours: [`docs/brand/`](docs/brand/)
 
 ---
 
