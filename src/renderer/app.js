@@ -4,7 +4,7 @@
 
   const api = window.api;
   const root = document.getElementById('root');
-  const PALETTE = ['#5b9cf5', '#f5b942', '#5fd17a', '#c58af9', '#f2766b', '#4fc6c9', '#c3cad6', '#f78fc4', '#a3d65c', '#ff9f5a'];
+  const PALETTE = ['#5b9cf5', '#f5b942', '#5fd17a', '#c58af9', '#f2766b', '#4fc6c9', '#c3cad6', '#f78fc4', '#a3d65c', '#ff9f5a', '#e5534b', '#56c8f0', '#8b8ff7', '#c8a27a', '#e36fe0']; // 15 theme colours
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   const S = {
@@ -515,7 +515,7 @@
     <aside class="side" style="width:${sideWidth()}px">
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
       <div class="side-scroll">
-        <div class="brand" title="Start page (or click any free space here)"><img src="logo.svg" alt="" class="logo brand-logo"><div class="brand-txt"><b>SmarTag</b><span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}</div></div>
+        <div class="brand" title="Logo or free space: start page · SmarTag: your shortcuts"><img src="logo.svg" alt="" class="logo brand-logo"><div class="brand-txt"><b data-action="keys-open" title="Your shortcuts (or press ?)">SmarTag</b><span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}</div></div>
         ${sessionsBlock}
         <div class="sec">
           <div class="sec-head">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>
@@ -617,7 +617,7 @@
   // every keyboard shortcut in one place (? or the ⌨ button)
   const KEYS = [
     ['Everywhere', [
-      ['?', 'Show / hide this list'],
+      ['? · click SmarTag (top left)', 'Show / hide this list'],
       ['⌘Z', 'Undo the last tagging'],
       ['Esc', 'Close / clear the selection'],
       ['Click free space on the left', 'Start page'],

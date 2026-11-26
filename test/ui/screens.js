@@ -139,7 +139,7 @@ function fakeCharts() {
   await page.click('.stab[data-tab=export]');
   await shot('08-export-import');
 
-  await page.click('.side .brand');
+  await page.click('.side .brand-logo');
   await page.waitForSelector('.hc-head');
   await shot('09-start-categories');
 

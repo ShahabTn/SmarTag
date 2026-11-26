@@ -1,5 +1,9 @@
 # SmarTag — changes
 
+## 0.13.0
+- **15 theme colours** (new: red, sky blue, indigo, sand, magenta).
+- Click the gold **SmarTag** name (top left) to see all your shortcuts. The logo and free space in the left column still go to the start page.
+
 ## 0.12.4
 - Bigger logo: 60 px tile in the left column (an old 26 px rule was overriding it), and the tag fills its tile — also in the Dock / Applications icon.
 

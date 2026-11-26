@@ -65,7 +65,7 @@ const assert = require('assert');
   const sideB = await page.locator('.side-scroll').boundingBox();
   await page.mouse.click(sideB.x + sideB.width / 2, sideB.y + sideB.height - 20);
   await page.waitForSelector('.home .stile');
-  await page.click('.side .brand');
+  await page.click('.side .brand', { position: { x: 30, y: 30 } });
   await page.waitForSelector('.home .stile');
   await page.click('.home .stile:has-text("07_260530")');
   await page.waitForSelector('.card');
@@ -74,6 +74,11 @@ const assert = require('assert');
   await page.waitForSelector('.keys-pop');
   assert.ok((await page.textContent('.keys-pop')).includes('Shift + 0 · Shift + 1') || (await page.locator('.keys-pop kbd:has-text("Shift + 1")').count()) === 1);
   await page.screenshot({ path: shots + '/0-shortcuts.png' });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.keys-pop'));
+  // the gold name SmarTag opens the shortcuts too
+  await page.click('.side .brand-txt b');
+  await page.waitForSelector('.keys-pop');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.keys-pop'));
   const saved = await page.evaluate(() => window.__calls.find((c) => c[0] === 'save')[1]);
@@ -142,6 +147,7 @@ const assert = require('assert');
 
   // --- manage themes ---
   await page.click('[data-action=open-manage]');
+  assert.strictEqual(await page.locator('.sw').count(), 15, '15 theme colours');
   await page.fill('#newName', 'FVG');
   await page.click('[data-action=add-theme]');
   await page.waitForSelector('.nav:has-text("FVG")');
@@ -393,7 +399,7 @@ const assert = require('assert');
   await page.waitForFunction(() => !document.querySelector('.side .nav.sess[title="01_260103"]') && !document.querySelector('.side .ghead[data-key^="c1:"]'));
   await page.click('.side .chead:has-text("Sessions 3")');
   // start page shows the categories
-  await page.click('.side .brand');
+  await page.click('.side .brand', { position: { x: 30, y: 30 } });
   await page.waitForSelector('.hc-head:has-text("Sessions 3")');
   await page.screenshot({ path: shots + '/31-start-categories.png' });
   await page.click('[data-action=open-settings]');
