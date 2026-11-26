@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.12.4
+- Bigger logo: 60 px tile in the left column (an old 26 px rule was overriding it), and the tag fills its tile — also in the Dock / Applications icon.
+
 ## 0.12.3
 - Left column header like Vira / Ledger: bigger logo on the left, **SmarTag** and the folder line stacked to its right.
 
