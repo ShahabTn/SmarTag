@@ -17,15 +17,15 @@ const assert = require('assert');
   };
   // open a session the way a person does: unfold its group if needed, then click it
   const openSession = async (name) => {
-    if (!(await page.locator(`.side .nav.sess[title="${name}"]`).count())) {
+    if (!(await page.locator(`.side .nav.sess[title^="${name}"]`).count())) {
       const heads = page.locator('.side .ghead:not(.gopen)');
       for (let i = 0; i < (await heads.count()); i++) {
         await heads.nth(i).click();
-        if (await page.locator(`.side .nav.sess[title="${name}"]`).count()) break;
+        if (await page.locator(`.side .nav.sess[title^="${name}"]`).count()) break;
         await heads.nth(i).click();
       }
     }
-    await page.click(`.side .nav.sess[title="${name}"]`);
+    await page.click(`.side .nav.sess[title^="${name}"]`);
   };
 
 
@@ -357,12 +357,43 @@ const assert = require('assert');
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSession('03_260216');
 
+  // --- notes for a session: right-click in the left column ---
+  await page.click('.side .nav.sess[title^="03_260216"]', { button: 'right' });
+  await page.waitForSelector('.snote-pop #sessNoteBox');
+  assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'sessNoteBox', 'cursor is ready in the note');
+  await page.keyboard.type('London liquidity sweeps');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Homework: 5 examples');
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setSessionNote' && /Homework: 5 examples$/.test(c[2])));
+  await page.waitForSelector('#snoteState:has-text("Saved")');
+  assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'sessNoteBox', 'still typing after the save');
+  await page.waitForSelector('.side .nav.sess[title^="03_260216"] .snmark');
+  await page.screenshot({ path: shots + '/35-session-note-pop.png' });
+  // typing digits in the note does not tag anything
+  const tagsBefore = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').length);
+  await page.keyboard.type(' 12');
+  assert.strictEqual(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').length), tagsBefore);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.snote-pop'));
+  // the session page shows it under the title, and can edit it
+  await openSession('03_260216');
+  assert.match(await page.inputValue('#sessNoteInline'), /London liquidity sweeps\nHomework: 5 examples 12/);
+  // start page tile shows the first line; search finds it; All notes lists it
+  await page.click('.side .brand', { position: { x: 30, y: 30 } });
+  await page.waitForSelector('.stile:has-text("03_260216") .st-note:has-text("London liquidity sweeps")');
+  await page.fill('#search', 'homework');
+  await page.waitForSelector('.snote-hit:has-text("03_260216")');
+  await page.fill('#search', '');
+  await page.click('[data-action=open-notes]');
+  await page.waitForSelector('.snote-hit:has-text("London liquidity sweeps")');
+  await openSession('03_260216');
+
   // --- session groups in the left column ---
   assert.deepStrictEqual(await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent)), ['Sessions 01–10', 'Videos'], 'automatic groups of 10');
   await page.click('.ghead:has-text("Sessions 01–10")');
-  await page.waitForFunction(() => !document.querySelector('.side .nav.sess[title="03_260216"]'));
+  await page.waitForFunction(() => !document.querySelector('.side .nav.sess[title^="03_260216"]'));
   await page.click('.ghead:has-text("Sessions 01–10")');
-  await page.waitForSelector('.side .nav.sess[title="03_260216"]');
+  await page.waitForSelector('.side .nav.sess[title^="03_260216"]');
   // rules in Settings
   await page.click('[data-action=open-settings]');
   await page.waitForSelector('.stab.on[data-tab=library]');
@@ -392,6 +423,9 @@ const assert = require('assert');
   await page.check('.gpicklist input[data-action=cat-toggle-root][data-id="100"]');
   await page.waitForSelector('.side .chead:has-text("Sessions 3")');
   await page.waitForSelector('.side .chead:has-text("Not in a category")');
+  await page.fill('.crule textarea[data-field=note]', 'Level 02-B · Jan–Mar 2026');
+  await page.locator('.crule textarea[data-field=note]').blur();
+  await page.waitForSelector('.side .chead:has-text("Sessions 3") .snmark');
   assert.strictEqual(await page.textContent('.side .chead:has-text("Sessions 3") .n'), '7');
   await page.click('[data-action=cat-add]');
   await page.check('.crule >> nth=1 >> input[data-action=cat-toggle-root][data-id="500"]');
@@ -409,11 +443,12 @@ const assert = require('assert');
   await page.waitForSelector('.crule');
   // fold a category in the left column
   await page.click('.side .chead:has-text("Sessions 3")');
-  await page.waitForFunction(() => !document.querySelector('.side .nav.sess[title="01_260103"]') && !document.querySelector('.side .ghead[data-key^="c1:"]'));
+  await page.waitForFunction(() => !document.querySelector('.side .nav.sess[title^="01_260103"]') && !document.querySelector('.side .ghead[data-key^="c1:"]'));
   await page.click('.side .chead:has-text("Sessions 3")');
   // start page shows the categories
   await page.click('.side .brand', { position: { x: 30, y: 30 } });
   await page.waitForSelector('.hc-head:has-text("Sessions 3")');
+  await page.waitForSelector('.hc-note:has-text("Level 02-B")');
   await page.screenshot({ path: shots + '/31-start-categories.png' });
   await page.click('[data-action=open-settings]');
   await page.click('.crule >> nth=1 >> [data-action=cat-del]');

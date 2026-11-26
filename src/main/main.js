@@ -466,10 +466,12 @@ handle('lib:refreshSession', async ({ id }) => {
 
 handle('theme:set', async ({ categoryId, fileIds, on }) => needLib().setTheme(categoryId, fileIds, on));
 handle('note:set', async ({ fileId, text }) => needLib().setNote(fileId, text));
+handle('session:note', async ({ id, text }) => needLib().setSessionNote(id, text));
 // the window is closing with a note still being typed: save it right away (synchronous)
-ipcMain.on('note:setNow', (e, { fileId, text }) => {
+ipcMain.on('note:setNow', (e, { fileId, text, session }) => {
   try {
-    if (lib) lib.setNote(fileId, text);
+    if (lib && session) lib.setSessionNote(fileId, text);
+    else if (lib) lib.setNote(fileId, text);
     e.returnValue = true;
   } catch (err) {
     console.error('[SmarTag] note:setNow', err);

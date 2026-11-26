@@ -495,3 +495,32 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 ::-webkit-scrollbar-thumb { background: #3a3d44; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; min-height: 40px; }
 ::-webkit-scrollbar-thumb:hover { background: #575b64; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:active { background: var(--accent); border: 2px solid transparent; background-clip: padding-box; }
+
+/* notes for sessions and top categories */
+.snmark { color: var(--accent); font-size: 13px; flex: none; }
+.side .nav.sess .snmark { margin-right: 6px; }
+.side .nav.sess.rc { outline: 1px solid var(--accent); outline-offset: -1px; }
+.pop-back { position: fixed; inset: 0; z-index: 60; background: transparent; }
+.snote-pop { position: fixed; z-index: 61; width: 340px; background: #232529; border: 1px solid #3a3d44; border-radius: 12px; padding: 12px;
+  box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+.snote-pop:before { content: ""; position: absolute; left: -7px; top: 22px; width: 12px; height: 12px; background: #232529;
+  border-left: 1px solid #3a3d44; border-bottom: 1px solid #3a3d44; transform: rotate(45deg); }
+.snote-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.snote-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snote-head .x { background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; line-height: 1; }
+.snote-pop textarea { width: 100%; box-sizing: border-box; resize: vertical; background: #0f1013; color: #e8e9eb; border: 1px solid var(--accent);
+  border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 14px; line-height: 1.55; outline: none; }
+.snote-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.snote-inline { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 14px; padding: 8px 12px; border: 1px dashed #3a3d44; border-radius: 10px; }
+.snote-inline.has { border-style: solid; background: #1c1d20; }
+.snote-inline .snmark { padding-top: 3px; }
+.snote-inline textarea { flex: 1; resize: none; background: transparent; border: 0; outline: none; color: #e8e9eb; font: inherit; font-size: 14px; line-height: 1.55; }
+.snote-inline textarea::placeholder { color: #8b8f97; }
+.snote-inline:focus-within { border-color: var(--accent); border-style: solid; }
+.st-note { font-size: 12px; color: #cfd2d8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snote-hit { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; background: #1c1d20; border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; color: #e8e9eb; cursor: pointer; font: inherit; }
+.snote-hit:hover { border-color: #4a4d55; }
+.snote-hit span { color: #cfd2d8; font-size: 13px; line-height: 1.5; }
+.hc-note { color: #cfd2d8; line-height: 1.55; margin: -2px 0 12px; max-width: 760px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.crule .cnote { width: 100%; height: auto; min-height: 0; resize: vertical; line-height: 1.5; padding: 8px 10px; font-size: 14px; }

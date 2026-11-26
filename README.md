@@ -95,6 +95,7 @@ SmarTag uses the same folder in kDrive, so tags stay intact), *Choose in kDrive�
 | In the large view | ← → next picture · 1–9 toggle theme · **R** copy themes from the previous picture · Esc close |
 | Zoom a picture (large view) | 🔍 − / + at the top · mouse wheel or pinch · **+ / −** keys · drag to move · double-click = 2.5× / back · **0** = fit |
 | Hide the right panel (large view) | **» Hide panel** at its bottom · **«** on the right edge brings it back |
+| Note for a session | Right-click it in the left column (or write under the title on its page) · ✎ = has a note · top categories get a note in Settings |
 | Start page | Opens first · click the logo or free space on the left to return · **▶ Continue** = last session |
 | All shortcuts | Press **?** |
 | Themes also in Google Drive | Settings → Advanced → *Also save to Google Drive* (My Drive / SmarTag) |

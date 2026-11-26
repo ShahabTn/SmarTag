@@ -68,8 +68,8 @@ function fakeCharts() {
     console.log('  ' + name + '.png');
   };
   const openSession = async (name) => {
-    if (!(await page.locator(`.side .nav.sess[title="${name}"]`).count())) await page.click('.side .ghead:not(.gopen)');
-    await page.click(`.side .nav.sess[title="${name}"]`);
+    if (!(await page.locator(`.side .nav.sess[title^="${name}"]`).count())) await page.click('.side .ghead:not(.gopen)');
+    await page.click(`.side .nav.sess[title^="${name}"]`);
   };
 
   // connect + pick the folder

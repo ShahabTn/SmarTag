@@ -34,15 +34,20 @@ function normalize(d) {
       if (note.trim()) clean[fid].note = note;
     }
   }
+  // notes for whole session folders: { [sessionId]: { name, note } }
+  const sessions = {};
+  for (const [sid, x] of Object.entries(d.sessions && typeof d.sessions === 'object' ? d.sessions : {})) {
+    if (x && typeof x.note === 'string' && x.note.trim()) sessions[sid] = { name: String(x.name || ''), note: x.note };
+  }
   const maxId = themes.reduce((m, t) => Math.max(m, t.id || 0), 0);
-  return { version: 2, updatedAt: Number(d.updatedAt) || 0, nextId: Math.max(Number(d.nextId) || 1, maxId + 1), themes, pictures: clean };
+  return { version: 2, updatedAt: Number(d.updatedAt) || 0, nextId: Math.max(Number(d.nextId) || 1, maxId + 1), themes, pictures: clean, sessions };
 }
 
 class ThemeStore {
   constructor({ file, backupDir }) {
     this.file = file;
     this.backupDir = backupDir;
-    this.data = { version: 2, updatedAt: 0, nextId: 1, themes: [], pictures: {} };
+    this.data = { version: 2, updatedAt: 0, nextId: 1, themes: [], pictures: {}, sessions: {} };
     this.onChange = null; // called after every change (used to save to kDrive)
   }
 
@@ -56,7 +61,7 @@ class ThemeStore {
   }
 
   get isEmpty() {
-    return !this.data.themes.length && !Object.keys(this.data.pictures).length;
+    return !this.data.themes.length && !Object.keys(this.data.pictures).length && !Object.keys(this.data.sessions || {}).length;
   }
 
   _write() {
@@ -135,6 +140,30 @@ class ThemeStore {
   _keepOrDrop(id, p) {
     if (p.themes.length || (p.note && p.note.trim())) this.data.pictures[id] = p;
     else delete this.data.pictures[id];
+  }
+
+  // ----- notes for session folders -----
+  // the stored key for this session: same id, else same folder name (Google Drive copy has other ids)
+  _sessionKey(sess) {
+    const all = this.data.sessions || (this.data.sessions = {});
+    if (all[sess.id]) return String(sess.id);
+    const byName = Object.keys(all).find((k) => sess.name && all[k].name === sess.name);
+    return byName || String(sess.id);
+  }
+
+  sessionNote(sess) {
+    const x = (this.data.sessions || {})[this._sessionKey(sess)];
+    return (x && x.note) || '';
+  }
+
+  // sess: { id, name }
+  setSessionNote(sess, text) {
+    text = String(text || '');
+    if ((text.trim() ? text : '') === this.sessionNote(sess)) return; // nothing changed
+    const key = this._sessionKey(sess);
+    if (text.trim()) this.data.sessions[key] = { name: sess.name || (this.data.sessions[key] || {}).name || '', note: text };
+    else delete this.data.sessions[key];
+    this.save();
   }
 
   // file: { id, name, session }
@@ -289,6 +318,12 @@ class ThemeStore {
         files++;
       }
     }
+    for (const [sid, x] of Object.entries(d.sessions || {})) {
+      const key = this._sessionKey({ id: sid, name: x.name });
+      const cur = (this.data.sessions[key] || {}).note || '';
+      if (!cur.trim()) this.data.sessions[key] = { name: x.name, note: x.note };
+      else if (cur.indexOf(x.note) < 0) this.data.sessions[key] = { name: x.name || this.data.sessions[key].name, note: cur + '\n' + x.note };
+    }
     this.save();
     return { themesAdded, files };
   }
@@ -297,7 +332,7 @@ class ThemeStore {
   static describe(text) {
     const d = normalize(JSON.parse(text));
     const ps = Object.values(d.pictures);
-    return { themes: d.themes.length, tagged: ps.filter((p) => p.themes.length).length, notes: ps.filter((p) => p.note).length, updatedAt: d.updatedAt };
+    return { themes: d.themes.length, tagged: ps.filter((p) => p.themes.length).length, notes: ps.filter((p) => p.note).length + Object.keys(d.sessions).length, updatedAt: d.updatedAt };
   }
 }
 

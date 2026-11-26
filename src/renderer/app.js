@@ -34,6 +34,8 @@
     cmpProgress: '',
     pendingSeek: null,
     noteQ: '',
+    sessNote: null, // { id, top, left }: the small note window opened by right-clicking a session
+    sessDraft: {}, // session notes being typed
     progress: null,
     busy: false,
     viewer: null,
@@ -138,6 +140,11 @@
 
   function renderAllNotes() {
     const blocks = [];
+    const withNote = S.snap.sessions.filter((s) => (s.note || '').trim());
+    if (withNote.length) {
+      blocks.push(`<div class="group-head"><b>Session notes</b><span>${plural(withNote.length, 'session')}</span></div>` +
+        withNote.map((s) => `<button class="snote-hit" data-action="open-session" data-id="${s.id}"><b>${esc(s.name)}</b><span>${esc(s.note).replace(/\n/g, '<br>')}</span></button>`).join(''));
+    }
     const ids = [];
     // videos first, then pictures; inside: in session order
     for (const want of ['video', 'image']) {
@@ -452,9 +459,9 @@
 
   function renderApp() {
     if (sideHidden()) {
-      return `<div class="app"><div class="side-rail"><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}`;
+      return `<div class="app"><div class="side-rail"><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}`;
   }
 
   function statusText() {
@@ -485,7 +492,9 @@
       const col = rootColor(s.rootId);
       const on = S.view === 'session' && S.sid === s.id;
       const allVid = s.count > 0 && s.videos === s.count;
-      return `<button class="nav sess ${on ? 'on' : ''}" data-action="open-session" data-id="${s.id}" style="--c:${col}" title="${esc(s.name)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span><span class="n">${s.count}</span></button>`;
+      const note = sessNoteText(s);
+      const tip = s.name + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
+      return `<button class="nav sess ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" style="--c:${col}" title="${esc(tip)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${note ? '<span class="snmark" aria-label="has a note">✎</span>' : ''}<span class="n">${s.count}</span></button>`;
     };
     const groupHtml = (groups) => {
       const firstKey = groups[0] && groups[0].key;
@@ -509,9 +518,9 @@
           .map((t) => {
             const open = catIsOpen(t.cat);
             return `<div class="sec cat">
-            <button class="chead ${open ? 'copen' : ''}" data-action="toggle-cat" data-id="${esc(t.cat.id)}" aria-expanded="${open}" title="${esc(t.cat.name)}">
+            <button class="chead ${open ? 'copen' : ''}" data-action="toggle-cat" data-id="${esc(t.cat.id)}" aria-expanded="${open}" title="${esc(t.cat.name + (t.cat.note ? '\n✎ ' + t.cat.note.replace(/\s+/g, ' ').slice(0, 140) : ''))}">
               <svg class="gchev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-              <span class="grow">${esc(t.cat.name)}</span><span class="n">${t.sessions.length}</span></button>
+              <span class="grow">${esc(t.cat.name)}</span>${t.cat.note ? '<span class="snmark" style="letter-spacing:0">✎</span>' : ''}<span class="n">${t.sessions.length}</span></button>
             ${open ? groupHtml(t.groups) || '<div class="hint" style="padding:0 8px 0 26px">no folders yet — Settings → Library</div>' : ''}
           </div>`;
           })
@@ -618,11 +627,75 @@
         .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span></div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
         .join('');
     }
+    if (S.view === 'session' && session(S.sid)) {
+      const s = session(S.sid);
+      const t = sessNoteText(s);
+      body = `<div class="snote-inline ${t.trim() ? 'has' : ''}"><span class="snmark" aria-hidden="true">✎</span><textarea id="sessNoteInline" data-focus="snote-inline-${s.id}" data-sid="${s.id}" rows="${noteRows(t, 1, 10)}" placeholder="Add a note for this session…" aria-label="Note for this session">${esc(t)}</textarea></div>` + body;
+    }
+    if (S.view === 'notes') {
+      const q = S.noteQ.toLowerCase();
+      const hits = S.snap.sessions.filter((s) => (s.note || '').toLowerCase().includes(q));
+      if (hits.length) {
+        const list = hits.map((s) => `<button class="snote-hit" data-action="open-session" data-id="${s.id}"><b>${esc(s.name)}</b><span>✎ ${esc((s.note || '').replace(/\s+/g, ' ').slice(0, 160))}</span></button>`).join('');
+        body = `<section><div class="group-head"><b>Session notes</b><span>${plural(hits.length, 'session')}</span></div>${list}</section>` + (total ? body : '');
+      }
+    }
     body += `<div class="hint">Click the picture = select · Shift-click = range · ⌘A = all · Click the grey area = open (videos play, with notes) · Type a theme number (1 2 = theme 12) · T = find theme by name · Esc = clear · <button class="link" data-action="keys-open">⌨ All shortcuts (?)</button></div>`;
     return renderTop(title, sub, right) + renderToolbar() + `<div class="content" id="content">${body}</div>`;
   }
 
   // the start page: nothing open, an overview of every session (and how much of it is tagged)
+  // ----- notes for session folders -----
+  function sessNoteText(s) {
+    return S.sessDraft[s.id] !== undefined ? S.sessDraft[s.id] : s.note || '';
+  }
+  function noteRows(text, min, max) {
+    return Math.max(min, Math.min(max, String(text || '').split('\n').length + 1));
+  }
+  function renderSessNotePop() {
+    const s = session(S.sessNote.id);
+    if (!s) return '';
+    const text = sessNoteText(s);
+    const st = S.sessDraft[s.id] !== undefined ? 'Saving…' : text.trim() ? '✓ Saved' : 'Type anything — it saves by itself';
+    return `<div class="pop-back" data-action="snote-close"></div>
+    <div class="snote-pop" role="dialog" aria-label="Note for ${esc(s.name)}" style="top:${S.sessNote.top}px;left:${S.sessNote.left}px">
+      <div class="snote-head"><span class="snmark">✎</span><b>Note · ${esc(s.name)}</b><button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
+      <textarea id="sessNoteBox" data-focus="snote-pop-${s.id}" data-sid="${s.id}" rows="${noteRows(text, 5, 14)}" placeholder="Anything about this session: topic, context, homework…">${esc(text)}</textarea>
+      <div class="snote-foot"><span class="hint" id="snoteState">${st}</span><span class="spacer"></span><button class="btn small" data-action="open-session" data-id="${s.id}">Open session</button></div>
+    </div>`;
+  }
+  function openSessNote(id, rowEl) {
+    const r = rowEl.getBoundingClientRect();
+    S.sessNote = { id, top: Math.max(8, Math.min(r.top - 8, window.innerHeight - 330)), left: Math.round(r.right + 10) };
+    render();
+    const ta = document.getElementById('sessNoteBox');
+    if (ta) {
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+  }
+  const sessTimers = {};
+  function onSessNoteInput(el) {
+    const id = Number(el.dataset.sid);
+    S.sessDraft[id] = el.value;
+    const st = document.getElementById('snoteState');
+    if (st) st.textContent = 'Saving…';
+    clearTimeout(sessTimers[id]);
+    sessTimers[id] = setTimeout(() => saveSessNote(id), 700);
+  }
+  async function saveSessNote(id) {
+    const text = S.sessDraft[id];
+    if (text === undefined) return;
+    try {
+      S.snap = await api.setSessionNote(id, text);
+      reindex();
+      if (S.sessDraft[id] === text) delete S.sessDraft[id];
+      render(); // ✎ marks, tiles; the cursor stays where it was
+    } catch (err) {
+      toast('Session note not saved: ' + err.message, true);
+    }
+  }
+
   // every keyboard shortcut in one place (? or the ⌨ button)
   const KEYS = [
     ['Everywhere', [
@@ -630,6 +703,7 @@
       ['⌘Z', 'Undo the last tagging'],
       ['Esc', 'Close / clear the selection'],
       ['Click free space on the left', 'Start page'],
+      ['Right-click a session (left)', 'Its note — type anything, Esc closes'],
     ]],
     ['Pictures grid', [
       ['Click picture', 'Select / unselect'],
@@ -706,6 +780,7 @@
               <span class="st-meta">${s.videos && s.videos === n ? plural(n, 'video') : plural(n, 'item')}${d ? ' · ' + d : ''}</span>
               <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
               <span class="st-meta">${k ? `${k} tagged` : 'nothing tagged yet'}</span>
+              ${s.note ? `<span class="st-note">✎ ${esc(s.note.split('\n').find((l) => l.trim()) || '')}</span>` : ''}
             </button>`;
           })
           .join('');
@@ -713,7 +788,7 @@
       })
       .join('');
     const tiles = tree
-      .map((x) => (x.cat ? `<div class="home-cat"><div class="hc-head">${esc(x.cat.name)} <span class="hint">${plural(x.sessions.length, 'session')}</span></div>${groupTiles(x.groups) || '<div class="hint">No folders yet — add them in Settings → Library → Top categories.</div>'}</div>` : groupTiles(x.groups)))
+      .map((x) => (x.cat ? `<div class="home-cat"><div class="hc-head">${esc(x.cat.name)} <span class="hint">${plural(x.sessions.length, 'session')}</span></div>${x.cat.note ? `<div class="hc-note"><span class="snmark">✎</span> ${esc(x.cat.note).replace(/\n/g, '<br>')} <button class="link" data-action="cat-note-edit">Edit</button></div>` : ''}${groupTiles(x.groups) || '<div class="hint">No folders yet — add them in Settings → Library → Top categories.</div>'}</div>` : groupTiles(x.groups)))
       .join('');
     const tilesOn = homeTiles();
     const right = `<div class="seg" role="group" aria-label="Start page look" title="Start page: session tiles or a plain page">
@@ -978,6 +1053,7 @@
             <button class="btn small" data-action="cat-move" data-cat="${c.id}" data-dir="1" ${i === cats.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
             <button class="btn small danger" data-action="cat-del" data-cat="${c.id}">Delete</button>
           </div>
+          <textarea class="inp cnote" data-cat="${c.id}" data-field="note" rows="${noteRows(c.note, 2, 8)}" placeholder="Note for this category (course, level, dates, goal…)" aria-label="Note for ${esc(c.name)}">${esc(c.note || '')}</textarea>
           <div class="crule-folders">${chips || '<span class="hint">No folders yet — choose from your folders or add new ones from your Mac.</span>'}</div>
           ${picking ? `<div class="gpicklist">${roots.map((r) => {
             const other = cats.find((x) => x.id !== c.id && (x.rootIds || []).map(Number).indexOf(Number(r.id)) >= 0);
@@ -1866,8 +1942,24 @@
     }
   }
 
+  // right-click a session in the left column: its note
+  document.addEventListener('contextmenu', (e) => {
+    const row = e.target.closest && e.target.closest('.side .nav.sess');
+    if (!row) return;
+    e.preventDefault();
+    openSessNote(Number(row.dataset.id), row);
+  });
+
   // closing the window or quitting: save notes still waiting for their 0.7 s pause
   window.addEventListener('beforeunload', () => {
+    for (const [id, text] of Object.entries(S.sessDraft || {})) {
+      clearTimeout(sessTimers[id]);
+      try {
+        api.setSessionNoteNow(Number(id), text);
+      } catch (e) {
+        /* closing */
+      }
+    }
     for (const [id, text] of Object.entries(S.noteDraft || {})) {
       clearTimeout(noteTimers[id]);
       try {
@@ -1992,7 +2084,10 @@
 
   document.addEventListener('input', (e) => {
     const t = e.target;
-    if (t.id === 'noteBox') {
+    if (t.id === 'sessNoteBox' || t.id === 'sessNoteInline') {
+      onSessNoteInput(t);
+      if (t.id === 'sessNoteInline') t.rows = noteRows(t.value, 1, 10);
+    } else if (t.id === 'noteBox') {
       onNoteInput(t);
     } else if (t.id === 'pickerInput') {
       S.picker.q = t.value;
@@ -2043,6 +2138,12 @@
       if (x && t.value.trim()) x.name = t.value.trim();
       setCategories(c);
       render();
+    } else if (t.dataset.cat && t.dataset.field === 'note') {
+      const c = categoriesList();
+      const x = c.find((k) => String(k.id) === t.dataset.cat);
+      if (x) x.note = t.value.trim() ? t.value : '';
+      setCategories(c);
+      render();
     } else if (t.dataset.action === 'cat-toggle-root') {
       const c = categoriesList();
       const rid = Number(t.dataset.id);
@@ -2080,6 +2181,16 @@
   document.addEventListener('keydown', (e) => {
     const t = e.target;
     const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+    if (S.sessNote && e.key === 'Escape') {
+      e.preventDefault();
+      S.sessNote = null;
+      render();
+      return;
+    }
+    if (typing && (t.id === 'sessNoteBox' || t.id === 'sessNoteInline')) {
+      if (e.key === 'Escape') t.blur();
+      return; // typing a session note: no shortcuts
+    }
     if (typing) {
       if (t.id === 'noteBox') {
       onNoteInput(t);
@@ -2357,6 +2468,7 @@
         S.keys = false;
         return render();
       case 'open-session':
+        S.sessNote = null;
         return openView('session', { sid: id });
       case 'open-theme':
         return openView('theme', { tids: [id] });
@@ -2558,6 +2670,15 @@
       case 'grp-pick':
         S.pickGroup = S.pickGroup === Number(el.dataset.grp) ? null : Number(el.dataset.grp);
         return render();
+      case 'snote-close':
+        S.sessNote = null;
+        return render();
+      case 'cat-note-edit':
+        try {
+          localStorage.setItem('settingsTab', 'library');
+          localStorage.setItem('panel:cats', '1');
+        } catch (err) {}
+        return openView('settings');
       case 'cat-add': {
         const c = categoriesList();
         const nid = Math.max(0, ...c.map((x) => Number(x.id) || 0)) + 1;

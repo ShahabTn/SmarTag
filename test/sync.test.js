@@ -52,7 +52,28 @@ const { ThemeStore } = require('../src/main/themes');
   assert.strictEqual(await s2.start(), 'downloaded');
   assert.strictEqual(store2.data.updatedAt, 5000, 'replaced by the newer kDrive file');
   assert.ok(!store2.data.themes.some((t) => t.name === 'X'));
-  console.log('sync start-up tests passed');
+  // notes for session folders: saved, found by folder name (Google Drive copy), exported + imported
+  const st = new ThemeStore({ file: path.join(dir, 's.json'), backupDir: path.join(dir, 'sb') }).load();
+  assert.ok(st.isEmpty);
+  st.setSessionNote({ id: 202, name: '02_260105' }, 'London sweeps\nHomework');
+  assert.ok(!st.isEmpty, 'a session note alone is worth saving');
+  assert.strictEqual(st.sessionNote({ id: 202, name: '02_260105' }), 'London sweeps\nHomework');
+  assert.strictEqual(st.sessionNote({ id: -55, name: '02_260105' }), 'London sweeps\nHomework', 'Google copy: found by folder name');
+  st.setSessionNote({ id: -55, name: '02_260105' }, 'Edited in the Google copy');
+  assert.deepStrictEqual(Object.keys(st.data.sessions), ['202'], 'edits the same note, no duplicate');
+  const st2 = new ThemeStore({ file: path.join(dir, 's.json'), backupDir: path.join(dir, 'sb') }).load();
+  assert.strictEqual(st2.sessionNote({ id: 202, name: 'x' }), 'Edited in the Google copy', 'kept after restart');
+  const exp = st2.exportJson();
+  assert.strictEqual(JSON.parse(exp).sessions['202'].note, 'Edited in the Google copy', 'in the JSON export');
+  st2.setSessionNote({ id: 202, name: '02_260105' }, '');
+  assert.strictEqual(st2.sessionNote({ id: 202, name: '02_260105' }), '', 'empty text deletes it');
+  st2.mergeJson(exp);
+  assert.strictEqual(st2.sessionNote({ id: 202, name: '02_260105' }), 'Edited in the Google copy', 'JSON import (add) brings it back');
+  st2.setSessionNote({ id: 202, name: '02_260105' }, 'Mine');
+  st2.mergeJson(exp);
+  assert.strictEqual(st2.sessionNote({ id: 202, name: '02_260105' }), 'Mine\nEdited in the Google copy', 'different note added below');
+
+  console.log('sync start-up + session note tests passed');
 })().catch((e) => {
   console.error(e);
   process.exit(1);

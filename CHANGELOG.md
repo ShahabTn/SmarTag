@@ -1,5 +1,10 @@
 # SmarTag — changes
 
+## 0.14.0
+- **Notes for sessions**: right-click a session in the left column → a small note window, type anything, it saves by itself (Esc / click outside closes). Also editable under the title on the session page. ✎ marks sessions with a note; pointing at them shows the first words; start-page tiles show the first line; search finds them; *All notes* lists them first.
+- Saved in the themes file (Mac, kDrive, Google Drive) and in the JSON export / import; in the Google Drive copy found by folder name.
+- **Notes for top categories**: written in Settings → Library → Top categories, shown under the category on the start page (Edit link) and as ✎ in the left column.
+
 ## 0.13.2 — code check
 - Fix: a note typed in the last moment before closing the window or quitting is now saved (it waited 0.7 s and could be lost).
 - Fix: tags you make while SmarTag compares with kDrive at start-up are kept even if kDrive's file is newer — both are combined (nothing removed, copy saved first). Test: test/sync.test.js.

@@ -51,6 +51,13 @@ class Library {
     return { id: f.id, name: f.sub ? f.sub + '/' + f.name : f.name, session: sessionName };
   }
 
+  setSessionNote(sessionId, text) {
+    const s = this.data.sessions.find((x) => Number(x.id) === Number(sessionId));
+    if (!s) throw new Error('This session is no longer in the library.');
+    this.store.setSessionNote({ id: s.id, name: s.name }, text);
+    return this.snapshot();
+  }
+
   snapshot() {
     const files = {};
     const names = new Map(this.data.sessions.map((s) => [String(s.id), s.name]));
@@ -64,7 +71,7 @@ class Library {
       roots: this.roots.map((r) => ({ id: r.id, name: r.name })),
       sessions: this.data.sessions.map((s) => {
         const list = this.data.files[s.id] || [];
-        return Object.assign({}, s, { count: list.length, videos: list.filter((f) => f.kind === 'video').length });
+        return Object.assign({}, s, { count: list.length, videos: list.filter((f) => f.kind === 'video').length, note: this.store.sessionNote(s) });
       }),
       files,
       categories: this.store.themes,
