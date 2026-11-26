@@ -162,8 +162,10 @@ const assert = require('assert');
   await smt.press('Enter');
   await page.waitForSelector('.nav:has-text("SMT divergence")');
   // hide / show a theme (app only)
+  await page.locator('.theme-row:has(input[value="PSP"])').hover();
   await page.locator('.theme-row:has(input[value="PSP"]) [data-action=toggle-vis]').click();
   await page.waitForFunction(() => ![...document.querySelectorAll('.side .nav')].some((n) => n.textContent.includes('PSP')));
+  await page.locator('.theme-row:has(input[value="PSP"])').hover();
   await page.locator('.theme-row:has(input[value="PSP"]) [data-action=toggle-vis]').click();
   await page.waitForSelector('.nav:has-text("PSP")');
   // colours: change a theme colour from the palette, hide one, add my own
@@ -185,7 +187,10 @@ const assert = require('assert');
   const pcalls = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setPalette'));
   assert.ok(pcalls.length >= 3, 'palette saved');
   // delete with confirm
+  await page.locator('.theme-row:has(input[value="FVG"])').hover();
   await page.locator('.theme-row:has(input[value="FVG"]) [data-action=delete-ask]').click();
+  await page.waitForSelector('.tc-ask');
+  await page.mouse.move(5, 5);
   await page.screenshot({ path: shots + '/5-manage.png' });
   await page.click('[data-action=delete-yes]');
   await page.waitForFunction(() => !document.querySelector('.side').textContent.includes('FVG'));

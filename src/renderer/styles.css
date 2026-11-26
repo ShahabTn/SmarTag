@@ -547,16 +547,28 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 /* no content-visibility on cards: it made scroll positions land wrong when the grid is redrawn */
 .more-sentinel { text-align: center; color: var(--muted); font-size: 13px; padding: 18px 0 28px; }
 
-/* themes page: two-column cards, colour editor */
-.tgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 760px; }
-.tcard { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 10px; max-width: none; }
+/* themes page: compact cards (3 per row), icons on hover, colour editor */
+.tgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-width: 760px; }
+@media (max-width: 1100px) { .tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tcard { flex-direction: column; align-items: stretch; gap: 2px; padding: 0 6px 0 4px; max-width: none; min-height: 34px; justify-content: center; }
+.tcard.tc-open { grid-column: 1 / -1; padding-bottom: 6px; }
 .tcard.off { opacity: .55; }
-.tc-top, .tc-bot { display: flex; align-items: center; gap: 8px; }
-.tc-bot { padding-left: 38px; }
-.tc-bot .meta { flex: 1; }
-.tc-pick { padding: 6px 0 2px 38px; gap: 6px; }
+.tcard.off:hover, .tcard.off:focus-within { opacity: 1; }
+.tc-top { display: flex; align-items: center; gap: 4px; min-height: 32px; }
+.tc-top .dotbtn { width: 24px; height: 24px; flex: none; }
+.tc-top .dotbtn span { width: 11px; height: 11px; }
+.tc-top input.rename { height: 26px; padding: 0 4px; font-size: 13px; }
+.tc-count { font-size: 12px; color: var(--muted); padding-right: 4px; }
+.tc-act { display: none; align-items: center; gap: 0; }
+.tcard:hover .tc-count, .tcard:focus-within .tc-count, .tcard.tc-open .tc-count { display: none; }
+.tcard:hover .tc-act, .tcard:focus-within .tc-act, .tcard.tc-open .tc-act { display: flex; }
+.tcard.off .tc-count { display: none; }
+.tcard.off .tc-act { display: flex; }
+.tcard.off .tc-act .danger { display: none; }
+.tcard.off:hover .tc-act .danger, .tcard.off:focus-within .tc-act .danger, .tcard.off.tc-open .tc-act .danger { display: flex; }
+.tc-pick { padding: 4px 0 2px 28px; gap: 6px; }
 .tc-pick .sw { width: 22px; height: 22px; }
-.tc-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+.tc-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 0 0 28px; }
 .ibtn { background: none; border: 0; padding: 4px; border-radius: 6px; color: var(--muted); display: flex; cursor: pointer; }
 .ibtn:hover { background: var(--card2, rgba(255,255,255,.07)); color: var(--text); }
 .ibtn.danger { color: #d9776a; }

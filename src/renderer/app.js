@@ -1063,19 +1063,20 @@
       .map((c) => {
         const confirming = S.confirmDel === c.id;
         const vis = isVisible(c);
+        const open = S.pickFor === c.id || confirming;
         return `
-        <div class="theme-row tcard ${vis ? '' : 'off'}">
+        <div class="theme-row tcard ${vis ? '' : 'off'} ${open ? 'tc-open' : ''}">
           <div class="tc-top">
             <button class="dotbtn" data-action="pick-color" data-id="${c.id}" aria-label="Change color" title="Change colour"><span style="background:${esc(c.color)}"></span></button>
             <input class="rename" data-id="${c.id}" data-focus="rename-${c.id}" value="${esc(c.name)}" aria-label="Theme name">
-            <button class="ibtn danger" data-action="delete-ask" data-id="${c.id}" aria-label="Delete theme" title="Delete theme"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg></button>
-          </div>
-          <div class="tc-bot">
-            <span class="meta">${plural(countTheme(c.id), 'picture')}</span>
-            <button class="ibtn" data-action="toggle-vis" data-id="${c.id}" aria-pressed="${vis}" aria-label="${vis ? 'Hide theme' : 'Show theme'}" title="${vis ? 'Shown · click to hide' : 'Hidden · click to show'}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${vis ? '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.4-1"/>'}</svg></button>
+            <span class="tc-count" title="${plural(countTheme(c.id), 'picture')}">${countTheme(c.id)}</span>
+            <span class="tc-act">
+              <button class="ibtn tc-eye" data-action="toggle-vis" data-id="${c.id}" aria-pressed="${vis}" aria-label="${vis ? 'Hide theme' : 'Show theme'}" title="${vis ? 'Shown · click to hide' : 'Hidden · click to show'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${vis ? '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.4-1"/>'}</svg></button>
+              <button class="ibtn danger" data-action="delete-ask" data-id="${c.id}" aria-label="Delete theme" title="Delete theme"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg></button>
+            </span>
           </div>
           ${S.pickFor === c.id ? `<div class="row tc-pick">${swatches(pal, c.color, 'set-color', `data-id="${c.id}"`)}</div>` : ''}
-          ${confirming ? `<div class="tc-ask"><span class="err">Delete “${esc(c.name)}” from the app?</span><button class="btn small danger" data-action="delete-yes" data-id="${c.id}">Yes</button><button class="btn small" data-action="delete-no">No</button></div>` : ''}
+          ${confirming ? `<div class="tc-ask"><span class="err">Delete “${esc(c.name)}” from the app? (${plural(countTheme(c.id), 'picture')} lose it)</span><button class="btn small danger" data-action="delete-yes" data-id="${c.id}">Yes</button><button class="btn small" data-action="delete-no">No</button></div>` : ''}
         </div>`;
       })
       .join('');
@@ -1090,7 +1091,7 @@
     ${renderPaletteEditor()}
     <div class="sec-head" style="padding:0;max-width:760px"><span>YOUR THEMES · click the dot to change colour · type to rename</span></div>
     ${cards ? `<div class="tgrid">${cards}</div>` : '<div class="hint">No themes yet.</div>'}
-    <div class="hint" style="max-width:760px">The eye hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>`;
+    <div class="hint" style="max-width:760px">The eye (shown when you point at a theme) hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>`;
   }
 
   function gsyncText() {
@@ -1125,7 +1126,7 @@
     if (ALWAYS_OPEN.has(key)) return `<div class="p-head"><span class="p-title">${title}</span>${summary ? `<span class="fold-sum">${summary}</span>` : ''}</div>`;
     const open = panelOpen(key);
     return `<button class="fold-head" data-action="toggle-panel" data-key="${key}" aria-expanded="${open}">
-      <svg class="chev ${open ? 'open' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      <svg class="chev ${open ? 'tc-open' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
       <span class="fold-title">${title}</span>
       ${summary ? `<span class="fold-sum">${summary}</span>` : ''}
       <span class="fold-hint">${open ? 'Hide' : 'Show'}</span>

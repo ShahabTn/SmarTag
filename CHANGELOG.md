@@ -1,5 +1,9 @@
 # SmarTag — changes
 
+## 0.16.1 — themes page more compact
+- Themes are now **3 per row, one line each** (colour dot, name, picture count). Point at a theme (or click its name) and the count turns into the eye (show/hide) and the trash icon; hidden themes are faded with a crossed-out eye. Delete still asks first, and picking a colour opens a full-width row. About 30 px per theme instead of 85 px.
+- The "New theme name" box is unchanged.
+
 ## 0.16.0 — reconnect, colours, themes as cards
 - **Reconnect after a lost or new drive** (Settings → Backup & copies). Every tagged file now also remembers its size next to its folder and name. *Check my tags* shows what can be found again — by folder + name, or by file name + size when the folder was renamed — what is unclear (several files fit) and what is missing. Nothing changes until you press *Reconnect*; a copy of your tags is saved first, and files that are not found keep their tags. Tests: `test/reconnect.test.js`.
 - **Automatic copy outside kDrive**: choose a folder (iCloud Drive, an external disk …); SmarTag saves your tags and notes there after every change and keeps 30 days.
