@@ -543,7 +543,7 @@
         ${sessionsBlock}
         <div class="sec">
           <div class="sec-head">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>
-          ${themes ? `<div class="side-themes tb-${themeLayout()}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}
+          ${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}
           <button class="nav ${S.view === 'untagged' ? 'on' : ''}" data-action="open-untagged" style="margin-top:6px"><span class="dot dot-empty"></span><span class="grow">Untagged</span><span class="n">${untaggedCount()}</span></button>
         </div>
       </div>
@@ -991,20 +991,91 @@
     </div>`;
   }
 
+  // colours you can pick from: the built-in ones plus yours, without the ones you hid
+  function activePalette() {
+    const pal = (S.snap && S.snap.palette) || { custom: [], hidden: [] };
+    const hid = new Set((pal.hidden || []).map((c) => c.toLowerCase()));
+    const all = PALETTE.concat(pal.custom || []).filter((c, i, a) => a.indexOf(c) === i);
+    const list = all.filter((c) => !hid.has(c.toLowerCase()));
+    return list.length ? list : [PALETTE[0]];
+  }
+  const swatches = (list, cur, action, extra) => list.map((c, i) => `<button class="sw ${String(cur || '').toLowerCase() === c.toLowerCase() ? 'on' : ''}" style="background:${c}" data-action="${action}" data-color="${c}" ${extra || ''} aria-label="Color ${i + 1}"></button>`).join('');
+
+  function renderPaletteEditor() {
+    const pal = (S.snap && S.snap.palette) || { custom: [], hidden: [] };
+    const hidden = new Set((pal.hidden || []).map((c) => c.toLowerCase()));
+    const shown = activePalette();
+    const sw = shown.map((c) => `<span class="swx"><button class="sw" style="background:${c}" data-action="new-color" data-color="${c}" aria-label="Use this colour"></button><button class="swx-x" data-action="hide-color" data-color="${c}" title="Hide this colour" aria-label="Hide colour">×</button></span>`).join('');
+    const hid = PALETTE.concat(pal.custom || []).filter((c, i, a) => a.indexOf(c) === i && hidden.has(c.toLowerCase()));
+    return `
+    <details class="panel pal-ed" ${S.palOpen ? 'open' : ''}>
+      <summary>Theme colours <span class="hint">· hide colours you don't want, add your own</span></summary>
+      <div class="row" style="margin-top:12px">${sw}</div>
+      ${hid.length ? `<div class="hint" style="margin-top:12px">Hidden · click to bring back</div><div class="row">${hid.map((c) => `<button class="sw dim" style="background:${c}" data-action="show-color" data-color="${c}" aria-label="Bring back colour"></button>`).join('')}</div>` : ''}
+      <div class="row" style="margin-top:12px"><input type="color" id="palNew" value="${esc(S.palNew || '#d4a017')}" aria-label="Pick a colour"><input id="palHex" class="inp" style="width:110px;height:34px" value="${esc(S.palNew || '#d4a017')}" maxlength="7" aria-label="Colour code"><button class="btn small" data-action="add-color">Add colour</button>${S.palErr ? `<span class="err">${esc(S.palErr)}</span>` : ''}</div>
+    </details>`;
+  }
+
+  function renderAutoPanel() {
+    const a = S.auto || { dir: '', last: 0, error: '' };
+    return `
+    <div class="panel">
+      <div class="p-title">🛟 Automatic copy outside kDrive</div>
+      <div class="hint">If kDrive is ever lost, your tags and notes are still safe. SmarTag saves one small file after every change into a folder you choose (iCloud Drive, an external disk, …) and keeps the last 30 days.</div>
+      ${a.dir ? `<div class="kv"><span>Folder</span><span>${esc(a.dir)}</span><span>Last copy</span><span>${a.last ? esc(new Date(a.last).toLocaleString()) : 'after your next change'}</span></div>${a.error ? `<div class="err">${esc(a.error)}</div>` : ''}
+      <div class="row"><button class="btn small" data-action="auto-choose">Change folder…</button><button class="btn small" data-action="auto-off">Turn off</button></div>`
+        : `<div class="row"><button class="btn primary" data-action="auto-choose">Choose a folder…</button><span class="hint">Not set up yet</span></div>`}
+    </div>`;
+  }
+
+  function renderReconnectPanel() {
+    const r = S.reco;
+    const list = (arr, n) => (arr && arr.length ? `<div class="hint" style="margin-top:6px">${arr.map((x) => esc((x.session ? x.session + ' / ' : '') + x.name)).join('<br>')}${n > arr.length ? `<br>… and ${n - arr.length} more` : ''}</div>` : '');
+    let res = '';
+    if (r) {
+      const found = r.byPath + r.bySize;
+      res = `<div class="kv" style="margin-top:10px">
+        <span>Tagged files</span><span>${r.total}</span>
+        <span>Already in this library</span><span>${r.live}</span>
+        <span>Found again by folder + name</span><span>${r.byPath}</span>
+        <span>Found again by name + size</span><span>${r.bySize}</span>
+        <span>Unclear (several fit)</span><span>${r.unclearN}</span>
+        <span>Not found</span><span>${r.missingN}</span>
+      </div>
+      ${list(r.unclear, r.unclearN)}${list(r.missing, r.missingN)}
+      ${r.applied ? `<div class="ok" style="margin-top:8px">Done — ${found} tagged files reconnected. A copy of your previous tags was saved first.</div>`
+        : found ? `<div class="row" style="margin-top:10px"><button class="btn primary" data-action="reco-apply">Reconnect ${found} files</button><span class="hint">A copy of your tags is saved first. Unclear and missing files keep their tags.</span></div>`
+        : `<div class="hint" style="margin-top:8px">Nothing to reconnect.</div>`}`;
+    }
+    return `
+    <div class="panel">
+      <div class="p-title">🔗 Reconnect tags after a lost or new drive</div>
+      <div class="hint">If you moved to a new kDrive or restored your pictures somewhere else, the files have new internal numbers. SmarTag finds each tagged file again by its folder and name (or by name and size) and moves its themes and notes to it. Nothing is applied until you press the button.</div>
+      <div class="row"><button class="btn" data-action="reco-check" ${S.recoBusy ? 'disabled' : ''}>${S.recoBusy ? 'Checking…' : 'Check my tags'}</button></div>
+      ${res}
+    </div>`;
+  }
+
   function renderManage() {
-    const sw = PALETTE.map((c, i) => `<button class="sw ${S.newColor === c ? 'on' : ''}" style="background:${c}" data-action="new-color" data-color="${c}" aria-label="Color ${i + 1}"></button>`).join('');
-    const rows = cats()
+    const pal = activePalette();
+    const sw = swatches(pal, S.newColor, 'new-color');
+    const cards = cats()
       .map((c) => {
         const confirming = S.confirmDel === c.id;
+        const vis = isVisible(c);
         return `
-        <div class="theme-row">
-          <button class="dotbtn" data-action="cycle-color" data-id="${c.id}" aria-label="Change color"><span style="background:${esc(c.color)}"></span></button>
-          <input class="rename" data-id="${c.id}" data-focus="rename-${c.id}" value="${esc(c.name)}" aria-label="Theme name">
-          <span class="meta">${plural(countTheme(c.id), 'picture')}</span>
-          <label class="toggle"><input type="checkbox" data-action="toggle-visible" data-id="${c.id}" ${isVisible(c) ? 'checked' : ''}> Show</label>
-          ${confirming
-            ? `<span class="err">Delete from the app?</span><button class="btn small danger" data-action="delete-yes" data-id="${c.id}">Yes</button><button class="btn small" data-action="delete-no">No</button>`
-            : `<button class="btn small danger" data-action="delete-ask" data-id="${c.id}">Delete</button>`}
+        <div class="theme-row tcard ${vis ? '' : 'off'}">
+          <div class="tc-top">
+            <button class="dotbtn" data-action="pick-color" data-id="${c.id}" aria-label="Change color" title="Change colour"><span style="background:${esc(c.color)}"></span></button>
+            <input class="rename" data-id="${c.id}" data-focus="rename-${c.id}" value="${esc(c.name)}" aria-label="Theme name">
+            <button class="ibtn danger" data-action="delete-ask" data-id="${c.id}" aria-label="Delete theme" title="Delete theme"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg></button>
+          </div>
+          <div class="tc-bot">
+            <span class="meta">${plural(countTheme(c.id), 'picture')}</span>
+            <button class="ibtn" data-action="toggle-vis" data-id="${c.id}" aria-pressed="${vis}" aria-label="${vis ? 'Hide theme' : 'Show theme'}" title="${vis ? 'Shown · click to hide' : 'Hidden · click to show'}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${vis ? '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.4-1"/>'}</svg></button>
+          </div>
+          ${S.pickFor === c.id ? `<div class="row tc-pick">${swatches(pal, c.color, 'set-color', `data-id="${c.id}"`)}</div>` : ''}
+          ${confirming ? `<div class="tc-ask"><span class="err">Delete “${esc(c.name)}” from the app?</span><button class="btn small danger" data-action="delete-yes" data-id="${c.id}">Yes</button><button class="btn small" data-action="delete-no">No</button></div>` : ''}
         </div>`;
       })
       .join('');
@@ -1016,9 +1087,10 @@
       <div class="row"><span class="hint" style="margin-right:4px">Color</span>${sw}</div>
       <div class="row"><button class="btn primary" data-action="add-theme" ${S.busy ? 'disabled' : ''}>Add theme</button>${S.formError ? `<span class="err">${esc(S.formError)}</span>` : ''}</div>
     </div>
-    <div class="sec-head" style="padding:0;max-width:760px"><span>YOUR THEMES · click the dot to change color · type to rename</span></div>
-    ${rows || '<div class="hint">No themes yet.</div>'}
-    <div class="hint" style="max-width:760px">“Show” hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>`;
+    ${renderPaletteEditor()}
+    <div class="sec-head" style="padding:0;max-width:760px"><span>YOUR THEMES · click the dot to change colour · type to rename</span></div>
+    ${cards ? `<div class="tgrid">${cards}</div>` : '<div class="hint">No themes yet.</div>'}
+    <div class="hint" style="max-width:760px">The eye hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>`;
   }
 
   function gsyncText() {
@@ -1543,6 +1615,8 @@
           <button class="btn small" data-action="open-backups">Open backups folder</button>
         </div>
       </div>
+      ${renderAutoPanel()}
+      ${renderReconnectPanel()}
       ${renderBackupPanel()}
       ${renderSourcePanel()}`;
     } else if (tab === 'export') {
@@ -1735,7 +1809,7 @@
       </div>
       ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show themes and notes" aria-label="Show themes and notes">«</button></div>' : `<div class="v-side">
         ${(() => {
-          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div><div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}">${btns || '<span class="hint">No themes yet.</span>'}</div>`;
+          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div><div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || '<span class="hint">No themes yet.</span>'}</div>`;
           const notesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
         <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="${isVid(f) ? 'e.g.\n01:28:00 SMT explained\n02:12:30 PSP example' : 'Your notes about this picture…'}">${esc(noteText(f))}</textarea>
         <div id="marks">${renderMarks(f)}</div>`;
@@ -2251,8 +2325,16 @@
     } else if (t.dataset.action === 'toggle-visible') {
       setVis(Number(t.dataset.id), t.checked);
       render();
+    } else if (t.id === 'palNew') {
+      S.palNew = t.value;
+      const h = document.getElementById('palHex');
+      if (h) h.value = t.value;
     }
   });
+
+  document.addEventListener('toggle', (e) => {
+    if (e.target.classList && e.target.classList.contains('pal-ed')) S.palOpen = e.target.open;
+  }, true);
 
   document.addEventListener('keydown', (e) => {
     const t = e.target;
@@ -2563,6 +2645,8 @@
       case 'open-settings':
         openView('settings');
         S.cache = await api.cacheInfo().catch(() => null);
+        S.auto = await api.autoBackupGet().catch(() => null);
+        S.reco = null;
         await loadGoogle();
         return render();
       case 'apply':
@@ -2582,15 +2666,82 @@
         return render();
       case 'add-theme':
         return addTheme();
-      case 'cycle-color': {
+      case 'reco-check':
+      case 'reco-apply': {
+        S.recoBusy = true;
+        render();
+        try {
+          const x = await api.reconnectTags(a === 'reco-apply');
+          S.snap = x.snap;
+          reindex();
+          S.reco = Object.assign(x.report, { applied: a === 'reco-apply' });
+        } catch (err) {
+          toast(err.message, true);
+        }
+        S.recoBusy = false;
+        return render();
+      }
+      case 'auto-choose':
+        S.auto = await api.autoBackupChoose();
+        return render();
+      case 'auto-off':
+        S.auto = await api.autoBackupOff();
+        return render();
+      case 'pick-color':
+        S.pickFor = S.pickFor === id ? null : id;
+        return render();
+      case 'set-color': {
         const c = cat(id);
         if (!c) return;
-        const next = PALETTE[(PALETTE.indexOf(c.color) + 1) % PALETTE.length];
+        S.pickFor = null;
         try {
-          S.snap = await api.updateTheme(id, c.name, next);
+          S.snap = await api.updateTheme(id, c.name, el.dataset.color);
           reindex();
         } catch (err) {
           toast('Color change failed: ' + err.message, true);
+        }
+        return render();
+      }
+      case 'toggle-vis': {
+        const c = cat(id);
+        if (!c) return;
+        setVis(id, !isVisible(c));
+        return render();
+      }
+      case 'hide-color':
+      case 'show-color':
+      case 'add-color': {
+        const pal = JSON.parse(JSON.stringify((S.snap && S.snap.palette) || { custom: [], hidden: [] }));
+        let color = (el.dataset.color || '').toLowerCase();
+        S.palOpen = true;
+        S.palErr = '';
+        if (a === 'hide-color') {
+          if (activePalette().length <= 1) {
+            S.palErr = 'Keep at least one colour.';
+            return render();
+          }
+          pal.hidden.push(color);
+          if (S.newColor && S.newColor.toLowerCase() === color) S.newColor = activePalette().find((c) => c.toLowerCase() !== color);
+        } else if (a === 'show-color') {
+          pal.hidden = pal.hidden.filter((c) => c.toLowerCase() !== color);
+        } else {
+          const raw = ((document.getElementById('palHex') || {}).value || '').trim();
+          const m = /^#?([0-9a-f]{6})$/i.exec(raw);
+          if (!m) {
+            S.palErr = 'Use a colour code like #d4a017.';
+            return render();
+          }
+          color = '#' + m[1].toLowerCase();
+          pal.hidden = pal.hidden.filter((c) => c.toLowerCase() !== color);
+          if (!PALETTE.includes(color) && !pal.custom.includes(color)) pal.custom.push(color);
+          S.palNew = color;
+          S.newColor = color;
+        }
+        try {
+          S.snap = await api.setPalette(pal.custom, pal.hidden);
+          reindex();
+        } catch (err) {
+          toast('Could not save colours: ' + err.message, true);
         }
         return render();
       }

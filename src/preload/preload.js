@@ -38,6 +38,11 @@ contextBridge.exposeInMainWorld('api', {
   addRootFromMac: () => call('roots:addFromMac'),
   addRoots: (items) => call('roots:addMany', { items }),
   createTheme: (name, color) => call('theme:create', { name, color }),
+  reconnectTags: (apply) => call('tags:reconnect', { apply }),
+  autoBackupGet: () => call('autobackup:get'),
+  autoBackupChoose: () => call('autobackup:choose'),
+  autoBackupOff: () => call('autobackup:off'),
+  setPalette: (custom, hidden) => call('palette:set', { custom, hidden }),
   updateTheme: (id, name, color) => call('theme:update', { id, name, color }),
   deleteTheme: (id) => call('theme:delete', { id }),
 

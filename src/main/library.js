@@ -75,6 +75,7 @@ class Library {
       }),
       files,
       categories: this.store.themes,
+      palette: this.store.palette,
       updatedAt: this.data.updatedAt,
     };
   }
@@ -129,13 +130,19 @@ class Library {
     const names = new Map(this.data.sessions.map((s) => [String(s.id), s.name]));
     const out = [];
     for (const [sid, list] of Object.entries(this.data.files)) {
-      for (const f of list) out.push({ id: f.id, name: f.sub ? f.sub + '/' + f.name : f.name, session: names.get(sid) || '' });
+      for (const f of list) out.push({ id: f.id, name: f.sub ? f.sub + '/' + f.name : f.name, session: names.get(sid) || '', size: Number(f.size) || 0 });
     }
     return out;
   }
 
   relink() {
     return this.store.relink(this.allFiles());
+  }
+
+  // after a lost drive: find the files of your tags again (apply=false = only look)
+  reconnect(apply) {
+    if (this.matchByName) throw new Error('Switch the library source back to kDrive first (Settings → Accounts).');
+    return this.store.reconnect(this.allFiles(), apply);
   }
 
   // ----- themes and notes (ThemeStore: this Mac + the themes file in kDrive) -----
@@ -166,6 +173,11 @@ class Library {
 
   updateTheme(id, patch) {
     this.store.update(id, patch);
+    return this.snapshot();
+  }
+
+  setPalette(p) {
+    this.store.setPalette(p);
     return this.snapshot();
   }
 

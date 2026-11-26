@@ -34,6 +34,7 @@
     { id: 502, name: 'Lesson 02.mov', type: 'file', mime: 'video/quicktime', kind: 'video', modified: 1, categories: [], sub: '' },
   ];
   sessions.forEach((s) => { if (!s.rootId) s.rootId = 100; });
+  const palette = { custom: [], hidden: [] };
   const notes = {};
   const sessNotes = {};
   const snap = () => ({
@@ -41,6 +42,7 @@
     sessions: sessions.map((s) => Object.assign({}, s, { count: files[s.id].length, videos: files[s.id].filter((f) => f.kind === 'video').length, note: sessNotes[s.id] || '' })),
     files: JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(files).map(([k, l]) => [k, l.map((f) => Object.assign({}, f, { note: notes[f.id] || '' }))])))),
     categories: JSON.parse(JSON.stringify(cats)),
+    palette: JSON.parse(JSON.stringify(palette)),
     updatedAt: Date.now(),
   });
   const each = (ids, fn) => Object.values(files).forEach((l) => l.forEach((f) => ids.includes(f.id) && fn(f)));
@@ -107,6 +109,19 @@
     },
     createTheme: async (name, color) => {
       cats.push({ id: nextCat++, name, color, predefined: false });
+      return snap();
+    },
+    autoBackupGet: async () => ({ dir: window.__autoDir || '', last: 0, error: '' }),
+    autoBackupChoose: async () => ((window.__autoDir = '/Users/me/iCloud/SmarTag'), { dir: window.__autoDir, last: 0, error: '' }),
+    autoBackupOff: async () => ((window.__autoDir = ''), { dir: '', last: 0, error: '' }),
+    reconnectTags: async (apply) => {
+      window.__calls.push(['reconnectTags', apply]);
+      return { snap: snap(), report: { total: 40, live: 30, byPath: 6, bySize: 2, unclear: [{ id: 9, name: 'a.png', session: 'S1' }], missing: [{ id: 8, name: 'gone.png', session: 'S2' }], unclearN: 1, missingN: 1 } };
+    },
+    setPalette: async (custom, hidden) => {
+      window.__calls.push(['setPalette', custom, hidden]);
+      palette.custom = custom;
+      palette.hidden = hidden;
       return snap();
     },
     updateTheme: async (id, name, color) => {

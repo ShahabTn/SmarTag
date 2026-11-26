@@ -1,5 +1,13 @@
 # SmarTag — changes
 
+## 0.16.0 — reconnect, colours, themes as cards
+- **Reconnect after a lost or new drive** (Settings → Backup & copies). Every tagged file now also remembers its size next to its folder and name. *Check my tags* shows what can be found again — by folder + name, or by file name + size when the folder was renamed — what is unclear (several files fit) and what is missing. Nothing changes until you press *Reconnect*; a copy of your tags is saved first, and files that are not found keep their tags. Tests: `test/reconnect.test.js`.
+- **Automatic copy outside kDrive**: choose a folder (iCloud Drive, an external disk …); SmarTag saves your tags and notes there after every change and keeps 30 days.
+- **Themes page as two-column cards**: colour dot, name, picture count, an eye to show/hide and a trash icon (with a question before deleting). Click the dot to pick another colour from your palette.
+- **Your own colours**: hide colours you don't want (× on a swatch, bring back any time) and add your own with a colour picker or a code like `#d4a017`. The palette is saved in the themes file (backup, JSON, Google, kDrive) and joined on import.
+- **Two-column theme buttons count top to bottom**, then continue in the next column (1–14 on the left, 15–27 on the right).
+- Still true: SmarTag never changes kDrive pictures, videos, folders, names, categories or comments. Its only kDrive write is `_SmarTag-themes.json`.
+
 ## 0.15.0 — checked with a big library
 - **Stress tests** with far more pictures than today: `test/scale.test.js` (≈12,500 files in 204 sessions, one session with 2,500 pictures — reading kDrive with paging, tagging all at once, notes, saving and syncing a 1.2 MB themes file, another Mac loading it, JSON import, files found again by name, PDF/Word/Excel, backup check; part of `npm test`) and `test/ui/stress.test.js` (the window with 10,000 pictures: select all, tag all, undo, large view, scrolling, no page errors).
 - Large view much lighter: the (hidden) grid behind it is no longer rebuilt on every ← → — 100 steps 10.7 s → about 1 s with a long list. Closing it returns to exactly the same place in the list.

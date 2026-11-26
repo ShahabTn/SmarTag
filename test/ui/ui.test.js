@@ -148,7 +148,7 @@ const assert = require('assert');
 
   // --- manage themes ---
   await page.click('[data-action=open-manage]');
-  assert.strictEqual(await page.locator('.sw').count(), 15, '15 theme colours');
+  assert.strictEqual(await page.locator('.panel:not(.pal-ed) .sw').count(), 15, '15 theme colours');
   await page.fill('#newName', 'FVG');
   await page.click('[data-action=add-theme]');
   await page.waitForSelector('.nav:has-text("FVG")');
@@ -162,10 +162,28 @@ const assert = require('assert');
   await smt.press('Enter');
   await page.waitForSelector('.nav:has-text("SMT divergence")');
   // hide / show a theme (app only)
-  await page.locator('.theme-row:has(input[value="PSP"]) input[type=checkbox]').uncheck();
+  await page.locator('.theme-row:has(input[value="PSP"]) [data-action=toggle-vis]').click();
   await page.waitForFunction(() => ![...document.querySelectorAll('.side .nav')].some((n) => n.textContent.includes('PSP')));
-  await page.locator('.theme-row:has(input[value="PSP"]) input[type=checkbox]').check();
+  await page.locator('.theme-row:has(input[value="PSP"]) [data-action=toggle-vis]').click();
   await page.waitForSelector('.nav:has-text("PSP")');
+  // colours: change a theme colour from the palette, hide one, add my own
+  await page.locator('.theme-row:has(input[value="SMT divergence"]) [data-action=pick-color]').click();
+  await page.locator('.tc-pick .sw').nth(3).click();
+  await page.waitForFunction(() => !document.querySelector('.tc-pick'));
+  await page.locator('details.pal-ed summary').click();
+  await page.locator('.pal-ed .swx-x').first().click();
+  await page.waitForFunction(() => document.querySelectorAll('.pal-ed .swx').length === 14);
+  assert.strictEqual(await page.locator('.pal-ed .sw.dim').count(), 1, 'hidden colour can be brought back');
+  await page.fill('#palHex', '#d4a017');
+  await page.click('[data-action=add-color]');
+  await page.waitForFunction(() => document.querySelectorAll('.pal-ed .swx').length === 15);
+  await page.fill('#palHex', 'zzz');
+  await page.click('[data-action=add-color]');
+  await page.waitForSelector('.pal-ed .err');
+  await page.locator('.pal-ed .sw.dim').click();
+  await page.waitForFunction(() => document.querySelectorAll('.pal-ed .swx').length === 16);
+  const pcalls = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setPalette'));
+  assert.ok(pcalls.length >= 3, 'palette saved');
   // delete with confirm
   await page.locator('.theme-row:has(input[value="FVG"]) [data-action=delete-ask]').click();
   await page.screenshot({ path: shots + '/5-manage.png' });
@@ -186,6 +204,15 @@ const assert = require('assert');
     document.querySelectorAll('.side .nav[data-action=open-theme]').forEach((n) => (m[n.querySelector('.grow').textContent.trim()] = Number(n.dataset.id)));
     return m;
   });
+  // two-column buttons count top to bottom, then continue in the next column
+  await page.click('.side [data-action=set-layout][data-layout=cols]');
+  const pos = await page.evaluate(() => [...document.querySelectorAll('.side-themes .nav')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; }));
+  assert.ok(pos.length >= 8);
+  assert.strictEqual(pos[1][0], pos[0][0], 'theme 2 is under theme 1');
+  assert.ok(pos[1][1] > pos[0][1]);
+  const half = Math.ceil(pos.length / 2);
+  assert.ok(pos[half][0] > pos[0][0] && pos[half][1] === pos[0][1], 'next column starts at the top');
+  await page.click('.side [data-action=set-layout][data-layout=chips]');
   const lastCall = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').pop());
   const nCalls = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').length);
   let before = await nCalls();
@@ -598,6 +625,19 @@ const assert = require('assert');
   await tab('backup');
   await page.click('[data-action=export-themes]');
   await page.waitForSelector('.toast:has-text("Saved")');
+  // automatic copy outside kDrive + reconnect after a lost drive
+  assert.match(await page.textContent('.settings'), /Not set up yet/);
+  await page.click('[data-action=auto-choose]');
+  await page.waitForSelector('.kv:has-text("/Users/me/iCloud/SmarTag")');
+  await page.click('[data-action=auto-off]');
+  await page.waitForSelector('text=Not set up yet');
+  await page.click('[data-action=reco-check]');
+  await page.waitForSelector('text=Found again by name + size');
+  assert.match(await page.textContent('.settings'), /Reconnect 8 files/);
+  assert.match(await page.textContent('.settings'), /gone\.png/);
+  await page.screenshot({ path: shots + '/33-reconnect.png' });
+  await page.click('[data-action=reco-apply]');
+  await page.waitForSelector('.ok:has-text("8 tagged files reconnected")');
   // --- Google account (Accounts tab), then the backup check ---
   assert.strictEqual(await page.locator('#gClientId').count(), 0, 'Google sign-in lives in Accounts');
   await page.click('.panel [data-action=set-stab][data-tab=accounts]');

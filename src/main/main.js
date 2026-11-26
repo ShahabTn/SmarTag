@@ -119,6 +119,7 @@ function startLibrary() {
   });
   sync = new SyncSet(ksync, makeGoogleSync());
   store.onChange = () => sync.schedule();
+  store.onWrite = scheduleAutoBackup;
   lib = new Library({
     kd,
     store,
@@ -155,6 +156,7 @@ function startGoogleLibrary() {
   const gs = makeGoogleSync();
   sync = gs ? new SyncSet(null, gs) : null;
   store.onChange = sync ? () => sync.schedule() : null; // without Google sync: stays on this Mac until kDrive is used again
+  store.onWrite = scheduleAutoBackup;
   const roots = groots.map((r) => {
     const id = numId(r.gid);
     g.idmap.set(id, { gid: r.gid });
@@ -484,6 +486,7 @@ ipcMain.on('note:setNow', (e, { fileId, text, session }) => {
   }
 });
 handle('theme:create', async ({ name, color }) => needLib().createTheme(name, color));
+handle('palette:set', async (p) => needLib().setPalette(p));
 handle('theme:update', async ({ id, name, color }) => needLib().updateTheme(id, { name, color }));
 handle('theme:delete', async ({ id }) => needLib().deleteTheme(id));
 
@@ -802,6 +805,52 @@ handle('backup:import', async ({ from } = {}) => {
   // files that got new ids (re-uploaded, other drive) are found again by folder + file name
   result.relinked = lib && !lib.matchByName ? lib.relink() : 0;
   return { snap: lib.snapshot(), result };
+});
+
+handle('tags:reconnect', async ({ apply }) => {
+  if (!lib || !store) throw new Error('Not connected yet.');
+  const r = lib.reconnect(!!apply);
+  const cut = (l) => l.slice(0, 60);
+  return { report: Object.assign({}, r, { unclear: cut(r.unclear), missing: cut(r.missing), unclearN: r.unclear.length, missingN: r.missing.length }), snap: lib.snapshot() };
+});
+
+// ----- automatic copy of your tags outside kDrive (a folder you choose: iCloud, disk, ...) -----
+let autoTimer = null;
+let autoInfo = { last: 0, error: '' };
+function writeAutoBackup() {
+  if (!store || !config.autoBackupDir) return;
+  try {
+    fs.mkdirSync(config.autoBackupDir, { recursive: true });
+    const json = store.exportJson();
+    fs.writeFileSync(path.join(config.autoBackupDir, 'SmarTag-tags-latest.json'), json);
+    const dated = path.join(config.autoBackupDir, `SmarTag-tags-${new Date().toISOString().slice(0, 10)}.json`);
+    if (!fs.existsSync(dated)) fs.writeFileSync(dated, json);
+    const old = fs.readdirSync(config.autoBackupDir).filter((n) => /^SmarTag-tags-\d{4}-\d\d-\d\d\.json$/.test(n)).sort();
+    while (old.length > 30) fs.unlinkSync(path.join(config.autoBackupDir, old.shift()));
+    autoInfo = { last: Date.now(), error: '' };
+  } catch (e) {
+    autoInfo = { last: autoInfo.last, error: e.message };
+  }
+}
+function scheduleAutoBackup() {
+  if (!config.autoBackupDir) return;
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(writeAutoBackup, 2000);
+}
+const autoState = () => ({ dir: config.autoBackupDir || '', last: autoInfo.last, error: autoInfo.error });
+handle('autobackup:get', async () => autoState());
+handle('autobackup:choose', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Folder for the automatic copy of your tags', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths.length) return autoState();
+  config.autoBackupDir = r.filePaths[0];
+  saveConfig();
+  writeAutoBackup();
+  return autoState();
+});
+handle('autobackup:off', async () => {
+  delete config.autoBackupDir;
+  saveConfig();
+  return autoState();
 });
 
 handle('backup:open', async () => {

@@ -100,6 +100,8 @@ SmarTag uses the same folder in kDrive, so tags stay intact), *Choose in kDrive�
 | All shortcuts | Press **?** |
 | Themes also in Google Drive | Settings → Advanced → *Also save to Google Drive* (My Drive / SmarTag) |
 | Session groups | Sessions fold into groups (01–10, 11–20 …, Videos). Click a group to open/close it. Own rules: **Settings → Session groups** |
+| Colours of themes | Settings-style page **+ New / Edit**: click a theme's dot to change its colour · *Theme colours* hides colours you don't want or adds your own |
+| Lost kDrive / new drive | **Settings → Backup & copies → Reconnect tags** (finds files again by folder + name or name + size) · *Automatic copy outside kDrive* keeps your tags safe in a folder you choose |
 | Wider left column | Drag its right edge |
 | See one theme everywhere | Click it on the left, or type it in the search box |
 | Combine themes | Search `psp + smt` |

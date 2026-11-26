@@ -31,6 +31,7 @@ function normalize(d) {
     const note = typeof p.note === 'string' ? p.note : '';
     if (list.length || note.trim()) {
       clean[fid] = { themes: list, name: p.name || '', session: p.session || '' };
+      if (Number(p.size) > 0) clean[fid].size = Number(p.size);
       if (note.trim()) clean[fid].note = note;
     }
   }
@@ -40,14 +41,25 @@ function normalize(d) {
     if (x && typeof x.note === 'string' && x.note.trim()) sessions[sid] = { name: String(x.name || ''), note: x.note };
   }
   const maxId = themes.reduce((m, t) => Math.max(m, t.id || 0), 0);
-  return { version: 2, updatedAt: Number(d.updatedAt) || 0, nextId: Math.max(Number(d.nextId) || 1, maxId + 1), themes, pictures: clean, sessions };
+  return { version: 2, updatedAt: Number(d.updatedAt) || 0, nextId: Math.max(Number(d.nextId) || 1, maxId + 1), themes, pictures: clean, sessions, palette: cleanPalette(d.palette) };
+}
+
+// your own colour choices: colours you added and colours you hid (all as #rrggbb)
+function hex(c) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '').trim());
+  return m ? '#' + m[1].toLowerCase() : '';
+}
+function cleanPalette(p) {
+  const list = (a) => [...new Set((Array.isArray(a) ? a : []).map(hex).filter(Boolean))];
+  p = p && typeof p === 'object' ? p : {};
+  return { custom: list(p.custom), hidden: list(p.hidden) };
 }
 
 class ThemeStore {
   constructor({ file, backupDir }) {
     this.file = file;
     this.backupDir = backupDir;
-    this.data = { version: 2, updatedAt: 0, nextId: 1, themes: [], pictures: {}, sessions: {} };
+    this.data = { version: 2, updatedAt: 0, nextId: 1, themes: [], pictures: {}, sessions: {}, palette: { custom: [], hidden: [] } };
     this.onChange = null; // called after every change (used to save to kDrive)
   }
 
@@ -64,8 +76,21 @@ class ThemeStore {
     return !this.data.themes.length && !Object.keys(this.data.pictures).length && !Object.keys(this.data.sessions || {}).length;
   }
 
+  get palette() {
+    return this.data.palette || (this.data.palette = { custom: [], hidden: [] });
+  }
+
+  setPalette(p) {
+    const c = cleanPalette(p);
+    const cur = this.palette;
+    if (JSON.stringify(c) === JSON.stringify(cur)) return;
+    this.data.palette = c;
+    this.save();
+  }
+
   _write() {
     this._keyIndex = null;
+    if (this.onWrite) setTimeout(() => this.onWrite(), 0);
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     let prev = null;
     try {
@@ -174,6 +199,7 @@ class ThemeStore {
     const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
     cur.name = file.name || cur.name;
     cur.session = file.session || cur.session;
+    if (file.size > 0) cur.size = file.size;
     if (text.trim()) cur.note = text;
     else delete cur.note;
     this._keepOrDrop(file.id, cur);
@@ -220,6 +246,7 @@ class ThemeStore {
       const cur = this.data.pictures[f.id] || { themes: [], name: f.name || '', session: f.session || '' };
       cur.name = f.name || cur.name;
       cur.session = f.session || cur.session;
+      if (f.size > 0) cur.size = f.size;
       if (on && cur.themes.indexOf(themeId) < 0) cur.themes = cur.themes.concat([themeId]);
       if (!on) cur.themes = cur.themes.filter((x) => x !== themeId);
       this._keepOrDrop(f.id, cur);
@@ -238,29 +265,86 @@ class ThemeStore {
     for (const [fid, p] of Object.entries(this.data.pictures)) {
       const live = byId.get(fid);
       if (live) {
-        if (live.name !== p.name || live.session !== p.session) {
+        if (live.name !== p.name || live.session !== p.session || (live.size > 0 && live.size !== p.size)) {
           p.name = live.name;
           p.session = live.session;
+          if (live.size > 0) p.size = live.size;
           touched = true;
         }
         continue;
       }
       const match = p.name && byKey.get(p.session + '/' + p.name);
       if (match && String(match.id) !== fid) {
-        const cur = this.data.pictures[match.id];
-        if (!cur) this.data.pictures[match.id] = p;
-        else {
-          // tagged in two places (e.g. on the Google copy and on kDrive): keep both
-          cur.themes = cur.themes.concat(p.themes.filter((t) => cur.themes.indexOf(t) < 0));
-          if (p.note && p.note !== cur.note) cur.note = cur.note ? cur.note + '\n' + p.note : p.note;
-        }
-        delete this.data.pictures[fid];
+        this._moveEntry(fid, match);
         moved++;
       }
     }
     if (moved) this.save();
     else if (touched) this._write(); // names only: no new timestamp, no upload needed
     return moved;
+  }
+
+  // the entry for an old id now belongs to this live file
+  _moveEntry(fid, live) {
+    const p = this.data.pictures[fid];
+    if (live.size > 0) p.size = live.size;
+    const cur = this.data.pictures[live.id];
+    if (!cur) this.data.pictures[live.id] = p;
+    else {
+      // tagged in two places (e.g. on the Google copy and on kDrive): keep both
+      cur.themes = cur.themes.concat(p.themes.filter((t) => cur.themes.indexOf(t) < 0));
+      if (p.note && p.note !== cur.note) cur.note = cur.note ? cur.note + '\n' + p.note : p.note;
+    }
+    delete this.data.pictures[fid];
+  }
+
+  // Reconnect after a lost or changed drive: for every tagged file whose id is no longer in the
+  // library, look for the same file (1: folder + name, 2: file name + size, only when exactly one fits).
+  // apply=false only reports. Files that are not found are never removed.
+  // Returns { total, live, byPath, bySize, unclear: [{id,name,session}], missing: [...] }
+  reconnect(allFiles, apply) {
+    const byId = new Map(allFiles.map((f) => [String(f.id), f]));
+    const byKey = new Map();
+    const byBase = new Map();
+    const base = (n) => String(n).split('/').pop();
+    for (const f of allFiles) {
+      byKey.set(f.session + '/' + f.name, f);
+      const k = base(f.name);
+      if (!byBase.has(k)) byBase.set(k, []);
+      byBase.get(k).push(f);
+    }
+    const r = { total: 0, live: 0, byPath: 0, bySize: 0, unclear: [], missing: [] };
+    const plan = [];
+    const taken = new Set();
+    for (const [fid, p] of Object.entries(this.data.pictures)) {
+      r.total++;
+      if (byId.has(fid)) {
+        r.live++;
+        continue;
+      }
+      const item = { id: fid, name: p.name || '(unknown name)', session: p.session || '' };
+      const hit = p.name && byKey.get(p.session + '/' + p.name);
+      if (hit) {
+        r.byPath++;
+        plan.push([fid, hit]);
+        continue;
+      }
+      const cands = (byBase.get(base(p.name || '')) || []).filter((f) => !this.data.pictures[f.id] && (!p.size || !f.size || f.size === p.size));
+      const sized = p.size > 0 ? cands.filter((f) => f.size === p.size) : [];
+      const pick = sized.length ? sized : cands;
+      if (p.name && pick.length === 1 && !taken.has(String(pick[0].id))) {
+        taken.add(String(pick[0].id));
+        r.bySize++;
+        plan.push([fid, pick[0]]);
+      } else if (p.name && pick.length > 0) r.unclear.push(item);
+      else r.missing.push(item);
+    }
+    if (apply && plan.length) {
+      this.snapshot('reconnect');
+      for (const [fid, live] of plan) this._moveEntry(fid, live);
+      this.save();
+    }
+    return r;
   }
 
   toText() {
@@ -324,6 +408,8 @@ class ThemeStore {
       if (!cur.trim()) this.data.sessions[key] = { name: x.name, note: x.note };
       else if (cur.indexOf(x.note) < 0) this.data.sessions[key] = { name: x.name || this.data.sessions[key].name, note: cur + '\n' + x.note };
     }
+    const pal = cleanPalette(d.palette);
+    this.data.palette = cleanPalette({ custom: this.palette.custom.concat(pal.custom), hidden: this.palette.hidden.concat(pal.hidden) });
     this.save();
     return { themesAdded, files };
   }
@@ -336,4 +422,4 @@ class ThemeStore {
   }
 }
 
-module.exports = { ThemeStore, normalize };
+module.exports = { ThemeStore, normalize, cleanPalette };
