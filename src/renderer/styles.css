@@ -486,3 +486,12 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 .fold-sum { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .brand-txt b[data-action] { cursor: help; }
 .brand-txt b[data-action]:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+
+/* scrollbars: slim, dark, rounded — instead of the white macOS default */
+:root { color-scheme: dark; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: #3a3d44; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; min-height: 40px; }
+::-webkit-scrollbar-thumb:hover { background: #575b64; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:active { background: var(--accent); border: 2px solid transparent; background-clip: padding-box; }

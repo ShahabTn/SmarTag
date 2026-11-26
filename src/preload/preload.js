@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('api', {
 
   setTheme: (categoryId, fileIds, on) => call('theme:set', { categoryId, fileIds, on }),
   setNote: (fileId, text) => call('note:set', { fileId, text }),
+  setNoteNow: (fileId, text) => ipcRenderer.sendSync('note:setNow', { fileId, text }),
   removeRoot: (id) => call('roots:remove', { id }),
   addRootFromMac: () => call('roots:addFromMac'),
   addRoots: (items) => call('roots:addMany', { items }),

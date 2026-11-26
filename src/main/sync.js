@@ -46,6 +46,7 @@ class RemoteSync {
   // returns 'downloaded' | 'uploaded' | 'same' | 'none' | 'offline'
   async start() {
     this._status('syncing', `Checking themes in ${this.label}…`);
+    const before = this.store.data.updatedAt || 0; // to notice tags you make while this check runs
     let remote;
     try {
       remote = await this._findRemote();
@@ -69,6 +70,14 @@ class RemoteSync {
       return 'none';
     }
     const local = this.store.data.updatedAt || 0;
+    if (local !== before && rd.updatedAt > before) {
+      // you tagged something during the check AND the other side is newer: keep both
+      // (same as "Add to my tags": nothing is removed, a copy is saved first)
+      this.store.mergeJson(remote.text);
+      await this.saveNow().catch(() => {});
+      this._status('ok', `Themes combined with ${this.label}`);
+      return 'downloaded';
+    }
     if (rd.updatedAt > local || (this.store.isEmpty && local === 0)) {
       this.store.replaceWith(remote.text, 'download');
       this._status('ok', `Themes loaded from ${this.label}`);

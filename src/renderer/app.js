@@ -1193,7 +1193,7 @@
         ? `<table class="cmp-table ${cls}"><thead><tr>${cols.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows
             .slice(0, MAX)
             .map((row) => `<tr>${row.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`)
-            .join('')}</tbody></table>${rows.length > MAX ? `<div class="hint">… and ${rows.length - MAX} more (all are in the export)</div>` : ''}`
+            .join('')}</tbody></table>${rows.length > MAX ? `<div class="hint">… and ${rows.length - MAX} more not shown</div>` : ''}`
         : '';
     return `
     <div class="cmp-chips">
@@ -1865,6 +1865,18 @@
       toast('Note not saved: ' + err.message, true);
     }
   }
+
+  // closing the window or quitting: save notes still waiting for their 0.7 s pause
+  window.addEventListener('beforeunload', () => {
+    for (const [id, text] of Object.entries(S.noteDraft || {})) {
+      clearTimeout(noteTimers[id]);
+      try {
+        api.setNoteNow(Number(id), text);
+      } catch (e) {
+        /* nothing more we can do while closing */
+      }
+    }
+  });
 
   function insertAtCursor(el, text) {
     const a = el.selectionStart != null ? el.selectionStart : el.value.length;

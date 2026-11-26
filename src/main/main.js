@@ -125,6 +125,14 @@ function startLibrary() {
   return true;
 }
 
+// Restart the library after folders changed: finish pending saves of the old one first,
+// and stop its background preview loading, so nothing old runs next to the new one.
+async function restartLibrary() {
+  if (sync) await sync.flush();
+  prefetchGen++;
+  return startLibrary();
+}
+
 // Google Drive as the library (e.g. if kDrive is not available). Same themes and notes:
 // files are matched by session folder + file name. Changes stay on this Mac and are
 // uploaded to kDrive the next time you switch back.
@@ -360,7 +368,7 @@ handle('roots:addFromMac', async () => {
     }
   }
   saveConfig();
-  startLibrary();
+  await restartLibrary();
   return { added, failed };
 });
 
@@ -370,16 +378,15 @@ handle('roots:addMany', async ({ items }) => {
     if (!config.roots.some((x) => x.id === Number(it.id))) config.roots.push({ id: Number(it.id), path: it.path || '' });
   }
   saveConfig();
-  startLibrary();
+  await restartLibrary();
   return true;
 });
 
 handle('roots:remove', async ({ id }) => {
   if (config.roots.length <= 1) throw new Error('Keep at least one folder.');
-  if (sync) await sync.flush();
   config.roots = config.roots.filter((r) => r.id !== Number(id));
   saveConfig();
-  startLibrary();
+  await restartLibrary();
   return true;
 });
 
@@ -459,6 +466,16 @@ handle('lib:refreshSession', async ({ id }) => {
 
 handle('theme:set', async ({ categoryId, fileIds, on }) => needLib().setTheme(categoryId, fileIds, on));
 handle('note:set', async ({ fileId, text }) => needLib().setNote(fileId, text));
+// the window is closing with a note still being typed: save it right away (synchronous)
+ipcMain.on('note:setNow', (e, { fileId, text }) => {
+  try {
+    if (lib) lib.setNote(fileId, text);
+    e.returnValue = true;
+  } catch (err) {
+    console.error('[SmarTag] note:setNow', err);
+    e.returnValue = false;
+  }
+});
 handle('theme:create', async ({ name, color }) => needLib().createTheme(name, color));
 handle('theme:update', async ({ id, name, color }) => needLib().updateTheme(id, { name, color }));
 handle('theme:delete', async ({ id }) => needLib().deleteTheme(id));
@@ -493,7 +510,9 @@ handle('backup:export', async () => {
 
 handle('export:report', async ({ format }) => {
   if (!lib || !store) throw new Error('Not connected yet.');
-  const rows = report.buildRows({ sessions: lib.data.sessions, files: lib.data.files, roots: config.roots, store });
+  const snap = lib.snapshot(); // themes + notes already matched to each file, as shown in the window
+  const roots = config.source === 'google' ? (config.groots || []).map((r) => ({ id: numId(r.gid), path: r.path })) : config.roots;
+  const rows = report.buildRows({ sessions: lib.data.sessions, files: snap.files, roots, store });
   if (!rows.length) throw new Error('Nothing is tagged or noted yet.');
   const day = new Date().toISOString().slice(0, 10);
   const out = await saveDocument(format, `SmarTag export ${day}`, 'Export your tags and notes', {
@@ -649,14 +668,14 @@ handle('groots:add', async ({ gid, path: p }) => {
   config.groots = config.groots || [];
   if (!config.groots.some((r) => r.gid === gid)) config.groots.push({ gid, path: p });
   saveConfig();
-  if (config.source === 'google') startLibrary();
+  if (config.source === 'google') await restartLibrary();
   return true;
 });
 
 handle('groots:remove', async ({ gid }) => {
   config.groots = (config.groots || []).filter((r) => r.gid !== gid);
   saveConfig();
-  if (config.source === 'google') startLibrary();
+  if (config.source === 'google') await restartLibrary();
   return true;
 });
 

@@ -9,8 +9,9 @@ function buildRows({ sessions, files, roots, store }) {
     const base = rootPath.get(s.rootId) || '';
     const folder = s.id === s.rootId ? base : (base ? base + ' / ' : '') + s.name;
     for (const f of files[s.id] || []) {
-      const themes = store.tagsOf(f.id).map((id) => themeName.get(id)).filter(Boolean);
-      const note = store.noteOf(f.id);
+      // f.categories / f.note: already matched (Google Drive copy: by folder + file name)
+      const themes = (f.categories || store.tagsOf(f.id)).map((id) => themeName.get(id)).filter(Boolean);
+      const note = f.note !== undefined ? f.note : store.noteOf(f.id);
       if (!themes.length && !note) continue;
       rows.push({
         folder: f.sub ? folder + ' / ' + f.sub.split('/').join(' / ') : folder,

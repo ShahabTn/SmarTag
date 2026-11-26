@@ -352,6 +352,8 @@ const assert = require('assert');
   await page.click('[data-action=open-settings]'); // redraws everything
   await page.waitForSelector('.stabs');
   assert.strictEqual(await page.evaluate(() => document.querySelector('.side-scroll').scrollTop), sideTop, 'left column did not jump to the top');
+  await page.screenshot({ path: shots + '/34-scrollbar.png', clip: { x: 0, y: 0, width: 300, height: 520 } });
+  assert.strictEqual(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSession('03_260216');
 

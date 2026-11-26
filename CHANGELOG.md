@@ -1,5 +1,13 @@
 # SmarTag — changes
 
+## 0.13.2 — code check
+- Fix: a note typed in the last moment before closing the window or quitting is now saved (it waited 0.7 s and could be lost).
+- Fix: tags you make while SmarTag compares with kDrive at start-up are kept even if kDrive's file is newer — both are combined (nothing removed, copy saved first). Test: test/sync.test.js.
+- Fix: adding or removing folders now finishes pending saves and stops the old background preview loading before the library restarts (no double loading, no late save of older themes).
+- Fix: PDF / Word / Excel export in Google Drive copy mode now includes tags made in kDrive mode (matched by folder + file name) and the right folder names.
+- Slim dark scrollbars everywhere instead of the white macOS default.
+- Backup check: removed a leftover hint about an export that no longer exists.
+
 ## 0.13.1
 - Fix: the left column no longer jumps back to the top when the window is redrawn (background refresh, saving, previews, messages). Scrollable picking lists in Settings and the shortcuts list keep their place too.
 
