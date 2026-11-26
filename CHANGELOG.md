@@ -1,5 +1,9 @@
 # SmarTag — changes
 
+## 0.14.5
+- Video speed: one key per speed — **Shift+0 = 1×**, Shift+2 = 1.5×, Shift+3 = 2× (Shift+1 removed).
+- Shortcut list checked against the code: right-click note text updated (opens locked, click the lock to edit); video hint updated.
+
 ## 0.14.4
 - Fix: with a session note open, right-clicking another session now switches straight to that session's note (before, you had to press Esc first).
 

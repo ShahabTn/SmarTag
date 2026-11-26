@@ -752,7 +752,7 @@
       ['⌘Z', 'Undo the last tagging'],
       ['Esc', 'Close / clear the selection'],
       ['Click free space on the left', 'Start page'],
-      ['Right-click a session (left)', 'Its note — type anything, Esc closes'],
+      ['Right-click a session (left)', 'Its note — opens locked, click the lock to edit, Esc closes'],
     ]],
     ['Pictures grid', [
       ['Click picture', 'Select / unselect'],
@@ -778,7 +778,7 @@
       ['Space', 'Play / pause'],
       ['← →', '5 seconds back / forward'],
       ['Shift + ← →', 'Previous / next item'],
-      ['Shift + 0 · Shift + 1', 'Normal speed 1×'],
+      ['Shift + 0', 'Normal speed 1×'],
       ['Shift + 2', 'Speed 1.5×'],
       ['Shift + 3', 'Speed 2×'],
       ['S', 'Next speed (1× → 1.5× → 2×)'],
@@ -1740,7 +1740,7 @@
           return isVid(f) ? notesHtml + themesHtml : themesHtml + notesHtml;
         })()}
         <div class="hint" style="margin-top:8px">${isVid(f)
-          ? 'Space play/pause · ← → 5 s back/forward · Shift+← → previous/next item · Shift+0 or Shift+1 = 1× · Shift+2 = 1.5× · Shift+3 = 2× · S = next speed · times like 01:28:00 in notes = jump · 1–9 (1 2 = 12) or T = tag · ⌘Z undo · Esc close'
+          ? 'Space play/pause · ← → 5 s back/forward · Shift+← → previous/next item · Shift+0 = 1× · Shift+2 = 1.5× · Shift+3 = 2× · S = next speed · times like 01:28:00 in notes = jump · 1–9 (1 2 = 12) or T = tag · ⌘Z undo · Esc close'
           : '← → previous/next · + − zoom · 0 fit · wheel/pinch zoom · double-click 2.5× · drag = move · 1–9 (1 2 = 12) or T = tag · R = copy themes from previous · ⌘Z undo · Esc close'}
           <button class="link" data-action="keys-open" style="display:block;margin-top:6px">⌨ All shortcuts (?)</button></div>
         <div class="vside-foot"><button class="btn small" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">» Hide panel</button></div>
@@ -2328,10 +2328,10 @@
         player.currentTime = Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? 5 : -5));
         return;
       }
-      if (player && e.shiftKey && /^Digit[0123]$/.test(e.code)) {
+      if (player && e.shiftKey && /^Digit[023]$/.test(e.code)) {
         e.preventDefault();
         const k = Number(e.code.slice(5));
-        setRate(k === 0 ? 1 : RATES[k - 1]); // Shift+0 = normal speed
+        setRate(k === 0 ? 1 : RATES[k - 1]); // Shift+0 = 1× · Shift+2 = 1.5× · Shift+3 = 2× (one key per speed)
         return;
       }
       if (player && (e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey) {

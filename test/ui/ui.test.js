@@ -72,7 +72,8 @@ const assert = require('assert');
   // every shortcut in one list
   await page.keyboard.press('?');
   await page.waitForSelector('.keys-pop');
-  assert.ok((await page.textContent('.keys-pop')).includes('Shift + 0 · Shift + 1') || (await page.locator('.keys-pop kbd:has-text("Shift + 1")').count()) === 1);
+  assert.strictEqual(await page.locator('.keys-pop kbd:text-is("Shift + 0")').count(), 1, 'Shift+0 = 1×');
+  assert.strictEqual(await page.locator('.keys-pop kbd:has-text("Shift + 1")').count(), 0, 'only one shortcut for 1×');
   await page.screenshot({ path: shots + '/0-shortcuts.png' });
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.keys-pop'));
@@ -288,6 +289,10 @@ const assert = require('assert');
   await page.keyboard.press('Shift+Digit2');
   await page.keyboard.press('Shift+Digit0');
   assert.strictEqual(await page.evaluate(() => document.getElementById('player').playbackRate), 1, 'Shift+0 = 1×');
+  await page.keyboard.press('Shift+Digit2');
+  await page.keyboard.press('Shift+Digit1');
+  assert.strictEqual(await page.evaluate(() => document.getElementById('player').playbackRate), 1.5, 'Shift+1 no longer changes the speed');
+  await page.keyboard.press('Shift+Digit0');
   // undo question appears in the viewer's top bar, next to Undo
   await page.click('.v-top [data-action=undo]');
   await page.waitForSelector('.v-top .undo-ask');
