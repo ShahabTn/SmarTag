@@ -1,7 +1,7 @@
 {
   "name": "smartag",
   "productName": "SmarTag",
-  "version": "0.16.3",
+  "version": "0.16.4",
   "description": "Tag, note and find your trading study pictures and videos in kDrive — without syncing them to your Mac.",
   "main": "src/main/main.js",
   "scripts": {

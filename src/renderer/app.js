@@ -3328,10 +3328,39 @@
 
   // ---------- start ----------
 
+  // while kDrive is read, many progress messages arrive; redrawing for each one stops a trackpad's
+  // momentum scrolling. At most one redraw every 300 ms (and always one for the last message).
+  let progTimer = null;
+  let progLast = 0;
   api.onProgress((p) => {
     S.progress = p.step === 'done' ? null : p;
-    render();
+    const wait = progLast + 300 - Date.now();
+    if (p.step === 'done' || wait <= 0) {
+      clearTimeout(progTimer);
+      progTimer = null;
+      progLast = Date.now();
+      return render();
+    }
+    if (!progTimer)
+      progTimer = setTimeout(() => {
+        progTimer = null;
+        progLast = Date.now();
+        render();
+      }, wait);
   });
+  // the footer and the thin edge of the left column also scroll the list (the mouse is often there)
+  document.addEventListener(
+    'wheel',
+    (e) => {
+      const side = e.target.closest && e.target.closest('aside.side');
+      if (!side || e.target.closest('.side-scroll') || e.ctrlKey) return;
+      const sc = side.querySelector('.side-scroll');
+      if (!sc) return;
+      sc.scrollTop += e.deltaY;
+      e.preventDefault();
+    },
+    { passive: false }
+  );
   // pictures: wheel or pinch zooms where the mouse is; drag moves; double-click zooms in / back
   document.addEventListener(
     'wheel',

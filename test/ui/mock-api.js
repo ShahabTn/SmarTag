@@ -198,7 +198,7 @@
     compareResult: async (id) => G.results[id] || null,
     exportCompare: async (id, f) => '/Users/me/Documents/SmarTag backup check.' + f,
     onCompareProgress: (cb) => (cmpCb = cb),
-    onProgress: (cb) => (progressCb = cb),
+    onProgress: (cb) => ((progressCb = cb), (window.__emitProgress = cb)),
     onQueue: () => {},
   };
 })();

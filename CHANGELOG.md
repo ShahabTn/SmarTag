@@ -1,5 +1,11 @@
 # SmarTag — changes
 
+## 0.16.4 — smoother scrolling in the left column
+- The footer (Refresh / Settings / status) and the thin resize edge of the left column now also scroll the list. Before, scrolling with the mouse over them did nothing, which felt like the list "sticking".
+- While kDrive is being read, the window is redrawn at most about 3 times a second instead of for every progress message — a redraw stops a trackpad's momentum scrolling.
+- The left column's content is never squeezed (the column scrolls instead); scrolling no longer chains to the page behind it; the resize edge is narrower so it does not cover the scrollbar.
+- Tests: wheel over the footer scrolls the list; 40 progress messages cause fewer than 8 redraws.
+
 ## 0.16.3
 - Themes page: always **3 columns** (2 only in a very narrow window).
 

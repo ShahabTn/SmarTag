@@ -393,6 +393,16 @@ const assert = require('assert');
   await page.click('[data-action=open-settings]'); // redraws everything
   await page.waitForSelector('.stabs');
   assert.strictEqual(await page.evaluate(() => document.querySelector('.side-scroll').scrollTop), sideTop, 'left column did not jump to the top');
+  // the mouse over the footer (Refresh / Settings) also scrolls the list
+  await page.evaluate(() => (document.querySelector('.side-scroll').scrollTop = 0));
+  const foot = await page.locator('.side-foot, .side > :last-child').last().boundingBox();
+  await page.mouse.move(foot.x + 20, foot.y + 6);
+  await page.mouse.wheel(0, 120);
+  await page.waitForFunction(() => document.querySelector('.side-scroll').scrollTop > 20);
+  // a burst of progress messages redraws at most a few times
+  await page.evaluate(() => { window.__renders = 0; const o = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'); new MutationObserver(() => window.__renders++).observe(document.getElementById('root'), { childList: true }); });
+  await page.evaluate(async () => { for (let i = 0; i < 40; i++) { window.__emitProgress && window.__emitProgress({ step: 'pictures', name: 'x' + i, done: i, total: 40 }); await new Promise((r) => setTimeout(r, 10)); } });
+  assert.ok((await page.evaluate(() => window.__renders)) < 8, 'progress does not redraw 40 times');
   await page.screenshot({ path: shots + '/34-scrollbar.png', clip: { x: 0, y: 0, width: 300, height: 520 } });
   assert.strictEqual(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
   await page.setViewportSize({ width: 1440, height: 900 });

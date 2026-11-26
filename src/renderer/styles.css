@@ -21,7 +21,8 @@ input { font: inherit; }
 .app { display: flex; height: 100%; }
 .side { width: 260px; flex: none; position: relative; background: var(--panel); border-right: 1px solid var(--line);
   display: flex; flex-direction: column; min-height: 0; }
-.side-scroll { flex: 1; overflow-y: auto; padding: 16px 10px; display: flex; flex-direction: column; gap: 18px; }
+.side-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 16px 10px; display: flex; flex-direction: column; gap: 18px; }
+.side-scroll > * { flex: none; } /* never squeezed: the column scrolls instead */
 .brand { padding: 0 8px; display: flex; align-items: center; gap: 12px; } /* like Vira / Ledger: big logo left, name + line right */
 .brand .brand-logo { width: 60px; height: 60px; margin: 0; flex: none; }
 .brand-txt { min-width: 0; display: flex; flex-direction: column; }
@@ -394,7 +395,7 @@ ol.how { margin: 0; padding-left: 20px; color: #c9cbd0; line-height: 1.7; font-s
 .side .nav .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* resizable left column */
-.side-grip { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: col-resize; z-index: 5; }
+.side-grip { position: absolute; top: 0; right: -6px; width: 6px; height: 100%; cursor: col-resize; z-index: 5; }
 .side-grip::after { content: ''; position: absolute; top: 50%; left: 2px; width: 4px; height: 48px; margin-top: -24px; border-radius: 2px; background: #3a3c41; }
 .side-grip:hover::after, body.resizing .side-grip::after { background: var(--accent); }
 body.resizing { cursor: col-resize; user-select: none; }
