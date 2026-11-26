@@ -1,8 +1,11 @@
 # SmarTag — changes
 
+## 0.12.2
+- Name **SmarTag** in brand gold, no point after it (new logo stays).
+
 ## 0.12.1
 - **New logo** (brand “One line, one gold point”): ivory tag line, gold point as the eyelet, ink background. App icon (Dock / Applications), logo in the left column and on the first-start screen, README header.
-- Wordmark **SmarTag.** with the gold point; accent colour now brand gold `#E8B94A`.
+- Name **SmarTag** in brand gold `#E8B94A` (no point); accent colour is the same gold.
 - Brand files (SVG, PNG, favicon, colours) in `docs/brand/`.
 
 ## 0.12.0

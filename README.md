@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/brand/svg/smartag-rounded.svg" width="112" alt="SmarTag logo"></p>
 
-<h1 align="center">SmarTag<span>.</span></h1>
+<h1 align="center">SmarTag</h1>
 
 <p align="center"><i>One line, one gold point — your pictures get meaning.</i></p>
 

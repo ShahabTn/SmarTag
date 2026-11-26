@@ -349,7 +349,7 @@
         ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
       </div>`;
     }
-    return `<div class="setup"><div class="setup-in"><h1><img src="logo.svg" alt="" class="logo big"><span class="wm">SmarTag<i>.</i></span></h1><div class="steps">${steps}</div>${body}</div></div>`;
+    return `<div class="setup"><div class="setup-in"><h1><img src="logo.svg" alt="" class="logo big"><span class="wm">SmarTag</span></h1><div class="steps">${steps}</div>${body}</div></div>`;
   }
 
   // ----- main app -----
@@ -515,7 +515,7 @@
     <aside class="side" style="width:${sideWidth()}px">
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
       <div class="side-scroll">
-        <div class="brand" title="Start page (or click any free space here)"><b><img src="logo.svg" alt="" class="logo"><span class="wm">SmarTag<i>.</i></span></b>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}<span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span></div>
+        <div class="brand" title="Start page (or click any free space here)"><b><img src="logo.svg" alt="" class="logo"><span class="wm">SmarTag</span></b>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}<span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span></div>
         ${sessionsBlock}
         <div class="sec">
           <div class="sec-head">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>
