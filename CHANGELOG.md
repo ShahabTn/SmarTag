@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.13.1
+- Fix: the left column no longer jumps back to the top when the window is redrawn (background refresh, saving, previews, messages). Scrollable picking lists in Settings and the shortcuts list keep their place too.
+
 ## 0.13.0
 - **15 theme colours** (new: red, sky blue, indigo, sand, magenta).
 - Click the gold **SmarTag** name (top left) to see all your shortcuts. The logo and free space in the left column still go to the start page.

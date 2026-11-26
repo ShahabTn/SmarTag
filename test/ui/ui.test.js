@@ -344,6 +344,17 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.card').count(), 1);
   await page.fill('#search', '');
 
+  // --- the left column keeps its scroll position when the window is redrawn ---
+  await page.setViewportSize({ width: 1440, height: 520 });
+  await page.evaluate(() => (document.querySelector('.side-scroll').scrollTop = 9999));
+  const sideTop = await page.evaluate(() => document.querySelector('.side-scroll').scrollTop);
+  assert.ok(sideTop > 50, 'left column can scroll');
+  await page.click('[data-action=open-settings]'); // redraws everything
+  await page.waitForSelector('.stabs');
+  assert.strictEqual(await page.evaluate(() => document.querySelector('.side-scroll').scrollTop), sideTop, 'left column did not jump to the top');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSession('03_260216');
+
   // --- session groups in the left column ---
   assert.deepStrictEqual(await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent)), ['Sessions 01–10', 'Videos'], 'automatic groups of 10');
   await page.click('.ghead:has-text("Sessions 01–10")');

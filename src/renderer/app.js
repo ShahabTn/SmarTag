@@ -209,6 +209,11 @@
     const playing = document.getElementById('player');
     const vside = document.querySelector('.v-side');
     const vsideScroll = vside ? vside.scrollTop : 0;
+    // keep the scroll position of the left column and of scrollable lists across the redraw
+    const keep = ['.side-scroll', '.gpicklist', '.keys-pop'].map((sel) => {
+      const el = document.querySelector(sel);
+      return [sel, el ? el.scrollTop : 0];
+    });
 
     let html = '';
     if (S.mode === 'loading') html = '<div class="center-msg">Loading…</div>';
@@ -219,6 +224,10 @@
 
     const c2 = document.getElementById('content');
     if (c2) c2.scrollTop = scroll;
+    keep.forEach(([sel, top]) => {
+      const el = top && document.querySelector(sel);
+      if (el) el.scrollTop = top;
+    });
     // put the same video element back (keeps playing), or create it for a new video
     const slot = document.getElementById('vidslot');
     if (slot) {
