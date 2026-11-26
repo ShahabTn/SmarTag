@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.16.2 — themes page uses the whole width
+- The themes list takes the left, wide part of the page (as many columns as fit); "New theme name" with its colours and the *Theme colours* editor sit in a panel on the right. On a narrow window the panel moves above the list.
+
 ## 0.16.1 — themes page more compact
 - Themes are now **3 per row, one line each** (colour dot, name, picture count). Point at a theme (or click its name) and the count turns into the eye (show/hide) and the trash icon; hidden themes are faded with a crossed-out eye. Delete still asks first, and picking a colour opens a full-width row. About 30 px per theme instead of 85 px.
 - The "New theme name" box is unchanged.

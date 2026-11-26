@@ -1081,17 +1081,23 @@
       })
       .join('');
     return `
-    <div class="panel">
-      <label class="field">New theme name
-        <input id="newName" data-focus="newName" value="${esc(S.newName)}" placeholder="e.g. FVG, Order block, London open" autocomplete="off">
-      </label>
-      <div class="row"><span class="hint" style="margin-right:4px">Color</span>${sw}</div>
-      <div class="row"><button class="btn primary" data-action="add-theme" ${S.busy ? 'disabled' : ''}>Add theme</button>${S.formError ? `<span class="err">${esc(S.formError)}</span>` : ''}</div>
-    </div>
-    ${renderPaletteEditor()}
-    <div class="sec-head" style="padding:0;max-width:760px"><span>YOUR THEMES · click the dot to change colour · type to rename</span></div>
-    ${cards ? `<div class="tgrid">${cards}</div>` : '<div class="hint">No themes yet.</div>'}
-    <div class="hint" style="max-width:760px">The eye (shown when you point at a theme) hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>`;
+    <div class="mg">
+      <div class="mg-list">
+        <div class="sec-head" style="padding:0"><span>YOUR THEMES · ${cats().length} · click the dot to change colour · type to rename</span></div>
+        ${cards ? `<div class="tgrid">${cards}</div>` : '<div class="hint">No themes yet.</div>'}
+        <div class="hint">The eye (shown when you point at a theme) hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>
+      </div>
+      <aside class="mg-side">
+        <div class="panel">
+          <label class="field">New theme name
+            <input id="newName" data-focus="newName" value="${esc(S.newName)}" placeholder="e.g. FVG, Order block, London open" autocomplete="off">
+          </label>
+          <div class="row"><span class="hint" style="margin-right:4px">Color</span>${sw}</div>
+          <div class="row"><button class="btn primary" data-action="add-theme" ${S.busy ? 'disabled' : ''}>Add theme</button>${S.formError ? `<span class="err">${esc(S.formError)}</span>` : ''}</div>
+        </div>
+        ${renderPaletteEditor()}
+      </aside>
+    </div>`;
   }
 
   function gsyncText() {
