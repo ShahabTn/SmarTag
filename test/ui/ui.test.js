@@ -151,6 +151,8 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.panel:not(.pal-ed) .sw').count(), 15, '15 theme colours');
   const lay = await page.evaluate(() => { const a = document.querySelector('.mg-list').getBoundingClientRect(); const b = document.querySelector('.mg-side').getBoundingClientRect(); return { listX: a.x, sideX: b.x, listR: a.right }; });
   assert.ok(lay.sideX >= lay.listR, 'new theme + colours sit on the right of the list');
+  const cols = await page.evaluate(() => getComputedStyle(document.querySelector('.tgrid')).gridTemplateColumns.split(' ').length);
+  assert.strictEqual(cols, 3, 'three theme columns');
   await page.fill('#newName', 'FVG');
   await page.click('[data-action=add-theme]');
   await page.waitForSelector('.nav:has-text("FVG")');

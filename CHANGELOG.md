@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.16.3
+- Themes page: always **3 columns** (2 only in a very narrow window).
+
 ## 0.16.2 — themes page uses the whole width
 - The themes list takes the left, wide part of the page (as many columns as fit); "New theme name" with its colours and the *Theme colours* editor sit in a panel on the right. On a narrow window the panel moves above the list.
 
