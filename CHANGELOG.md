@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.14.2
+- Note window tidier: no *Open session* button, narrower, only as tall as the note; small footer with the lock and “Locked” / “✓ Saved”. Empty notes show one grey line “No note yet” (they wrongly used the big dotted empty-page box).
+
 ## 0.14.1
 - **Notes open locked (reading)**: plain text, nothing to type into. Click the lock to edit (gold frame, cursor in the text, saves while you type); click it again, press Esc or close the window to lock. Same for top-category notes in Settings.
 - The note box at the top of the session page is gone — session notes live in the right-click window.

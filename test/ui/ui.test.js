@@ -359,7 +359,9 @@ const assert = require('assert');
 
   // --- notes for a session: right-click in the left column ---
   await page.click('.side .nav.sess[title^="03_260216"]', { button: 'right' });
-  await page.waitForSelector('.snote-pop .note-read.empty');
+  await page.waitForSelector('.snote-pop .note-read.nr-empty:has-text("No note yet")');
+  assert.strictEqual(await page.locator('.snote-pop [data-action=open-session]').count(), 0, 'no Open session button');
+  await page.screenshot({ path: shots + '/37-note-empty.png', clip: { x: 0, y: 140, width: 620, height: 160 } });
   assert.strictEqual(await page.locator('#sessNoteBox').count(), 0, 'opens locked: reading, nothing to type into');
   await page.click('.snote-pop .nlock');
   await page.waitForSelector('.snote-pop .nlock.unlocked');

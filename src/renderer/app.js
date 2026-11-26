@@ -679,7 +679,7 @@
     return `<button class="nlock ${open ? 'unlocked' : ''}" data-action="note-lock" data-key="${key}" aria-pressed="${open}" aria-label="${open ? 'Lock (stop editing)' : 'Unlock to edit'}" title="${open ? 'Editing — click to lock' : 'Locked — click to edit'}">${open ? UNLOCK_SVG : LOCK_SVG}</button>`;
   }
   function noteRead(text, empty) {
-    return text.trim() ? `<div class="note-read">${esc(text).replace(/\n/g, '<br>')}</div>` : `<div class="note-read empty">${empty}</div>`;
+    return text.trim() ? `<div class="note-read">${esc(text).replace(/\n/g, '<br>')}</div>` : `<div class="note-read nr-empty">${empty}</div>`; // not "empty": that class is the big empty-page box
   }
 
   function renderSessNotePop() {
@@ -691,9 +691,9 @@
     <div class="snote-pop" role="dialog" aria-label="Note for ${esc(s.name)}" style="top:${S.sessNote.top}px;left:${S.sessNote.left}px">
       <div class="snote-head"><span class="snmark">✎</span><b>Note · ${esc(s.name)}</b><button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
       ${S.noteUnlock === 'pop-' + s.id
-        ? `<textarea id="sessNoteBox" data-focus="snote-pop-${s.id}" data-sid="${s.id}" rows="${noteRows(text, 5, 14)}" placeholder="Anything about this session: topic, context, homework…">${esc(text)}</textarea>`
-        : noteRead(text, 'No note yet — click the lock to write one.')}
-      <div class="snote-foot">${noteLockBtn('pop-' + s.id)}<span class="hint" id="snoteState">${S.noteUnlock === 'pop-' + s.id ? st : 'Locked'}</span><span class="spacer"></span><button class="btn small" data-action="open-session" data-id="${s.id}">Open session</button></div>
+        ? `<textarea id="sessNoteBox" data-focus="snote-pop-${s.id}" data-sid="${s.id}" rows="${noteRows(text, 4, 14)}" placeholder="Anything about this session: topic, context, homework…">${esc(text)}</textarea>`
+        : noteRead(text, 'No note yet')}
+      <div class="snote-foot">${noteLockBtn('pop-' + s.id)}<span class="hint" id="snoteState">${S.noteUnlock === 'pop-' + s.id ? st : 'Locked'}</span></div>
     </div>`;
   }
   function openSessNote(id, rowEl) {
@@ -1083,7 +1083,7 @@
           </div>
           <div class="cnote-wrap ${S.noteUnlock === 'cat-' + c.id ? 'editing' : ''}">${S.noteUnlock === 'cat-' + c.id
             ? `<textarea class="inp cnote" data-cat="${c.id}" data-field="note" data-focus="cnote-${c.id}" rows="${noteRows(c.note, 2, 8)}" placeholder="Note for this category (course, level, dates, goal…)" aria-label="Note for ${esc(c.name)}">${esc(c.note || '')}</textarea>`
-            : noteRead(c.note || '', 'No note — click the lock to write one.')}${noteLockBtn('cat-' + c.id)}</div>
+            : noteRead(c.note || '', 'No note yet')}${noteLockBtn('cat-' + c.id)}</div>
           <div class="crule-folders">${chips || '<span class="hint">No folders yet — choose from your folders or add new ones from your Mac.</span>'}</div>
           ${picking ? `<div class="gpicklist">${roots.map((r) => {
             const other = cats.find((x) => x.id !== c.id && (x.rootIds || []).map(Number).indexOf(Number(r.id)) >= 0);
