@@ -1,5 +1,11 @@
 # SmarTag — changes
 
+## 0.14.3 — lighter
+- Big views (Untagged, a theme across all sessions, note search) build the first 240 pictures and add more while you scroll — instead of all ~1,900 at once. Measured with a library of your size: opening Untagged 205 → 61 ms, tagging there 289 → 44 ms, page elements 16,700 → 3,400. Select all, ← → in the large view and shift-click still cover every item.
+- Cards far off screen are not drawn by the browser.
+- Picture cache: keeps a running total instead of scanning the whole cache folder every 25 pictures (≈300,000 file checks during the first preload of 1,900 pictures).
+- Fix: Google Drive pictures in the cache were not counted, not removed by *Clear* and not kept under the limit — one shared cache now (src/main/cache.js, test/cache.test.js).
+
 ## 0.14.2
 - Note window tidier: no *Open session* button, narrower, only as tall as the note; small footer with the lock and “Locked” / “✓ Saved”. Empty notes show one grey line “No note yet” (they wrongly used the big dotted empty-page box).
 

@@ -11,6 +11,7 @@ const report = require('./report');
 const docs = require('./docs');
 const { GDrive, numId } = require('./gdrive');
 const compare = require('./compare');
+const { DiskCache } = require('./cache');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'kimg', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -36,6 +37,8 @@ let prefetchGen = 0;
 let quitting = false;
 let pendingToken = null;
 const backupDir = () => path.join(userDir(), 'Backups');
+let diskCache = null; // the picture cache, shared by the kDrive and Google clients
+const disk = () => diskCache || (diskCache = new DiskCache(path.join(userDir(), 'cache'), config.cacheLimitMB || 500));
 
 // ---------- settings ----------
 
@@ -81,6 +84,7 @@ function makeClient(token, driveId) {
     driveId,
     cacheDir: path.join(userDir(), 'cache'),
     cacheLimitMB: config.cacheLimitMB || 500,
+    disk: disk(),
   });
   let last = -1;
   client.queue.onChange = (n) => {
@@ -196,6 +200,7 @@ function googleClient({ forLibrary = false } = {}) {
       saveConfig();
     },
     cacheDir: forLibrary ? path.join(userDir(), 'cache') : null,
+    disk: forLibrary ? disk() : null,
     cacheLimitMB: config.cacheLimitMB || 500,
     resize: (buf, width) => {
       const im = nativeImage.createFromBuffer(buf);
@@ -482,18 +487,16 @@ handle('theme:create', async ({ name, color }) => needLib().createTheme(name, co
 handle('theme:update', async ({ id, name, color }) => needLib().updateTheme(id, { name, color }));
 handle('theme:delete', async ({ id }) => needLib().deleteTheme(id));
 
-handle('cache:info', async () => ({ bytes: kd ? await kd.cacheSize() : 0, limitMB: config.cacheLimitMB || 500, prefetch: config.prefetch !== false }));
+handle('cache:info', async () => ({ bytes: await disk().size(), limitMB: config.cacheLimitMB || 500, prefetch: config.prefetch !== false }));
 handle('cache:clear', async () => {
-  if (kd) await kd.clearCache();
+  await disk().clear();
   return true;
 });
 handle('cache:setLimit', async ({ mb }) => {
   config.cacheLimitMB = Math.max(50, Math.min(5000, Number(mb) || 500));
   saveConfig();
-  if (kd) {
-    kd.cacheLimit = config.cacheLimitMB * 1024 * 1024;
-    await kd.pruneCache();
-  }
+  disk().setLimitMB(config.cacheLimitMB);
+  await disk().prune();
   return config.cacheLimitMB;
 });
 

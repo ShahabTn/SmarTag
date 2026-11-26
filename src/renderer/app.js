@@ -36,6 +36,8 @@
     noteQ: '',
     sessNote: null, // { id, top, left }: the small note window opened by right-clicking a session
     sessDraft: {}, // session notes being typed
+    renderLimit: 240, // big views: how many cards are built (more while scrolling)
+    limitKey: '',
     noteUnlock: null, // which note is open for editing ('pop-ID', 'inline-ID', 'cat-ID'); all others are locked = reading
     progress: null,
     busy: false,
@@ -236,6 +238,7 @@
       const el = top && document.querySelector(sel);
       if (el) el.scrollTop = top;
     });
+    watchMore();
     // put the same video element back (keeps playing), or create it for a new video
     const slot = document.getElementById('vidslot');
     if (slot) {
@@ -620,13 +623,31 @@
       sub = `${plural(total, 'item')} from ${plural(groups.length, 'session')} · oldest first`;
     }
 
+    // big views (Untagged, a theme across all sessions…): build the first PAGE cards, more while scrolling.
+    // Everything else (⌘A, ← → in the large view, shift-click) still works on all items.
+    const viewKey = [S.view, S.sid, S.tids.join('+'), S.noteQ].join('|');
+    if (viewKey !== S.limitKey) {
+      S.limitKey = viewKey;
+      S.renderLimit = PAGE;
+    }
+    let budget = S.renderLimit;
+    const shown = [];
+    for (const g of groups) {
+      if (budget <= 0) break;
+      const part = g.files.slice(0, budget);
+      budget -= part.length;
+      shown.push({ head: g.head, files: part });
+    }
+    const hidden = total - (S.renderLimit - Math.max(0, budget));
+
     let body;
     if (!groups.length || !total) {
       body = `<div class="empty">${S.view === 'session' ? (S.snap.sessions.length ? 'Nothing in this session.' : 'No sessions found in this folder.<br><br><button class="btn primary" data-action="change-folder">Change folder</button>') : 'Nothing here yet.'}</div>`;
     } else {
-      body = groups
+      body = shown
         .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span></div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
         .join('');
+      if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
     }
     if (S.view === 'notes') {
       const q = S.noteQ.toLowerCase();
@@ -1943,6 +1964,26 @@
       st.loading = false;
       render();
     }
+  }
+
+  // ---------- big views: more cards while scrolling ----------
+  const PAGE = 240;
+  let moreObserver = null;
+  function watchMore() {
+    if (moreObserver) moreObserver.disconnect();
+    const el = document.getElementById('moreSentinel');
+    const root = document.getElementById('content');
+    if (!el || !root || typeof IntersectionObserver === 'undefined') return;
+    moreObserver = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        moreObserver.disconnect();
+        S.renderLimit += PAGE;
+        render();
+      },
+      { root, rootMargin: '0px 0px 1200px 0px' } // start well before the end: no waiting
+    );
+    moreObserver.observe(el);
   }
 
   // ---------- notes ----------

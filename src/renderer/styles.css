@@ -542,3 +542,7 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 .cnote-wrap { display: flex; gap: 8px; align-items: flex-start; }
 .cnote-wrap .note-read { background: #0f1013; border: 1px solid #2a2c31; border-radius: 8px; padding: 8px 10px; }
 .cnote-wrap.editing .cnote { border-color: var(--accent); }
+
+/* big views: the browser skips layout and painting of cards far off screen */
+.grid .card { content-visibility: auto; contain-intrinsic-size: auto 270px; }
+.more-sentinel { text-align: center; color: var(--muted); font-size: 13px; padding: 18px 0 28px; }

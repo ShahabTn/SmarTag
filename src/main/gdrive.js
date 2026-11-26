@@ -16,6 +16,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { DiskCache } = require('./cache');
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const WRITE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -47,6 +48,7 @@ class GDrive {
     cacheDir = null,
     cacheLimitMB = 500,
     resize = null, // (buffer, width) => jpeg buffer; Electron's nativeImage in the app
+    disk = null, // the shared picture cache (cache.js)
   } = {}) {
     this.clientId = clientId;
     this.clientSecret = clientSecret;
@@ -58,7 +60,7 @@ class GDrive {
     this.apiBase = apiBase.replace(/\/$/, '');
     this.thumbHosts = thumbHosts;
     this.cacheDir = cacheDir;
-    this.cacheLimit = cacheLimitMB * 1024 * 1024;
+    this.disk = disk || (cacheDir ? new DiskCache(cacheDir, cacheLimitMB) : null);
     this.resize = resize;
     this.driveId = 'google';
     this.idmap = new Map(); // number -> { gid, thumb }
@@ -441,6 +443,7 @@ class GDrive {
       if (file) {
         await fs.promises.mkdir(path.dirname(file), { recursive: true });
         await fs.promises.writeFile(file, buf);
+        if (this.disk) this.disk.noteWrite(buf.length);
       }
       return { buffer: buf, type: 'image/jpeg' };
     })().finally(() => this.inflight.delete(key));

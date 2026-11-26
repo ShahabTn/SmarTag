@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { DiskCache } = require('./cache');
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|heic|heif|tiff?)$/i;
 const VIDEO_EXT = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
@@ -100,16 +101,15 @@ class RateQueue {
 }
 
 class KDrive {
-  constructor({ token, driveId, baseUrl = 'https://api.infomaniak.com', cacheDir, cacheLimitMB = 500, perMinute = 240, fetchImpl } = {}) {
+  constructor({ token, driveId, baseUrl = 'https://api.infomaniak.com', cacheDir, cacheLimitMB = 500, perMinute = 240, fetchImpl, disk } = {}) {
     this.token = token;
     this.driveId = driveId;
     this.baseUrl = baseUrl.replace(/\/$/, '');
     this.cacheDir = cacheDir;
-    this.cacheLimit = cacheLimitMB * 1024 * 1024;
     this.fetch = fetchImpl || globalThis.fetch;
     this.queue = new RateQueue({ perMinute });
     this.inflight = new Map();
-    this.writesSincePrune = 0;
+    this.disk = disk || new DiskCache(cacheDir, cacheLimitMB); // shared with the Google client in the app
     this.limitSupported = true;
   }
 
@@ -400,71 +400,28 @@ class KDrive {
       const r = await this.request('GET', route.p, { query: route.q, raw: true, priority: route.pr });
       await fs.promises.mkdir(path.dirname(file), { recursive: true });
       await fs.promises.writeFile(file, r.buffer);
-      if (++this.writesSincePrune >= 25) {
-        this.writesSincePrune = 0;
-        this.pruneCache().catch(() => {});
-      }
+      this.disk.noteWrite(r.buffer.length);
       return r;
     })().finally(() => this.inflight.delete(key));
     this.inflight.set(key, p);
     return p;
   }
 
-  async pruneCache() {
-    const files = [];
-    for (const kind of ['thumb', 'grid', 'preview']) {
-      const dir = path.join(this.cacheDir, kind);
-      let names = [];
-      try {
-        names = await fs.promises.readdir(dir);
-      } catch (e) {
-        continue;
-      }
-      for (const n of names) {
-        const full = path.join(dir, n);
-        try {
-          const st = await fs.promises.stat(full);
-          files.push({ full, size: st.size, t: st.mtimeMs });
-        } catch (e) {
-          /* gone */
-        }
-      }
-    }
-    let total = files.reduce((a, f) => a + f.size, 0);
-    files.sort((a, b) => a.t - b.t);
-    for (const f of files) {
-      if (total <= this.cacheLimit) break;
-      await fs.promises.unlink(f.full).catch(() => {});
-      total -= f.size;
-    }
-    return total;
+  // the picture cache (see cache.js)
+  set cacheLimit(bytes) {
+    if (this.disk) this.disk.limit = bytes;
   }
-
-  async cacheSize() {
-    let total = 0;
-    for (const kind of ['thumb', 'grid', 'preview']) {
-      const dir = path.join(this.cacheDir, kind);
-      let names = [];
-      try {
-        names = await fs.promises.readdir(dir);
-      } catch (e) {
-        continue;
-      }
-      for (const n of names) {
-        try {
-          total += (await fs.promises.stat(path.join(dir, n))).size;
-        } catch (e) {
-          /* gone */
-        }
-      }
-    }
-    return total;
+  get cacheLimit() {
+    return this.disk ? this.disk.limit : 0;
   }
-
-  async clearCache() {
-    for (const kind of ['thumb', 'grid', 'preview']) {
-      await fs.promises.rm(path.join(this.cacheDir, kind), { recursive: true, force: true });
-    }
+  pruneCache() {
+    return this.disk.prune();
+  }
+  cacheSize() {
+    return this.disk.size();
+  }
+  clearCache() {
+    return this.disk.clear();
   }
 }
 
