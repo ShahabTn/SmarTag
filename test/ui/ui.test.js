@@ -359,8 +359,11 @@ const assert = require('assert');
 
   // --- notes for a session: right-click in the left column ---
   await page.click('.side .nav.sess[title^="03_260216"]', { button: 'right' });
-  await page.waitForSelector('.snote-pop #sessNoteBox');
-  assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'sessNoteBox', 'cursor is ready in the note');
+  await page.waitForSelector('.snote-pop .note-read.empty');
+  assert.strictEqual(await page.locator('#sessNoteBox').count(), 0, 'opens locked: reading, nothing to type into');
+  await page.click('.snote-pop .nlock');
+  await page.waitForSelector('.snote-pop .nlock.unlocked');
+  assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'sessNoteBox', 'unlocked: cursor is in the note');
   await page.keyboard.type('London liquidity sweeps');
   await page.keyboard.press('Enter');
   await page.keyboard.type('Homework: 5 examples');
@@ -373,11 +376,20 @@ const assert = require('assert');
   const tagsBefore = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').length);
   await page.keyboard.type(' 12');
   assert.strictEqual(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').length), tagsBefore);
+  // lock again: plain text to read
+  await page.click('.snote-pop .nlock');
+  await page.waitForSelector('.snote-pop .note-read:has-text("Homework: 5 examples 12")');
+  assert.strictEqual(await page.locator('#sessNoteBox').count(), 0);
+  await page.screenshot({ path: shots + '/36-session-note-locked.png' });
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.snote-pop'));
-  // the session page shows it under the title, and can edit it
+  // reopening: locked again
+  await page.click('.side .nav.sess[title^="03_260216"]', { button: 'right' });
+  await page.waitForSelector('.snote-pop .note-read:has-text("London liquidity sweeps")');
+  await page.keyboard.press('Escape');
+  // the session page has no note box at the top (notes: right-click only)
   await openSession('03_260216');
-  assert.match(await page.inputValue('#sessNoteInline'), /London liquidity sweeps\nHomework: 5 examples 12/);
+  assert.strictEqual(await page.locator('.snote-inline').count(), 0);
   // start page tile shows the first line; search finds it; All notes lists it
   await page.click('.side .brand', { position: { x: 30, y: 30 } });
   await page.waitForSelector('.stile:has-text("03_260216") .st-note:has-text("London liquidity sweeps")');
@@ -423,8 +435,11 @@ const assert = require('assert');
   await page.check('.gpicklist input[data-action=cat-toggle-root][data-id="100"]');
   await page.waitForSelector('.side .chead:has-text("Sessions 3")');
   await page.waitForSelector('.side .chead:has-text("Not in a category")');
+  assert.strictEqual(await page.locator('.crule textarea[data-field=note]').count(), 0, 'category note locked');
+  await page.click('.crule .cnote-wrap .nlock');
   await page.fill('.crule textarea[data-field=note]', 'Level 02-B · Jan–Mar 2026');
-  await page.locator('.crule textarea[data-field=note]').blur();
+  await page.click('.crule .cnote-wrap .nlock'); // lock = saved, reading
+  await page.waitForSelector('.crule .note-read:has-text("Level 02-B")');
   await page.waitForSelector('.side .chead:has-text("Sessions 3") .snmark');
   assert.strictEqual(await page.textContent('.side .chead:has-text("Sessions 3") .n'), '7');
   await page.click('[data-action=cat-add]');

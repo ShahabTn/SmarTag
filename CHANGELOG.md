@@ -1,5 +1,9 @@
 # SmarTag — changes
 
+## 0.14.1
+- **Notes open locked (reading)**: plain text, nothing to type into. Click the lock to edit (gold frame, cursor in the text, saves while you type); click it again, press Esc or close the window to lock. Same for top-category notes in Settings.
+- The note box at the top of the session page is gone — session notes live in the right-click window.
+
 ## 0.14.0
 - **Notes for sessions**: right-click a session in the left column → a small note window, type anything, it saves by itself (Esc / click outside closes). Also editable under the title on the session page. ✎ marks sessions with a note; pointing at them shows the first words; start-page tiles show the first line; search finds them; *All notes* lists them first.
 - Saved in the themes file (Mac, kDrive, Google Drive) and in the JSON export / import; in the Google Drive copy found by folder name.

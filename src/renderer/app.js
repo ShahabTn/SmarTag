@@ -36,6 +36,7 @@
     noteQ: '',
     sessNote: null, // { id, top, left }: the small note window opened by right-clicking a session
     sessDraft: {}, // session notes being typed
+    noteUnlock: null, // which note is open for editing ('pop-ID', 'inline-ID', 'cat-ID'); all others are locked = reading
     progress: null,
     busy: false,
     viewer: null,
@@ -627,11 +628,6 @@
         .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span></div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
         .join('');
     }
-    if (S.view === 'session' && session(S.sid)) {
-      const s = session(S.sid);
-      const t = sessNoteText(s);
-      body = `<div class="snote-inline ${t.trim() ? 'has' : ''}"><span class="snmark" aria-hidden="true">✎</span><textarea id="sessNoteInline" data-focus="snote-inline-${s.id}" data-sid="${s.id}" rows="${noteRows(t, 1, 10)}" placeholder="Add a note for this session…" aria-label="Note for this session">${esc(t)}</textarea></div>` + body;
-    }
     if (S.view === 'notes') {
       const q = S.noteQ.toLowerCase();
       const hits = S.snap.sessions.filter((s) => (s.note || '').toLowerCase().includes(q));
@@ -645,6 +641,30 @@
   }
 
   // the start page: nothing open, an overview of every session (and how much of it is tagged)
+  // lock the open note: save what was typed right away
+  function lockNotes() {
+    const k = S.noteUnlock;
+    if (!k) return;
+    if (k.startsWith('cat-')) {
+      const t = document.querySelector(`textarea[data-cat="${k.slice(4)}"][data-field=note]`);
+      if (t) saveCatNote(t);
+    } else {
+      const id = Number(k.split('-')[1]);
+      if (S.sessDraft[id] !== undefined) {
+        clearTimeout(sessTimers[id]);
+        saveSessNote(id);
+      }
+    }
+    S.noteUnlock = null;
+  }
+
+  function saveCatNote(t) {
+    const c = categoriesList();
+    const x = c.find((k) => String(k.id) === t.dataset.cat);
+    if (x) x.note = t.value.trim() ? t.value : '';
+    setCategories(c);
+  }
+
   // ----- notes for session folders -----
   function sessNoteText(s) {
     return S.sessDraft[s.id] !== undefined ? S.sessDraft[s.id] : s.note || '';
@@ -652,6 +672,16 @@
   function noteRows(text, min, max) {
     return Math.max(min, Math.min(max, String(text || '').split('\n').length + 1));
   }
+  const LOCK_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const UNLOCK_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
+  function noteLockBtn(key) {
+    const open = S.noteUnlock === key;
+    return `<button class="nlock ${open ? 'unlocked' : ''}" data-action="note-lock" data-key="${key}" aria-pressed="${open}" aria-label="${open ? 'Lock (stop editing)' : 'Unlock to edit'}" title="${open ? 'Editing — click to lock' : 'Locked — click to edit'}">${open ? UNLOCK_SVG : LOCK_SVG}</button>`;
+  }
+  function noteRead(text, empty) {
+    return text.trim() ? `<div class="note-read">${esc(text).replace(/\n/g, '<br>')}</div>` : `<div class="note-read empty">${empty}</div>`;
+  }
+
   function renderSessNotePop() {
     const s = session(S.sessNote.id);
     if (!s) return '';
@@ -660,19 +690,17 @@
     return `<div class="pop-back" data-action="snote-close"></div>
     <div class="snote-pop" role="dialog" aria-label="Note for ${esc(s.name)}" style="top:${S.sessNote.top}px;left:${S.sessNote.left}px">
       <div class="snote-head"><span class="snmark">✎</span><b>Note · ${esc(s.name)}</b><button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
-      <textarea id="sessNoteBox" data-focus="snote-pop-${s.id}" data-sid="${s.id}" rows="${noteRows(text, 5, 14)}" placeholder="Anything about this session: topic, context, homework…">${esc(text)}</textarea>
-      <div class="snote-foot"><span class="hint" id="snoteState">${st}</span><span class="spacer"></span><button class="btn small" data-action="open-session" data-id="${s.id}">Open session</button></div>
+      ${S.noteUnlock === 'pop-' + s.id
+        ? `<textarea id="sessNoteBox" data-focus="snote-pop-${s.id}" data-sid="${s.id}" rows="${noteRows(text, 5, 14)}" placeholder="Anything about this session: topic, context, homework…">${esc(text)}</textarea>`
+        : noteRead(text, 'No note yet — click the lock to write one.')}
+      <div class="snote-foot">${noteLockBtn('pop-' + s.id)}<span class="hint" id="snoteState">${S.noteUnlock === 'pop-' + s.id ? st : 'Locked'}</span><span class="spacer"></span><button class="btn small" data-action="open-session" data-id="${s.id}">Open session</button></div>
     </div>`;
   }
   function openSessNote(id, rowEl) {
     const r = rowEl.getBoundingClientRect();
     S.sessNote = { id, top: Math.max(8, Math.min(r.top - 8, window.innerHeight - 330)), left: Math.round(r.right + 10) };
+    S.noteUnlock = null; // opens locked = reading
     render();
-    const ta = document.getElementById('sessNoteBox');
-    if (ta) {
-      ta.focus();
-      ta.setSelectionRange(ta.value.length, ta.value.length);
-    }
   }
   const sessTimers = {};
   function onSessNoteInput(el) {
@@ -1053,7 +1081,9 @@
             <button class="btn small" data-action="cat-move" data-cat="${c.id}" data-dir="1" ${i === cats.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
             <button class="btn small danger" data-action="cat-del" data-cat="${c.id}">Delete</button>
           </div>
-          <textarea class="inp cnote" data-cat="${c.id}" data-field="note" rows="${noteRows(c.note, 2, 8)}" placeholder="Note for this category (course, level, dates, goal…)" aria-label="Note for ${esc(c.name)}">${esc(c.note || '')}</textarea>
+          <div class="cnote-wrap ${S.noteUnlock === 'cat-' + c.id ? 'editing' : ''}">${S.noteUnlock === 'cat-' + c.id
+            ? `<textarea class="inp cnote" data-cat="${c.id}" data-field="note" data-focus="cnote-${c.id}" rows="${noteRows(c.note, 2, 8)}" placeholder="Note for this category (course, level, dates, goal…)" aria-label="Note for ${esc(c.name)}">${esc(c.note || '')}</textarea>`
+            : noteRead(c.note || '', 'No note — click the lock to write one.')}${noteLockBtn('cat-' + c.id)}</div>
           <div class="crule-folders">${chips || '<span class="hint">No folders yet — choose from your folders or add new ones from your Mac.</span>'}</div>
           ${picking ? `<div class="gpicklist">${roots.map((r) => {
             const other = cats.find((x) => x.id !== c.id && (x.rootIds || []).map(Number).indexOf(Number(r.id)) >= 0);
@@ -2139,11 +2169,7 @@
       setCategories(c);
       render();
     } else if (t.dataset.cat && t.dataset.field === 'note') {
-      const c = categoriesList();
-      const x = c.find((k) => String(k.id) === t.dataset.cat);
-      if (x) x.note = t.value.trim() ? t.value : '';
-      setCategories(c);
-      render();
+      saveCatNote(t);
     } else if (t.dataset.action === 'cat-toggle-root') {
       const c = categoriesList();
       const rid = Number(t.dataset.id);
@@ -2183,13 +2209,18 @@
     const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
     if (S.sessNote && e.key === 'Escape') {
       e.preventDefault();
+      lockNotes();
       S.sessNote = null;
       render();
       return;
     }
-    if (typing && (t.id === 'sessNoteBox' || t.id === 'sessNoteInline')) {
-      if (e.key === 'Escape') t.blur();
-      return; // typing a session note: no shortcuts
+    if (typing && (t.id === 'sessNoteBox' || t.id === 'sessNoteInline' || t.classList.contains('cnote'))) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        lockNotes();
+        render();
+      }
+      return; // typing a note: no shortcuts
     }
     if (typing) {
       if (t.id === 'noteBox') {
@@ -2468,6 +2499,7 @@
         S.keys = false;
         return render();
       case 'open-session':
+        lockNotes();
         S.sessNote = null;
         return openView('session', { sid: id });
       case 'open-theme':
@@ -2671,8 +2703,25 @@
         S.pickGroup = S.pickGroup === Number(el.dataset.grp) ? null : Number(el.dataset.grp);
         return render();
       case 'snote-close':
+        lockNotes();
         S.sessNote = null;
         return render();
+      case 'note-lock': {
+        const key = el.dataset.key;
+        if (S.noteUnlock === key) {
+          lockNotes();
+          return render();
+        }
+        lockNotes(); // only one note open for editing at a time
+        S.noteUnlock = key;
+        render();
+        const ta = key.startsWith('pop-') ? document.getElementById('sessNoteBox') : key.startsWith('inline-') ? document.getElementById('sessNoteInline') : document.querySelector(`textarea[data-cat="${key.slice(4)}"][data-field=note]`);
+        if (ta) {
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        }
+        return;
+      }
       case 'cat-note-edit':
         try {
           localStorage.setItem('settingsTab', 'library');

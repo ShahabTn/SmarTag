@@ -524,3 +524,17 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 .snote-hit span { color: #cfd2d8; font-size: 13px; line-height: 1.5; }
 .hc-note { color: #cfd2d8; line-height: 1.55; margin: -2px 0 12px; max-width: 760px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .crule .cnote { width: 100%; height: auto; min-height: 0; resize: vertical; line-height: 1.5; padding: 8px 10px; font-size: 14px; }
+
+/* note lock: locked = reading, unlocked = editing */
+.nlock { flex: none; width: 30px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px;
+  border: 1px solid #3a3d44; background: transparent; color: #cfd2d8; cursor: pointer; }
+.nlock:hover { border-color: #575b64; color: #fff; }
+.nlock.unlocked { border-color: var(--accent); color: var(--accent); background: rgba(232,185,74,.12); }
+.note-read { flex: 1; min-width: 0; line-height: 1.6; color: #e8e9eb; font-size: 14px; padding: 4px 2px; white-space: normal; overflow-wrap: anywhere; user-select: text; }
+.note-read.empty { color: #8b8f97; }
+.snote-pop .note-read { min-height: 70px; max-height: 50vh; overflow: auto; }
+.snote-inline .nlock { margin-left: auto; }
+.snote-inline.editing { border-color: var(--accent); border-style: solid; }
+.cnote-wrap { display: flex; gap: 8px; align-items: flex-start; }
+.cnote-wrap .note-read { background: #0f1013; border: 1px solid #2a2c31; border-radius: 8px; padding: 8px 10px; }
+.cnote-wrap.editing .cnote { border-color: var(--accent); }
