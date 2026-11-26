@@ -22,12 +22,14 @@ input { font: inherit; }
 .side { width: 260px; flex: none; position: relative; background: var(--panel); border-right: 1px solid var(--line);
   display: flex; flex-direction: column; min-height: 0; }
 .side-scroll { flex: 1; overflow-y: auto; padding: 16px 10px; display: flex; flex-direction: column; gap: 18px; }
-.brand { padding: 0 8px; }
-.brand b { display: flex; align-items: center; gap: 8px; font-size: 17px; color: var(--accent); } /* name in brand gold */
+.brand { padding: 0 8px; display: flex; align-items: center; gap: 12px; } /* like Vira / Ledger: big logo left, name + line right */
+.brand-logo { width: 50px; height: 50px; margin: 0; flex: none; }
+.brand-txt { min-width: 0; display: flex; flex-direction: column; }
+.brand b { font-size: 17px; line-height: 1.15; color: var(--accent); } /* name in brand gold */
 .logo { width: 26px; height: 26px; margin-left: -4px; }
 .logo.big { width: 44px; height: 44px; margin-left: -6px; }
 .setup h1 { display: flex; align-items: center; gap: 10px; }
-.brand > span { font-size: 14px; color: #b5b8be; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 4px; padding-left: 30px; /* lines up with the word SmarTag, right of the logo */ }
+.brand-txt > span { font-size: 14px; color: #b5b8be; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 3px; }
 .sec { display: flex; flex-direction: column; gap: 0; }
 .sec-head { display: flex; justify-content: space-between; align-items: center; padding: 0 8px 6px;
   font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--muted); }
@@ -308,8 +310,8 @@ ol.how { margin: 0; padding-left: 20px; color: #c9cbd0; line-height: 1.7; font-s
 .ccnt { font-size: 10px; background: rgba(255,255,255,.14); color: inherit; border-radius: 999px; padding: 0 5px; margin-left: 3px; }
 
 /* sidebar: one size bigger */
-.side .brand b { font-size: 19px; }
-.side .brand > span { font-size: 15px; }
+.side .brand b { font-size: 21px; }
+.side .brand-txt > span { font-size: 15px; }
 .side .sec-head { font-size: 12px; }
 .side .nav { font-size: 14px; min-height: 30px; }
 .side .nav .n { font-size: 12px; }
@@ -325,7 +327,7 @@ ol.how { margin: 0; padding-left: 20px; color: #c9cbd0; line-height: 1.7; font-s
 .seg.big { padding: 3px; align-self: flex-start; }
 .seg.big .seg-b.wide { height: 30px; padding: 0 16px; font-size: 13px; }
 .seg-b:disabled { opacity: .4; cursor: default; }
-.src-badge { display: inline-block; font-style: normal; font-size: 12px; font-weight: 700; color: #131416; background: #E8B94A; border-radius: 6px; padding: 2px 8px; margin-top: 6px; }
+.src-badge { align-self: flex-start; display: inline-block; font-style: normal; font-size: 12px; font-weight: 700; color: #131416; background: #E8B94A; border-radius: 6px; padding: 2px 8px; margin-top: 6px; }
 
 .found { font-size: 14px; }
 .side .sec-head { gap: 6px; }

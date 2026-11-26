@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.12.3
+- Left column header like Vira / Ledger: bigger logo on the left, **SmarTag** and the folder line stacked to its right.
+
 ## 0.12.2
 - Name **SmarTag** in brand gold, no point after it (new logo stays).
 
