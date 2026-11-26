@@ -2015,9 +2015,16 @@
 
   // right-click a session in the left column: its note
   document.addEventListener('contextmenu', (e) => {
-    const row = e.target.closest && e.target.closest('.side .nav.sess');
+    let row = e.target.closest && e.target.closest('.side .nav.sess');
+    // a note is open: its invisible "click outside closes" layer is on top — look underneath it
+    if (!row && e.target.closest && e.target.closest('.pop-back')) {
+      row = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest && el.closest('.side .nav.sess')).find(Boolean) || null;
+      e.preventDefault();
+      if (!row) return;
+    }
     if (!row) return;
     e.preventDefault();
+    lockNotes(); // save the open one first
     openSessNote(Number(row.dataset.id), row);
   });
 

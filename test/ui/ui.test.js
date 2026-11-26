@@ -388,6 +388,12 @@ const assert = require('assert');
   // reopening: locked again
   await page.click('.side .nav.sess[title^="03_260216"]', { button: 'right' });
   await page.waitForSelector('.snote-pop .note-read:has-text("London liquidity sweeps")');
+  // right-click the NEXT session while this note is open: switches straight to its note (no Esc needed)
+  await page.click('.side .nav.sess[title^="04_260221"]', { button: 'right', force: true });
+  await page.waitForSelector('.snote-pop .snote-head:has-text("04_260221")');
+  await page.waitForSelector('.snote-pop .nr-empty');
+  await page.click('.side .nav.sess[title^="03_260216"]', { button: 'right', force: true });
+  await page.waitForSelector('.snote-pop .snote-head:has-text("03_260216")');
   await page.keyboard.press('Escape');
   // the session page has no note box at the top (notes: right-click only)
   await openSession('03_260216');

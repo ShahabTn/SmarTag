@@ -1,5 +1,8 @@
 # SmarTag — changes
 
+## 0.14.4
+- Fix: with a session note open, right-clicking another session now switches straight to that session's note (before, you had to press Esc first).
+
 ## 0.14.3 — lighter
 - Big views (Untagged, a theme across all sessions, note search) build the first 240 pictures and add more while you scroll — instead of all ~1,900 at once. Measured with a library of your size: opening Untagged 205 → 61 ms, tagging there 289 → 44 ms, page elements 16,700 → 3,400. Select all, ← → in the large view and shift-click still cover every item.
 - Cards far off screen are not drawn by the browser.
