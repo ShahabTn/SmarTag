@@ -1,5 +1,10 @@
 # SmarTag — changes
 
+## 0.15.0 — checked with a big library
+- **Stress tests** with far more pictures than today: `test/scale.test.js` (≈12,500 files in 204 sessions, one session with 2,500 pictures — reading kDrive with paging, tagging all at once, notes, saving and syncing a 1.2 MB themes file, another Mac loading it, JSON import, files found again by name, PDF/Word/Excel, backup check; part of `npm test`) and `test/ui/stress.test.js` (the window with 10,000 pictures: select all, tag all, undo, large view, scrolling, no page errors).
+- Large view much lighter: the (hidden) grid behind it is no longer rebuilt on every ← → — 100 steps 10.7 s → about 1 s with a long list. Closing it returns to exactly the same place in the list.
+- Removed the "skip drawing off-screen cards" rule from 0.14.3: it made scroll positions land wrong when the grid was redrawn.
+
 ## 0.14.5
 - Video speed: one key per speed — **Shift+0 = 1×**, Shift+2 = 1.5×, Shift+3 = 2× (Shift+1 removed).
 - Shortcut list checked against the code: right-click note text updated (opens locked, click the lock to edit); video hint updated.

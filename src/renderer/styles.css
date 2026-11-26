@@ -544,5 +544,5 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 .cnote-wrap.editing .cnote { border-color: var(--accent); }
 
 /* big views: the browser skips layout and painting of cards far off screen */
-.grid .card { content-visibility: auto; contain-intrinsic-size: auto 270px; }
+/* no content-visibility on cards: it made scroll positions land wrong when the grid is redrawn */
 .more-sentinel { text-align: center; color: var(--muted); font-size: 13px; padding: 18px 0 28px; }

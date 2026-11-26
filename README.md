@@ -163,7 +163,7 @@ src/renderer/          the window (plain HTML/CSS/JS; groups.js = session groups
 scripts/install-mac.sh build SmarTag.app and install it into /Applications
 ```
 
-Tests: `npm test` (fake kDrive and fake Google APIs) · `node test/ui/ui.test.js` (Playwright, clicks through the UI) ·
+Tests: `npm test` (fake kDrive and fake Google APIs, incl. a 12,500-file stress test) · `node test/ui/ui.test.js` (Playwright, clicks through the UI) · `node test/ui/stress.test.js` (the window with 10,000 pictures) ·
 `node test/ui/screens.js docs/screenshots` (README screenshots).
 
 **Write lock.** kDrive: every request is GET, except one: `POST /3/drive/{id}/upload` of `_SmarTag-themes.json` as a new

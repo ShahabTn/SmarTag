@@ -216,6 +216,8 @@
     const selStart = active && 'selectionStart' in active ? active.selectionStart : null;
     const content = document.getElementById('content');
     const scroll = content ? content.scrollTop : 0;
+    const wasHidden = !!(content && content.dataset.hidden); // the grid was left out while the large view was open
+    if (S.viewer && content && !wasHidden) S.gridScroll = scroll;
     const playing = document.getElementById('player');
     const vside = document.querySelector('.v-side');
     const vsideScroll = vside ? vside.scrollTop : 0;
@@ -233,7 +235,7 @@
     root.innerHTML = html;
 
     const c2 = document.getElementById('content');
-    if (c2) c2.scrollTop = scroll;
+    if (c2) c2.scrollTop = wasHidden && !S.viewer ? S.gridScroll || 0 : scroll;
     keep.forEach(([sel, top]) => {
       const el = top && document.querySelector(sel);
       if (el) el.scrollTop = top;
@@ -463,9 +465,9 @@
 
   function renderApp() {
     if (sideHidden()) {
-      return `<div class="app"><div class="side-rail"><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}`;
+      return `<div class="app"><div class="side-rail"><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}`;
   }
 
   function statusText() {

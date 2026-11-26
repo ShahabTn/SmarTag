@@ -1,7 +1,8 @@
 // A tiny fake kDrive API used only for tests (shapes follow developer.infomaniak.com).
 const http = require('http');
 
-function makeFake() {
+function makeFake(opts = {}) {
+  const pageSize = opts.pageSize || 2; // tiny pages by default, to test paging
   const files = new Map();
   const add = (id, parent, name, type, extra = {}) =>
     files.set(id, Object.assign({ id, parent_id: parent, name, type, mime_type: type === 'dir' ? '' : 'image/png', last_modified_at: 1000, has_thumbnail: true, cats: [] }, extra));
@@ -19,6 +20,17 @@ function makeFake() {
   add(330, 203, '0601.png', 'file');
   add(331, 203, 'extra', 'dir');
   add(332, 331, '0602.jpg', 'file', { mime_type: 'image/jpeg' });
+  if (opts.build) opts.build(add); // stress tests: add a big library
+  const kidsOf = new Map(); // parent id -> children (rebuilt when files change)
+  let kidsSize = -1;
+  const children = (pid) => {
+    if (kidsSize !== files.size) {
+      kidsOf.clear();
+      for (const f of files.values()) (kidsOf.get(f.parent_id) || kidsOf.set(f.parent_id, []).get(f.parent_id)).push(f);
+      kidsSize = files.size;
+    }
+    return kidsOf.get(pid) || [];
+  };
   const cats = new Map([[1, { id: 1, name: 'Invoices', color: '#ff0000', is_predefined: true }]]);
   let nextCat = 10;
   let thumb429 = true;
@@ -56,12 +68,13 @@ function makeFake() {
       if (req.method === 'GET' && (m = u.pathname.match(/^\/2\/drive\/7$/))) return ok(res, { id: 7, name: 'Shahab kDrive' });
       if (req.method === 'GET' && (m = u.pathname.match(/^\/3\/drive\/7\/files\/(\d+)\/files$/))) {
         const pid = +m[1];
-        let kids = [...files.values()].filter((f) => f.parent_id === pid);
+        let kids = opts.build ? children(pid) : [...files.values()].filter((f) => f.parent_id === pid);
         if (u.searchParams.get('type[]') === 'dir') kids = kids.filter((f) => f.type === 'dir');
         const start = +(u.searchParams.get('cursor') || 0);
-        const page = kids.slice(start, start + 2);
-        const more = start + 2 < kids.length;
-        return ok(res, page.map(out), { has_more: more, cursor: more ? String(start + 2) : null });
+        const size = Math.min(pageSize, Number(u.searchParams.get('limit')) || pageSize);
+        const page = kids.slice(start, start + size);
+        const more = start + size < kids.length;
+        return ok(res, page.map(out), { has_more: more, cursor: more ? String(start + size) : null });
       }
       if (req.method === 'GET' && (m = u.pathname.match(/^\/3\/drive\/7\/files\/(\d+)$/))) {
         const f = files.get(+m[1]);

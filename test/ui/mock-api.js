@@ -1,8 +1,10 @@
 // Pretend window.api for UI tests in a plain browser (no Electron, no kDrive).
 (function () {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const BIG = !!window.__MOCK_BIG; // performance test: a library the size of a real one
-  const names = BIG ? Array.from({ length: 54 }, (_, i) => String(i + 1).padStart(2, '0') + '_26' + String(1001 + i * 3).slice(-4)) : ['01_260103', '02_260105', '03_260216', '04_260221', '05_260225', '06_260227', '07_260530'];
+  const BIG = !!window.__MOCK_BIG; // performance test: a library the size of a real one (or bigger)
+  const NS = typeof window.__MOCK_BIG === 'object' ? window.__MOCK_BIG.sessions : 54;
+  const PER = typeof window.__MOCK_BIG === 'object' ? window.__MOCK_BIG.per : 35;
+  const names = BIG ? Array.from({ length: NS }, (_, i) => String(i + 1).padStart(3, '0') + '_26' + String(1001 + i * 3).slice(-4)) : ['01_260103', '02_260105', '03_260216', '04_260221', '05_260225', '06_260227', '07_260530'];
   let configured = false;
   let nextId = 1000;
   const cats = [
@@ -16,7 +18,7 @@
   const files = {};
   sessions.forEach((s, si) => {
     files[s.id] = [];
-    for (let k = 1; k <= (BIG ? 35 : 9); k++) {
+    for (let k = 1; k <= (BIG ? PER : 9); k++) {
       const id = nextId++;
       const c = [];
       if (k % 3 === 0) c.push(2 + (si % 3));
