@@ -30,11 +30,12 @@ You need **Node.js** (LTS) from [nodejs.org](https://nodejs.org) once.
 2. Paste this into **Terminal**:
 
 ```bash
-mkdir -p ~/Developer && unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~/Developer && bash ~/Developer/smartag/scripts/install-mac.sh && open -R ~/Developer/SmarTag.app
+osascript -e 'quit app "SmarTag"'; mkdir -p ~/Developer && cd ~/Developer && rm -rf smartag && unzip -q "$(ls -t ~/Downloads/smartag*.zip | head -1)" && cd smartag && npm install && npm run install-app
 ```
 
-It builds **SmarTag.app**, puts it in **~/Developer**, starts it and opens that folder with SmarTag selected
-(drag it to the Dock to keep it there). The first time takes a few minutes.
+It quits a running SmarTag, unpacks the source to `~/Developer/smartag`, builds **SmarTag.app**, puts it in
+**~/Developer** and starts it (drag it to the Dock to keep it there). The first time takes a few minutes.
+Another folder: put `SMARTAG_DEST=/some/path` in front of `npm run install-app`.
 **To update:** get the new smartag.zip and run the same line again.
 
 - Your tags, notes, folders and settings are kept (they live in `~/Library/Application Support/SmarTag`, not in the app).
@@ -51,7 +52,7 @@ It builds **SmarTag.app**, puts it in **~/Developer**, starts it and opens that 
 Runs SmarTag straight from the `~/Developer/smartag` folder (no built app) and opens that folder in Finder:
 
 ```bash
-mkdir -p ~/Developer && unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~/Developer && cd ~/Developer/smartag && npm install && open ~/Developer/smartag && npm start
+osascript -e 'quit app "SmarTag"'; mkdir -p ~/Developer && cd ~/Developer && rm -rf smartag && unzip -q "$(ls -t ~/Downloads/smartag*.zip | head -1)" && cd smartag && npm install && open ~/Developer/smartag && npm start
 ```
 
 Next time just: `cd ~/Developer/smartag && npm start`. Installed and portable use the same tags and settings.
