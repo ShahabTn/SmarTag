@@ -41,7 +41,8 @@ const { RemoteSync } = require('../src/main/sync');
   const store = mk(tmp);
   const lib = new Library({ kd, store, indexFile: path.join(tmp, 'index.json'), roots: [{ id: 100, name: '01_Pictures (1-30)' }, { id: 600, name: '02_Videos' }] });
   let snap = await lib.refresh();
-  assert.deepStrictEqual(snap.sessions.map((s) => s.name), ['01_260103', '02_260105', '06_260227', '02_Videos']);
+  // a folder inside a session folder is a session of its own: your folders keep their shape
+  assert.deepStrictEqual(snap.sessions.map((s) => s.name), ['01_260103', '02_260105', '06_260227', 'extra', '02_Videos']);
   assert.strictEqual(snap.files[201].length, 5);
   assert.deepStrictEqual(snap.files[202].map((f) => f.name + ':' + f.kind), ['0201.png:image', '0202.png:image', '0203.png:image', 'lesson.mp4:video'], 'videos listed, text file skipped');
   assert.deepStrictEqual(snap.files[600].map((f) => f.kind), ['video'], 'videos folder: its own videos = one session');
@@ -67,7 +68,8 @@ const { RemoteSync } = require('../src/main/sync');
   const rj = JSON.parse(remote.content);
   assert.strictEqual(rj.pictures['301'].name, '0101.png');
   assert.strictEqual(rj.pictures['301'].session, '01_260103');
-  assert.strictEqual(rj.pictures['332'].name, 'extra/0602.jpg');
+  assert.strictEqual(rj.pictures['332'].name, '0602.jpg');
+  assert.strictEqual(rj.pictures['332'].session, 'extra');
   assert.strictEqual(rj.themes.length, 2);
 
   // quick changes -> one upload

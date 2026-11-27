@@ -3,6 +3,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const assert = require('assert');
 
+
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -77,11 +78,24 @@ const assert = require('assert');
   await page.screenshot({ path: shots + '/0-shortcuts.png' });
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.keys-pop'));
-  // the gold name SmarTag opens the shortcuts too
+  // the gold name SmarTag opens the shortcuts; the space beside it does not
+  const nameBox = await page.locator('.side .brand-txt b[data-action=keys-open]').boundingBox();
+  const brandBox = await page.locator('.side .brand').boundingBox();
+  assert.ok(nameBox.x + nameBox.width < brandBox.x + brandBox.width - 20, 'the name is only as wide as its text');
+  await page.mouse.click(brandBox.x + brandBox.width - 8, nameBox.y + nameBox.height / 2);
+  await page.waitForTimeout(250);
+  assert.strictEqual(await page.locator('.keys-pop').count(), 0, 'beside the name opens nothing');
   await page.click('.side .brand-txt b');
   await page.waitForSelector('.keys-pop');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.keys-pop'));
+  // Notes goes there and back
+  await page.click('.home .stile:has-text("07_260530")').catch(() => {});
+  await page.waitForSelector('.card');
+  await page.click('[data-action=open-notes]');
+  await page.waitForSelector('.notes-page, .snote-hit, h1:text-is("All notes")');
+  await page.click('[data-action=open-notes]');
+  await page.waitForSelector('.card');
   const saved = await page.evaluate(() => window.__calls.find((c) => c[0] === 'save')[1]);
   assert.deepStrictEqual(saved, { driveId: '7', driveName: 'Shahab kDrive', rootId: 100, rootPath: 'My folder / 01_Pictures (1-30)', mode: 'replace' });
 
@@ -459,87 +473,134 @@ const assert = require('assert');
   await page.waitForSelector('.snote-hit:has-text("London liquidity sweeps")');
   await openSession('03_260216');
 
-  // --- session groups in the left column ---
-  assert.deepStrictEqual(await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent)), ['Sessions 01–10', 'Videos'], 'automatic groups of 10');
-  await page.click('.ghead:has-text("Sessions 01–10")');
-  await page.waitForFunction(() => !document.querySelector('.side .nav.sess[title^="03_260216"]'));
-  await page.click('.ghead:has-text("Sessions 01–10")');
-  await page.waitForSelector('.side .nav.sess[title^="03_260216"]');
-  // rules in Settings
+  // the themes and Untagged stay at the bottom, out of the scrolling list
+  assert.ok(await page.locator('.side .side-fixed [data-action=open-untagged]').count(), 'Untagged sits in the fixed part');
+  assert.strictEqual(await page.locator('.side-scroll [data-action=open-untagged]').count(), 0, 'and not in the scrolling part');
+
+  // --- the left column is grouped by your folders ---
+  const heads0 = await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent));
+  assert.ok(heads0.some((t) => /Level|Pictures|Videos/.test(t)), `folders are the groups (${heads0.join(' | ')})`);
   await page.click('[data-action=open-settings]');
   await page.waitForSelector('.stab.on[data-tab=library]');
-  await page.click('[data-action=grp-edit-tens]');
-  await page.waitForSelector('.grule');
-  await page.click('[data-action=grp-add]');
-  const lastRule = page.locator('.grule').last();
-  await lastRule.locator('select[data-field=type]').selectOption('contains');
-  await lastRule.locator('input[data-field=text]').fill('_2602');
-  await lastRule.locator('input[data-field=text]').press('Enter');
-  await lastRule.locator('input[data-field=name]').fill('February');
-  await lastRule.locator('input[data-field=name]').press('Tab');
-  await page.waitForSelector('.side .ghead:has-text("February")');
-  // move "February" to the top so it wins over the number groups
-  for (let k = 0; k < 3; k++) {
-    const up = page.locator('.grule').last().locator('[data-action=grp-move][data-dir="-1"]');
-    if (await up.isEnabled()) await up.click();
-  }
-  await page.screenshot({ path: shots + '/26-groups-settings.png' });
-  const names = await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent));
-  assert.ok(names.includes('February'), 'custom group shows in the left column');
-  // top categories: each holds its own folders, groups are made inside each one
-  await page.click('[data-action=cat-add]');
-  await page.waitForSelector('.crule input[data-field=name]');
-  await page.fill('.crule input[data-field=name]', 'Sessions 3');
-  await page.press('.crule input[data-field=name]', 'Enter');
-  await page.check('.gpicklist input[data-action=cat-toggle-root][data-id="100"]');
+  assert.strictEqual(await page.locator('[data-action=grp-add]').count(), 0, 'no rules panel any more');
+  assert.ok(await page.locator('.fold-head[data-key=cats]:has-text("Your bags")').count(), 'the box is called Your bags');
+
+  // bags: you make them, name them, fill them by dragging; the left column follows
+  await page.click('[data-action=bag-new]');
+  await page.waitForSelector('.bagname');
+  await page.fill('.bagname >> nth=0', 'Sessions 3');
+  await page.locator('.bagname').first().press('Tab');
+  await page.waitForTimeout(250);
+  const dragTo = async (from, to) => {
+    await page.locator(from).hover();
+    await page.mouse.down();
+    await page.locator(to).hover();
+    await page.locator(to).hover();
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+  };
+  await dragTo('.bag-pool .bg-folder >> nth=0', '.bag-card .bag-drop >> nth=0');
   await page.waitForSelector('.side .chead:has-text("Sessions 3")');
-  await page.waitForSelector('.side .chead:has-text("Not in a category")');
-  assert.strictEqual(await page.locator('.crule textarea[data-field=note]').count(), 0, 'category note locked');
-  await page.click('.crule .cnote-wrap .nlock');
-  await page.fill('.crule textarea[data-field=note]', 'Level 02-B · Jan–Mar 2026');
-  await page.click('.crule .cnote-wrap .nlock'); // lock = saved, reading
-  await page.waitForSelector('.crule .note-read:has-text("Level 02-B")');
+  assert.strictEqual(await page.locator('.side .chead:has-text("Other"), .side .chead:has-text("New group"), .side .ghead:has-text("Folders")').count(), 0, 'nothing invented in between');
+  // a bag inside a bag
+  await page.click('.bag-card [data-action=bag-new-inside] >> nth=0');
+  await page.waitForTimeout(250);
+  assert.ok((await page.locator('.bag-card .bag-card').count()) >= 1, 'a bag can hold a bag');
+  await page.fill('.bag-card .bag-card .bagname', 'Pictures');
+  await page.locator('.bag-card .bag-card .bagname').press('Tab');
+  await page.waitForTimeout(250);
+  await dragTo('.bag-pool .bg-it >> nth=0', '.bag-card .bag-card .bag-drop');
+  await page.waitForSelector('.side .chead:has-text("Pictures")');
+  await page.screenshot({ path: shots + '/30-bags.png', fullPage: true });
+  // removing a bag puts its folders back, never deletes anything
+  const looseBefore = await page.locator('.bag-pool .bg-it').count();
+  await page.click('.bag-card .bag-card [data-action=bag-del]');
+  await page.waitForTimeout(300);
+  assert.ok((await page.locator('.bag-pool .bg-it').count()) > looseBefore, 'the folders came back to the left');
+
+  // what you leave out of every bag is not shown in the left column
+  assert.strictEqual(await page.locator('.side .sec-head:has-text("NOT IN A BAG")').count(), 0, 'nothing called NOT IN A BAG');
+  const sideNames0 = await page.$$eval('.side .nav.sess .grow', (els) => els.map((e) => e.textContent));
+  const poolNames = await page.$$eval('.bag-pool .bg-it .tr-name', (els) => els.map((e) => e.textContent));
+  assert.ok(poolNames.length, 'there are folders left in the pool');
+  assert.ok(!sideNames0.some((n) => poolNames.includes(n)), `folders in no bag stay out of the left column (${sideNames0.join(' | ')})`);
+
+  // bags are reordered by dragging one onto the strip between two bags
+  await page.click('[data-action=bag-new]');
+  await page.waitForTimeout(200);
+  await page.fill('.bag-card .bagname >> nth=1', 'Second bag');
+  await page.locator('.bag-card .bagname').nth(1).press('Tab');
+  await page.waitForTimeout(250);
+  const bagOrder = () => page.$$eval('.bags .bag-card > .row > .bagname', (els) => els.map((e) => e.value));
+  assert.deepStrictEqual(await bagOrder(), ['Sessions 3', 'Second bag'], 'two bags, in the order they were made');
+  await dragTo('.bag-card >> nth=1', '.bag-gap >> nth=0');
+  assert.deepStrictEqual(await bagOrder(), ['Second bag', 'Sessions 3'], 'the second bag moved to the top');
+  // ⌘Z takes it back
+  await page.keyboard.press('Meta+z');
+  await page.waitForTimeout(250);
+  assert.deepStrictEqual(await bagOrder(), ['Sessions 3', 'Second bag'], '⌘Z undoes the move');
+  // folding makes a bag one row
+  const tall = (await page.locator('.bag-card').first().boundingBox()).height;
+  await page.click('[data-action=bag-fold-all]');
+  await page.waitForTimeout(250);
+  const short = (await page.locator('.bag-card').first().boundingBox()).height;
+  assert.ok(short < tall / 2, `a folded bag is one row (${short} vs ${tall})`);
+  await page.click('[data-action=bag-fold-all]');
+  await page.waitForTimeout(250);
+  await page.click('.bag-card >> nth=1 >> [data-action=bag-del]');
+  await page.waitForTimeout(250);
+
+  // a line inside a bag: it keeps the folders under it together and folds them away
+  await page.click('.bag-card [data-action=bag-new-line] >> nth=0');
+  await page.waitForSelector('.bag-card.line-card');
+  await page.fill('.line-card .bagname', 'February');
+  await page.locator('.line-card .bagname').press('Tab');
+  await page.waitForTimeout(250);
+  await dragTo('.bag-pool .bg-it >> nth=0', '.line-card .bag-drop');
+  await page.waitForSelector('.side .bline:has-text("February")');
+  assert.ok(await page.locator('.side .bline .bl-rule').count(), 'the line is drawn as a rule with the name in it');
+  const withLine = await page.locator('.side .nav.sess').count();
+  await page.click('.side .bline:has-text("February")');
+  await page.waitForTimeout(250);
+  assert.ok((await page.locator('.side .nav.sess').count()) < withLine, 'the line hides the folders under it');
+  await page.click('.side .bline:has-text("February")');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: shots + '/30b-bag-line.png', fullPage: true });
+  // removing the line keeps its folders in the bag
+  const inBag = await page.locator('.side .nav.sess').count();
+  await page.click('.line-card [data-action=bag-del]');
+  await page.waitForTimeout(300);
+  assert.strictEqual(await page.locator('.side .bline').count(), 0, 'the line is gone');
+  assert.strictEqual(await page.locator('.side .nav.sess').count(), inBag, 'its folders stay in the bag');
+  // a bag has a note, and the left column and the start page show it
+  await page.click('.bag-card .bag-note-add >> nth=0');
+  await page.fill('.bag-card textarea[data-field=note] >> nth=0', 'Level 02-B · Jan–Mar 2026');
+  await page.click('.bag-card .cnote-wrap .nlock >> nth=0');
+  await page.waitForSelector('.bag-card .note-read:has-text("Level 02-B")');
   await page.waitForSelector('.side .chead:has-text("Sessions 3") .snmark');
-  assert.strictEqual(await page.textContent('.side .chead:has-text("Sessions 3") .n'), '7');
-  await page.click('[data-action=cat-add]');
-  await page.check('.crule >> nth=1 >> input[data-action=cat-toggle-root][data-id="500"]');
-  await page.waitForFunction(() => !document.querySelector('.side .chead[data-id=none]'));
-  await page.screenshot({ path: shots + '/30-categories.png', fullPage: true });
-  // fold the categories box: the header still tells what is inside
-  await page.click('[data-action=toggle-panel][data-key=cats]');
-  await page.waitForFunction(() => !document.querySelector('.crule'));
-  assert.match(await page.textContent('.fold-head[data-key=cats]'), /Sessions 3 · 1 folder · 7 sessions/);
-  await page.click('[data-action=toggle-panel][data-key=groups]');
-  await page.waitForFunction(() => !document.querySelector('.grule'));
-  await page.screenshot({ path: shots + '/33-folded-boxes.png' });
-  await page.click('[data-action=toggle-panel][data-key=groups]');
-  await page.click('[data-action=toggle-panel][data-key=cats]');
-  await page.waitForSelector('.crule');
-  // fold a category in the left column
+  // fold a bag in the left column
+  const openCount = await page.locator('.side .nav.sess').count();
   await page.click('.side .chead:has-text("Sessions 3")');
-  await page.waitForFunction(() => !document.querySelector('.side .nav.sess[title^="01_260103"]') && !document.querySelector('.side .ghead[data-key^="c1:"]'));
+  await page.waitForTimeout(250);
+  assert.ok((await page.locator('.side .nav.sess').count()) < openCount, 'a bag folds');
   await page.click('.side .chead:has-text("Sessions 3")');
-  // start page shows the categories
+  await page.waitForTimeout(250);
+  // the start page shows the bags, with the sessions as tiles side by side
   await page.click('.side .brand', { position: { x: 30, y: 30 } });
   await page.waitForSelector('.hc-head:has-text("Sessions 3")');
-  await page.waitForSelector('.hc-note:has-text("Level 02-B")');
-  await page.screenshot({ path: shots + '/31-start-categories.png' });
+  assert.ok(await page.locator('.home .stiles .stile').count(), 'the start page shows tiles in a grid');
+  const perRow = await page.evaluate(() => {
+    const t = [...document.querySelectorAll('.home .stiles')].map((g) => {
+      const tops = [...g.querySelectorAll('.stile')].map((e) => Math.round(e.getBoundingClientRect().top));
+      return tops.length ? tops.filter((x) => x === tops[0]).length : 0;
+    });
+    return Math.max(0, ...t);
+  });
+  assert.ok(perRow > 1 || (await page.locator('.home .stile').count()) < 2, 'tiles sit beside each other, not one per row');
+  await page.screenshot({ path: shots + '/31-start-bags.png' });
   await page.click('[data-action=open-settings]');
-  await page.click('.crule >> nth=1 >> [data-action=cat-del]');
-  await page.click('[data-action=cat-del]');
-  await page.waitForSelector('.side .sec-head:has-text("SESSIONS")');
-
-  // a new group straight from folders picked on the Mac (e.g. later folders with other names)
-  await page.click('.row [data-action=grp-add-folders]');
-  await page.waitForSelector('.toast:has-text("2 folders in group")');
-  await page.waitForSelector('.grule >> nth=0');
-  assert.strictEqual(await page.locator('.grule').first().locator('.gfolder').count(), 2, 'both folders listed in the new group');
-  assert.strictEqual(await page.locator('.grule').first().locator('select[data-field=type]').inputValue(), 'manual');
-  await page.click('.grule >> nth=0 >> [data-action=grp-drop-folder] >> nth=0');
-  assert.strictEqual(await page.locator('.grule').first().locator('.gfolder').count(), 1);
-  await page.screenshot({ path: shots + '/28-groups-folders.png', fullPage: true });
-  await page.click('[data-action=grp-auto]');
-  await page.waitForFunction(() => [...document.querySelectorAll('.side .ghead .grow')].map((e) => e.textContent).join() === 'Sessions 01–10,Videos');
+  await page.click('.bag-card [data-action=bag-del] >> nth=0');
+  await page.waitForTimeout(300);
 
   // --- wider left column by dragging its edge ---
   const sideBox = await page.locator('aside.side').boundingBox();
@@ -600,6 +661,7 @@ const assert = require('assert');
 
   // --- several folders at once ---
   await page.click('[data-action=open-settings]');
+  if (!(await page.locator('[data-action=add-folder]').count())) await page.click('[data-action=toggle-panel][data-key=folders]');
   await page.click('[data-action=add-folder]');
   await page.waitForSelector('.dir-row:has-text("My folder")');
   await page.click('.dir-row:has-text("My folder") [data-action=setup-enter]');
@@ -733,13 +795,16 @@ const assert = require('assert');
   await page.click('[data-action=export-report][data-format=docx]');
   await page.waitForSelector('.toast:has-text("SmarTag export.docx")');
 
-  // the folder list folds away (closed by default), the buttons stay
+  // the folder list folds away, and the buttons inside it fold with it
   await tab('library');
+  if (await page.locator('.folder-row').count()) await page.click('[data-action=toggle-panel][data-key=folders]');
   assert.strictEqual(await page.locator('.folder-row').count(), 0, 'folder list folded');
+  assert.strictEqual(await page.locator('.add-grid').count(), 0, 'the three cards fold away too');
   assert.ok(await page.locator('.fold-head[data-key=folders] .chip:has-text("2 folders")').count());
   await page.click('[data-action=toggle-panel][data-key=folders]');
   assert.ok((await page.textContent('.panel')).includes('02_Videos'), 'folders listed');
   assert.strictEqual(await page.locator('.folder-row .chip:has-text("picked on Mac")').count(), 1);
+  if (!(await page.locator('[data-action=add-folder]').count())) await page.click('[data-action=toggle-panel][data-key=folders]');
   await page.click('[data-action=add-folder]');
   await page.waitForSelector('text=Pick folders to add');
   await page.click('.dirs button:has-text("My folder")');
@@ -747,6 +812,194 @@ const assert = require('assert');
   await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'save').pop()[1].mode === 'add');
   await page.waitForSelector('.home .stile');
   await page.screenshot({ path: shots + '/6-settings.png' });
+
+  // sessions that fit no rule are shown in their own folders, with no group called "Other"
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  await page.evaluate(() => localStorage.setItem('sessionGroups', JSON.stringify({ mode: 'custom', groups: [{ id: 1, name: 'Nothing', type: 'name', value: 'zzzz-nothing' }] })));
+  await page.click('.side .brand', { position: { x: 30, y: 30 } });
+  await page.waitForTimeout(400);
+  assert.strictEqual(await page.locator('.side .ghead:has-text("Other")').count(), 0, 'no group called "Other"');
+  const folderHeads = await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent));
+  assert.ok(folderHeads.some((t) => /Level/.test(t)), `the folders are the groups (${folderHeads.join(' | ')})`);
+  await page.screenshot({ path: shots + '/34-folder-groups.png', fullPage: true });
+  // and each folder folds on its own
+  const open0 = await page.locator('.side .nav.sess').count();
+  await page.click('.side .ghead:has-text("Level") >> nth=0');
+  await page.waitForTimeout(250);
+  const shut = await page.locator('.side .nav.sess').count();
+  assert.ok(shut < open0, `a folder can be folded (${open0} → ${shut})`);
+  await page.click('.side .ghead:has-text("Level") >> nth=0');
+  await page.waitForTimeout(250);
+  assert.strictEqual(await page.locator('.side .nav.sess').count(), open0, 'and opened again');
+  // the start page has a way back
+  await page.click('.side .brand', { position: { x: 30, y: 30 } });
+  await page.waitForSelector('[data-action=go-back]');
+  await page.click('[data-action=go-back]');
+  await page.waitForTimeout(200);
+  assert.strictEqual(await page.locator('.home').count(), 0, 'back leaves the start page');
+
+  // --- the left column has no remove cross; folders are removed in Settings ---
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  await page.hover('.side .nav.sess >> nth=0');
+  assert.strictEqual(await page.locator('.side .sess-x').count(), 0, 'no × on the folders in the left column');
+  const removeCalls = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'removeRoot').length);
+  await page.click('[data-action=open-settings]');
+  await page.click('.stab[data-tab=library]');
+  await page.click('.stab[data-tab=accounts]');
+  await page.click('[data-action=ask-logout]');
+  await page.waitForSelector('.ask-pop:has-text("Disconnect kDrive?")');
+  await page.screenshot({ path: shots + '/43-ask.png' });
+  await page.click('.ask-pop [data-action=ask-no]');
+  assert.strictEqual(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'logout').length), 0, 'Cancel keeps kDrive connected');
+  await page.click('.stab[data-tab=library]');
+  if (!(await page.locator('[data-action=root-remove]').count())) await page.click('[data-action=toggle-panel][data-key=folders]');
+  await page.click('[data-action=root-remove] >> nth=0');
+  await page.waitForSelector('.ask-pop:has-text("Take this folder out of SmarTag?")');
+  await page.click('.ask-pop [data-action=ask-yes]');
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'removeRoot'));
+  // the same list of folders, with a way out, inside the kDrive folder picker — and a way back
+  if (!(await page.locator('[data-action=add-folder]').count())) await page.click('[data-action=toggle-panel][data-key=folders]');
+  await page.click('[data-action=add-folder]');
+  await page.waitForSelector('.gpick');
+  await page.screenshot({ path: shots + '/44-picker-roots.png' });
+  if (await page.locator('.gpick .have-roots .wx').count()) {
+    await page.click('.gpick .have-roots .wx >> nth=0');
+    await page.waitForSelector('.ask-pop:has-text("Take this folder out")');
+    await page.click('.ask-pop [data-action=ask-no]');
+    assert.strictEqual(await page.locator('.gpick').count(), 1, 'the picker stays open after Cancel');
+  }
+  await page.click('.gpick [data-action=kpick-close]');
+  await page.waitForTimeout(150);
+  assert.strictEqual(await page.locator('.gpick').count(), 0, 'the kDrive window closes');
+
+  // --- the left column: folders as a tree, and sessions you can drag into another order ---
+  await page.click('[data-action=close-settings], [data-action=open-home]').catch(() => {});
+  await page.waitForTimeout(200);
+  const names0 = await page.$$eval('.side .nav.sess.sdrag', (els) => els.map((e) => e.dataset.id));
+  if (names0.length > 1) {
+    const a0 = '.side .nav.sess.sdrag >> nth=0';
+    const b0 = '.side .nav.sess.sdrag >> nth=1';
+    const second = await page.locator(b0).getAttribute('data-id');
+    await page.locator(b0).hover();
+    await page.mouse.down();
+    await page.locator(a0).hover();
+    await page.locator(a0).hover();
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    assert.strictEqual(await page.locator('.side .nav.sess.sdrag').first().getAttribute('data-id'), second, 'the session you dragged is first now');
+  }
+
+  // --- the four theme layouts, and the reading switch only where the pictures are ---
+  assert.strictEqual(await page.locator('.side [data-action=toggle-ocr]').count(), 0, 'no reading switch in the left column');
+  assert.strictEqual(await page.locator('.side [data-action=set-layout]').count(), 3, 'three layouts');
+  assert.strictEqual(await page.locator('.side [data-action=fold-themes]').count(), 1, 'plus the fold button');
+  await page.click('.side [data-action=set-layout][data-layout=list]');
+  await page.waitForSelector('.side-themes.tb-list');
+  const openH = (await page.locator('.side .side-scroll').boundingBox()).height;
+  // the fourth button folds the whole theme area away, like minimising a window
+  await page.click('.side [data-action=fold-themes]');
+  await page.waitForFunction(() => !document.querySelector('.side .side-themes'));
+  await page.screenshot({ path: shots + '/45-folded.png' });
+  // and picking a layout brings the themes back
+  await page.click('.side [data-action=set-layout][data-layout=list]');
+  await page.waitForSelector('.side .side-themes');
+  assert.ok((await page.locator('.side .side-scroll').boundingBox()).height >= openH - 1, 'and they come back');
+
+  // --- reading text in pictures: switch, suggestions (never automatic), words, search ---
+  await openSession('07_260530');
+  await page.evaluate(() => document.querySelector('.card .open').click());
+  await page.waitForSelector('.viewer');
+  await page.click('.viewer [data-action=toggle-ocr]');
+  await page.waitForSelector('.viewer .scan-btn.on');
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'ocrEnqueue'));
+  assert.ok((await page.evaluate(() => window.__calls.find((c) => c[0] === 'ocrEnqueue')[1].length)) <= 2, 'only the open picture and the next one');
+  await page.waitForSelector('.viewer .sg-b');
+  const nSug = await page.locator('.viewer .sg-b').count();
+  assert.ok(nSug >= 1, 'suggestions shown');
+  await page.screenshot({ path: shots + '/40-suggestions.png' });
+  // the panel must not move when the suggestions arrive or a picture has none
+  const sideCss = await page.evaluate(() => {
+    const st = getComputedStyle(document.querySelector('.v-side'));
+    return { gutter: st.scrollbarGutter, overflow: st.overflowY };
+  });
+  // room for the scrollbar is always kept, otherwise the panel jumps sideways when it grows
+  assert.ok(sideCss.gutter === 'stable' || sideCss.overflow === 'scroll', 'panel keeps room for its scrollbar');
+  const panelBox = async () => JSON.stringify(await page.locator('.v-side').boundingBox());
+  const boxA = await panelBox();
+  await page.evaluate(() => window.__emitOcr({ status: { running: true, starting: false, done: 1, total: 9, count: 1 }, sugg: {} , replace: true }));
+  await page.waitForTimeout(2200);
+  assert.strictEqual(await panelBox(), boxA, 'the panel keeps its place while reading');
+  await page.evaluate(() => window.__emitOcr({ sugg: { 1: [{ themeId: 3, hits: 1 }] } }));
+  await page.waitForTimeout(2200);
+  assert.strictEqual(await panelBox(), boxA, 'and when suggestions arrive');
+  const ocrTagsBefore = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').length);
+  await page.click('.viewer .sg-x >> nth=0');
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'ocrDismiss'));
+  await page.waitForFunction((n) => document.querySelectorAll('.viewer .sg-b').length === n, nSug - 1);
+  assert.strictEqual(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').length), ocrTagsBefore, 'dismiss tags nothing');
+  if (nSug > 1) {
+    await page.click('.viewer .sg-b');
+    await page.waitForFunction((n) => window.__calls.filter((c) => c[0] === 'setTheme').length === n + 1, ocrTagsBefore);
+  }
+  assert.strictEqual(await page.locator('#vwWord, .wd, [data-action=vw-text]').count(), 0, 'no extra word boxes in the picture view');
+  await page.click('.viewer [data-action=ocr-again]');
+  await page.waitForSelector('.toast');
+  await page.keyboard.press('Escape');
+  // word editor on the theme card
+  await page.click('[data-action=open-manage]');
+  await page.hover('.tcard >> nth=0');
+  await page.click('.tcard >> nth=0 >> [data-action=words-open]');
+  await page.waitForSelector('.wordInput');
+  await page.fill('.wordInput >> nth=0', 'TDO2, TNY ، TMSO');
+  await page.press('.wordInput >> nth=0', 'Enter');
+  await page.waitForSelector('.wchip:has-text("TMSO")');
+  assert.strictEqual(await page.locator('.wchip:has-text("TNY")').count(), 1);
+  await page.screenshot({ path: shots + '/41-words.png' });
+  await page.click('[data-action=open-settings]');
+  await page.click('.stab[data-tab=brain]');
+  await page.waitForSelector('.brain-row:has-text("PSP") >> text=پی اس پی');
+  await page.fill('.brain-row:has-text("PSP") .wordInput', 'psp2');
+  await page.press('.brain-row:has-text("PSP") .wordInput', 'Enter');
+  await page.waitForSelector('.brain-row:has-text("PSP") .wchip:has-text("psp2")');
+  // a wrong automatic spelling can be taken away and brought back
+  await page.click('.brain-row:has-text("PSP") .autosp .wx');
+  await page.waitForSelector('.brain-row:has-text("PSP") [data-action=spell-on]');
+  await page.click('.brain-row:has-text("PSP") [data-action=spell-on]');
+  await page.waitForSelector('.brain-row:has-text("PSP") .autosp');
+  await page.screenshot({ path: shots + '/42-brain.png', fullPage: true });
+  // the switch can be pressed again and again without losing a click
+  await page.click('[data-action=set-stab][data-tab=library]').catch(() => {});
+  await openSession('07_260530');
+  await page.evaluate(() => document.querySelector('.card .open').click());
+  await page.waitForSelector('.viewer .scan-btn');
+  for (let k = 0; k < 4; k++) await page.click('.viewer [data-action=toggle-ocr]');
+  assert.strictEqual(await page.locator('.viewer .scan-btn.on').count(), 1, 'the switch answers every click');
+  // a reader update while the mouse is down must not swallow the click
+  await page.evaluate(() => window.__emitOcr({ status: { running: true, done: 1, total: 9, count: 1 }, sugg: { 5: [{ themeId: 3, hits: 1 }] } }));
+  await page.click('.viewer [data-action=toggle-ocr]');
+  assert.strictEqual(await page.locator('.viewer .scan-btn.on').count(), 0, 'a message while reading does not swallow the click');
+  await page.keyboard.press('Escape');
+  // every folder may be taken out, also the last one
+  await page.click('[data-action=open-settings]');
+  await page.click('.stab[data-tab=library]');
+  if (!(await page.locator('[data-action=add-folder]').count())) await page.click('[data-action=toggle-panel][data-key=folders]');
+  await page.click('[data-action=add-folder]');
+  await page.waitForSelector('.gpick .have-roots .wx');
+  for (let left = await page.locator('.gpick .have-roots .wx').count(); left > 0; left--) {
+    await page.click('.gpick .have-roots .wx >> nth=0');
+    await page.click('.ask-pop [data-action=ask-yes]');
+    await page.waitForFunction((n) => document.querySelectorAll('.gpick .have-roots .wx').length === n, left - 1);
+  }
+  assert.strictEqual(await page.locator('.gpick .have-roots').count(), 0, 'the last folder can go too');
+  assert.strictEqual(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'logout').length), 0, 'and you stay signed in');
+  // and there is always a way back to the app, also with no folder left
+  if (await page.locator('.gpick [data-action=kpick-close]').count()) await page.click('.gpick [data-action=kpick-close]');
+  await page.waitForTimeout(200);
+  assert.strictEqual(await page.locator('.gpick').count(), 0, 'the folder window closes');
+  assert.strictEqual(await page.locator('.side .nav.sess').count(), 0, 'and the sessions of the removed folders are gone');
+  assert.ok(await page.locator('.empty-folders, .settings').count(), 'Settings is where you land');
 
   assert.deepStrictEqual(errors, []);
   await browser.close();

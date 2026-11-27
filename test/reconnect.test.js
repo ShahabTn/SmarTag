@@ -72,3 +72,63 @@ s3.setPalette({ custom: ['#445566'], hidden: [] });
 s3.mergeJson(s2.exportJson());
 assert.deepStrictEqual(s3.palette, { custom: ['#445566', '#112233'], hidden: ['#8b1e1e'] });
 console.log('reconnect tests passed');
+
+// the dictionary of a theme is saved, exported and joined on import
+{
+  const { cleanWords } = require('../src/main/themes');
+  assert.deepStrictEqual(cleanWords(['PSP', { w: 'پی  اس پی', n: 2 }, 'psp', 'x', { w: 'TDO', n: 5 }]), [{ w: 'PSP', n: 1 }, { w: 'پی اس پی', n: 2 }, { w: 'TDO', n: 1 }]);
+  const a = new ThemeStore({ file: path.join(dir, 'w1.json'), backupDir: path.join(dir, 'bw1') }).load();
+  a.create('PSP', '#f5b942');
+  a.update(a.themes[0].id, { words: ['پی اس پی', { w: 'Session', n: 2 }] });
+  assert.strictEqual(a.themes[0].words.length, 2);
+  const b = new ThemeStore({ file: path.join(dir, 'w2.json'), backupDir: path.join(dir, 'bw2') }).load();
+  b.create('psp', '#111111');
+  b.update(b.themes[0].id, { words: ['PSP'] });
+  b.mergeJson(a.exportJson());
+  assert.deepStrictEqual(b.themes[0].words.map((x) => x.w), ['PSP', 'پی اس پی', 'Session']);
+  a.update(a.themes[0].id, { words: [] });
+  assert.strictEqual(a.data.themes[0].words, undefined, 'an empty dictionary is not stored');
+  console.log('dictionary tests passed');
+}
+
+// ---- paths: tags follow the files between kDrive, Google Drive and the Mac ----
+{
+  const file = path.join(dir, 'paths.json');
+  const s = new ThemeStore({ file }).load();
+  const t1 = s.create('PSP', '#e06c6c').id;
+  const K = '01_Learning Materials/03_Level 02-B';
+  const kd = [
+    { id: 11, name: '0240.png', session: '02_260105', size: 101, path: `${K}/01_Pictures  (1-30)/02_260105/0240.png` },
+    { id: 12, name: '0239.png', session: '02_260105', size: 102, path: `${K}/01_Pictures  (1-30)/02_260105/0239.png` },
+    { id: 13, name: '02_260105.mp4', session: '02_Lectures (1-30)', size: 900, path: `${K}/02_Lectures (1-30)/02_260105.mp4` },
+  ];
+  s.set(t1, kd, true);
+  s.relink(kd);
+  assert.strictEqual(s.data.pictures[11].path, kd[0].path, 'the path is written down while the drive is connected');
+
+  // you rename a folder while SmarTag is connected: the IDs stay, the path is updated
+  const renamed = kd.map((f) => Object.assign({}, f, { path: f.path.replace('03_Level 02-B', '03_Level 2B') }));
+  s.relink(renamed);
+  assert.ok(s.data.pictures[11].path.includes('03_Level 2B'));
+  assert.ok(s.data.pictures[11].prev.includes('03_Level 02-B'), 'the old folder is remembered too');
+  assert.deepStrictEqual(s.data.pictures[11].themes, [t1], 'the tag never moved');
+
+  // the Mac copy: new IDs, no videos
+  const mac = renamed.filter((f) => !f.name.endsWith('.mp4')).map((f) => ({ ...f, id: f.id + 1000 }));
+  const look = s.reconnect(mac, false);
+  assert.strictEqual(look.byPath, 2);
+  assert.strictEqual(look.missing.length, 1, 'the video is only missing, never dropped');
+  assert.strictEqual(s.data.pictures[11].themes.length, 1, 'looking changes nothing');
+
+  const done = s.reconnect(mac, true);
+  assert.strictEqual(done.byPath, 2);
+  assert.deepStrictEqual(s.data.pictures[1011].themes, [t1], 'the tag is on the Mac file now');
+  assert.strictEqual(s.data.pictures[1011].path, mac[0].path);
+  assert.ok(s.data.pictures[13], 'the video keeps its tag for when kDrive comes back');
+
+  // back to kDrive later: the same tags come home
+  const back = s.reconnect(renamed, true);
+  assert.strictEqual(back.live, 1, 'the video was still there');
+  assert.deepStrictEqual(s.data.pictures[11].themes, [t1]);
+  console.log('path tests passed');
+}

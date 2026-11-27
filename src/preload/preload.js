@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('api', {
   autoBackupOff: () => call('autobackup:off'),
   setPalette: (custom, hidden) => call('palette:set', { custom, hidden }),
   updateTheme: (id, name, color) => call('theme:update', { id, name, color }),
+  setThemeWords: (id, words) => call('theme:words', { id, words }),
   deleteTheme: (id) => call('theme:delete', { id }),
 
   cacheInfo: () => call('cache:info'),
@@ -73,6 +74,19 @@ contextBridge.exposeInMainWorld('api', {
 
   onProgress: (cb) => ipcRenderer.on('lib:progress', (_e, p) => cb(p)),
   onQueue: (cb) => ipcRenderer.on('net:queue', (_e, n) => cb(n)),
+  ocrState: () => call('ocr:state'),
+  ocrToggle: (on) => call('ocr:toggle', { on }),
+  ocrEnqueue: (ids, first) => call('ocr:enqueue', { ids, first }),
+  ocrReadAll: () => call('ocr:readAll'),
+  ocrCancel: () => call('ocr:cancel'),
+  ocrInfo: (id) => call('ocr:info', { id }),
+  ocrDismiss: (id, themeId) => call('ocr:dismiss', { id, themeId }),
+  setThemeNoSpell: (id, off) => call('theme:nospell', { id, off }),
+  ocrSpellings: () => call('ocr:spellings'),
+  ocrSearch: (q) => call('ocr:search', { q }),
+  ocrClear: () => call('ocr:clear'),
+  ocrTest: (id) => call('ocr:test', { id }),
+  onOcr: (cb) => ipcRenderer.on('ocr:update', (_e, p) => cb(p)),
   onSync: (cb) => ipcRenderer.on('sync:status', (_e, s) => cb(s)),
   onGsync: (cb) => ipcRenderer.on('gsync:status', (_e, s) => cb(s)),
 });

@@ -126,7 +126,185 @@
     }
   }
 
-  const api = { sessionNumber, buildGroups, tensAsRules, perFolder, describe, matches };
+  // ---------- the folder tree: groups inside groups, built from where your folders really are ----------
+
+  // One node: { id, name, kids: [node], sessions: [sessionId] }. Sessions sit in the node of their folder.
+  // how many folders every session has above it (the library itself, not groups)
+  function commonDepth(sessions) {
+    const dirs = (sessions || []).map((s) => pathParts(s).slice(0, -1));
+    if (!dirs.length) return 0;
+    let n = 0;
+    const first = dirs[0];
+    while (n < first.length && dirs.every((d) => d[n] === first[n])) n++;
+    return n;
+  }
+
+  function pathParts(s) {
+    return String(s.path || s.name || '')
+      .split('/')
+      .map((x) => x.trim())
+      .filter(Boolean);
+  }
+
+  // drop: how many folders to leave out at the top. Left out, it is worked out from this list.
+  function treeFromSessions(sessions, drop) {
+    const byPath = new Map();
+    const roots = [];
+    let n = 0;
+    const mk = (name, parent) => {
+      const node = { id: 'n' + ++n, name, kids: [], sessions: [] };
+      (parent ? parent.kids : roots).push(node);
+      return node;
+    };
+    const dirs = (sessions || []).map((s) => pathParts(s).slice(0, -1));
+    // what every session has above it is the library itself, not a group
+    const common = drop === undefined ? commonDepth(sessions) : drop;
+    for (let si = 0; si < (sessions || []).length; si++) {
+      const s = sessions[si];
+      const parts = dirs[si].slice(common);
+      let parent = null;
+      let key = '';
+      for (const part of parts) {
+        key += '/' + part;
+        if (!byPath.has(key)) byPath.set(key, mk(part, parent));
+        parent = byPath.get(key);
+      }
+      if (parent) parent.sessions.push(s.id); // sessions with nothing above them stay out of every group
+    }
+    // a group with one child group and nothing else is a step you do not need
+    const squash = (list) =>
+      list.map((g) => {
+        g.kids = squash(g.kids);
+        while (!g.sessions.length && g.kids.length === 1) {
+          const only = g.kids[0];
+          g.name = g.name + ' / ' + only.name;
+          g.sessions = only.sessions;
+          g.kids = only.kids;
+        }
+        return g;
+      });
+    return squash(roots);
+  }
+
+  function walkTree(nodes, fn, depth, parent) {
+    for (const n of nodes || []) {
+      fn(n, depth || 0, parent || null);
+      walkTree(n.kids, fn, (depth || 0) + 1, n);
+    }
+  }
+
+  // the sessions of a node and of everything inside it
+  function treeSessions(node) {
+    const out = [];
+    walkTree([node], (n) => out.push(...n.sessions));
+    return out;
+  }
+
+  // takes out sessions that are no longer in the library, and reports the ones not placed anywhere
+  function cleanTree(nodes, sessions) {
+    const live = new Set((sessions || []).map((s) => String(s.id)));
+    const seen = new Set();
+    const keep = (list) =>
+      (list || []).map((n) => ({
+        id: n.id,
+        name: n.name,
+        note: n.note,
+        line: n.line,
+        kids: keep(n.kids),
+        sessions: (n.sessions || []).filter((id) => {
+          const k = String(id);
+          if (!live.has(k) || seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        }),
+      }));
+    const tree = keep(nodes);
+    const loose = (sessions || []).filter((s) => !seen.has(String(s.id))).map((s) => s.id);
+    return { tree, loose };
+  }
+
+  // move one session, or one whole group, into another group ('' = out of every group)
+  function moveInTree(nodes, what, toId) {
+    const tree = JSON.parse(JSON.stringify(nodes || []));
+    let moved = null;
+    if (what.session !== undefined) {
+      walkTree(tree, (n) => {
+        const i = n.sessions.indexOf(what.session);
+        if (i >= 0) {
+          n.sessions.splice(i, 1);
+          moved = what.session;
+        }
+      });
+      if (moved === null) moved = what.session;
+      if (!toId) return tree; // out of every group
+      walkTree(tree, (n) => {
+        if (n.id === toId) n.sessions.push(moved);
+      });
+      return tree;
+    }
+    // a group cannot be dropped inside itself
+    let inside = false;
+    walkTree(tree, (n) => {
+      if (n.id === what.group) walkTree(n.kids, (k) => (inside = inside || k.id === toId));
+    });
+    if (what.group === toId || inside) return nodes;
+    const cut = (list) => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].id === what.group) {
+          moved = list.splice(i, 1)[0];
+          return true;
+        }
+        if (cut(list[i].kids)) return true;
+      }
+      return false;
+    };
+    cut(tree);
+    if (!moved) return nodes;
+    if (!toId) tree.push(moved);
+    else walkTree(tree, (n) => n.id === toId && n.kids.push(moved));
+    return tree;
+  }
+
+  // move a bag to a place in the order: before another bag, or at the end of a parent ('' = top level)
+  function placeInTree(nodes, bagId, beforeId, parentId) {
+    const tree = JSON.parse(JSON.stringify(nodes || []));
+    if (bagId === beforeId || bagId === parentId) return nodes;
+    let inside = false;
+    walkTree(tree, (n) => {
+      if (String(n.id) === String(bagId)) walkTree(n.kids, (k) => {
+        if (String(k.id) === String(parentId) || String(k.id) === String(beforeId)) inside = true;
+      });
+    });
+    if (inside) return nodes;
+    let moved = null;
+    const cut = (list) => {
+      for (let i = 0; i < list.length; i++) {
+        if (String(list[i].id) === String(bagId)) {
+          moved = list.splice(i, 1)[0];
+          return true;
+        }
+        if (cut(list[i].kids)) return true;
+      }
+      return false;
+    };
+    cut(tree);
+    if (!moved) return nodes;
+    let list = tree;
+    if (parentId) {
+      let found = null;
+      walkTree(tree, (n) => {
+        if (String(n.id) === String(parentId)) found = n;
+      });
+      if (!found) return nodes;
+      list = found.kids;
+    }
+    const at = beforeId ? list.findIndex((n) => String(n.id) === String(beforeId)) : -1;
+    if (at < 0) list.push(moved);
+    else list.splice(at, 0, moved);
+    return tree;
+  }
+
+  const api = { sessionNumber, placeInTree, buildGroups, tensAsRules, perFolder, describe, matches, treeFromSessions, commonDepth, walkTree, treeSessions, cleanTree, moveInTree };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SmarGroups = api;
 })(typeof window !== 'undefined' ? window : this);

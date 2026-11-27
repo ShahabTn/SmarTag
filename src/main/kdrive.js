@@ -262,6 +262,15 @@ class KDrive {
   }
 
   // All pictures and videos inside a folder, also from sub-folders (up to 3 levels).
+  // what lies directly in one folder: its media and its sub-folders
+  async listOne(folderId) {
+    const kids = await this.listChildren(folderId);
+    return {
+      media: kids.filter(KDrive.isMedia).map((f) => KDrive.tagKind(f, '')),
+      dirs: kids.filter((k) => k.type === 'dir'),
+    };
+  }
+
   async listMediaDeep(folderId, depth = 0, prefix = '') {
     const kids = await this.listChildren(folderId);
     let out = kids.filter(KDrive.isMedia).map((f) => KDrive.tagKind(f, prefix));

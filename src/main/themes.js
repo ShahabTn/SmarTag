@@ -12,6 +12,7 @@
 // plus one right before every delete, import or download from kDrive; newest 40 kept.
 
 const fs = require('fs');
+const { match: matchPaths } = require('./pathmatch');
 const path = require('path');
 
 function normalize(d) {
@@ -23,7 +24,13 @@ function normalize(d) {
     for (const [id, t] of Object.entries(d.tags)) pictures[id] = { themes: t };
   }
   if (!pictures || typeof pictures !== 'object') throw new Error('This is not a SmarTag themes file.');
-  const themes = d.themes.map((t) => ({ id: Number(t.id), name: String(t.name), color: String(t.color || '#9a9ca3') }));
+  const themes = d.themes.map((t) => {
+    const o = { id: Number(t.id), name: String(t.name), color: String(t.color || '#9a9ca3') };
+    const words = cleanWords(t.words);
+    if (words.length) o.words = words; // the dictionary of this theme (words found in pictures that suggest it)
+    if (t.noSpell) o.noSpell = true; // the automatic Persian spelling of the name is switched off
+    return o;
+  });
   const ids = new Set(themes.map((t) => t.id));
   const clean = {};
   for (const [fid, p] of Object.entries(pictures)) {
@@ -32,6 +39,8 @@ function normalize(d) {
     if (list.length || note.trim()) {
       clean[fid] = { themes: list, name: p.name || '', session: p.session || '' };
       if (Number(p.size) > 0) clean[fid].size = Number(p.size);
+      if (p.path) clean[fid].path = String(p.path); // where the file lives: how it is found again on another drive
+      if (p.prev) clean[fid].prev = String(p.prev); // the folder it was in before you renamed something
       if (note.trim()) clean[fid].note = note;
     }
   }
@@ -42,6 +51,19 @@ function normalize(d) {
   }
   const maxId = themes.reduce((m, t) => Math.max(m, t.id || 0), 0);
   return { version: 2, updatedAt: Number(d.updatedAt) || 0, nextId: Math.max(Number(d.nextId) || 1, maxId + 1), themes, pictures: clean, sessions, palette: cleanPalette(d.palette) };
+}
+
+// the words of a theme's dictionary: [{ w: 'پی اس پی', n: 1 }] (n = 2: counts only when found twice in a picture)
+function cleanWords(a) {
+  const out = [];
+  const seen = new Set();
+  for (const x of Array.isArray(a) ? a : []) {
+    const w = String(x && typeof x === 'object' ? x.w : x || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (w.length < 2 || seen.has(w.toLowerCase())) continue;
+    seen.add(w.toLowerCase());
+    out.push({ w, n: x && x.n === 2 ? 2 : 1 });
+  }
+  return out;
 }
 
 // your own colour choices: colours you added and colours you hid (all as #rrggbb)
@@ -137,7 +159,7 @@ class ThemeStore {
   }
 
   get themes() {
-    return this.data.themes.map((t) => ({ id: t.id, name: t.name, color: t.color, predefined: false }));
+    return this.data.themes.map((t) => ({ id: t.id, name: t.name, color: t.color, predefined: false, words: t.words || [], noSpell: !!t.noSpell }));
   }
 
   // Which stored entry belongs to this file? Same ID first, else same session folder + file name.
@@ -216,15 +238,24 @@ class ThemeStore {
     return t;
   }
 
-  update(id, { name, color }) {
+  update(id, { name, color, words, noSpell }) {
     const t = this.data.themes.find((x) => x.id === id);
     if (!t) throw new Error('Theme not found');
+    if (words !== undefined) {
+      const w = cleanWords(words);
+      if (w.length) t.words = w;
+      else delete t.words;
+    }
     if (name) {
       name = String(name).trim();
       if (this.data.themes.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) throw new Error('“' + name + '” already exists.');
       t.name = name;
     }
     if (color) t.color = color;
+    if (noSpell !== undefined) {
+      if (noSpell) t.noSpell = true;
+      else delete t.noSpell; // the automatic spelling comes back
+    }
     this.save();
   }
 
@@ -265,6 +296,12 @@ class ThemeStore {
     for (const [fid, p] of Object.entries(this.data.pictures)) {
       const live = byId.get(fid);
       if (live) {
+        // the path is written down every time we see the file, so renaming a folder costs nothing
+        if (live.path && live.path !== p.path) {
+          if (p.path) p.prev = p.path;
+          p.path = live.path;
+          touched = true;
+        }
         if (live.name !== p.name || live.session !== p.session || (live.size > 0 && live.size !== p.size)) {
           p.name = live.name;
           p.session = live.session;
@@ -276,6 +313,8 @@ class ThemeStore {
       const match = p.name && byKey.get(p.session + '/' + p.name);
       if (match && String(match.id) !== fid) {
         this._moveEntry(fid, match);
+        const now = this.data.pictures[match.id];
+        if (now && match.path) now.path = match.path;
         moved++;
       }
     }
@@ -302,50 +341,25 @@ class ThemeStore {
   // library, look for the same file (1: folder + name, 2: file name + size, only when exactly one fits).
   // apply=false only reports. Files that are not found are never removed.
   // Returns { total, live, byPath, bySize, unclear: [{id,name,session}], missing: [...] }
+  // After a new drive, a Google Drive copy or the Mac: find the files of your tags again.
+  // Nothing is ever deleted here, and nothing is changed until apply is true.
   reconnect(allFiles, apply) {
-    const byId = new Map(allFiles.map((f) => [String(f.id), f]));
-    const byKey = new Map();
-    const byBase = new Map();
-    const base = (n) => String(n).split('/').pop();
-    for (const f of allFiles) {
-      byKey.set(f.session + '/' + f.name, f);
-      const k = base(f.name);
-      if (!byBase.has(k)) byBase.set(k, []);
-      byBase.get(k).push(f);
-    }
-    const r = { total: 0, live: 0, byPath: 0, bySize: 0, unclear: [], missing: [] };
-    const plan = [];
-    const taken = new Set();
-    for (const [fid, p] of Object.entries(this.data.pictures)) {
-      r.total++;
-      if (byId.has(fid)) {
-        r.live++;
-        continue;
-      }
-      const item = { id: fid, name: p.name || '(unknown name)', session: p.session || '' };
-      const hit = p.name && byKey.get(p.session + '/' + p.name);
-      if (hit) {
-        r.byPath++;
-        plan.push([fid, hit]);
-        continue;
-      }
-      const cands = (byBase.get(base(p.name || '')) || []).filter((f) => !this.data.pictures[f.id] && (!p.size || !f.size || f.size === p.size));
-      const sized = p.size > 0 ? cands.filter((f) => f.size === p.size) : [];
-      const pick = sized.length ? sized : cands;
-      if (p.name && pick.length === 1 && !taken.has(String(pick[0].id))) {
-        taken.add(String(pick[0].id));
-        r.bySize++;
-        plan.push([fid, pick[0]]);
-      } else if (p.name && pick.length > 0) r.unclear.push(item);
-      else r.missing.push(item);
-    }
+    const { plan, report } = matchPaths(Object.entries(this.data.pictures), allFiles);
     if (apply && plan.length) {
       this.snapshot('reconnect');
-      for (const [fid, live] of plan) this._moveEntry(fid, live);
+      for (const [fid, live] of plan) {
+        this._moveEntry(fid, live);
+        const p = this.data.pictures[live.id];
+        if (p && live.path) {
+          if (p.path && p.path !== live.path) p.prev = p.path;
+          p.path = live.path;
+        }
+      }
       this.save();
     }
-    return r;
+    return report;
   }
+
 
   toText() {
     return JSON.stringify(this.data, null, 1);
@@ -378,10 +392,12 @@ class ThemeStore {
     let themesAdded = 0;
     for (const t of d.themes) {
       const same = this.data.themes.find((x) => x.name.trim().toLowerCase() === t.name.trim().toLowerCase());
-      if (same) map.set(t.id, same.id);
-      else {
+      if (same) {
+        map.set(t.id, same.id);
+        if (t.words) same.words = cleanWords((same.words || []).concat(t.words));
+      } else {
         const id = this.data.nextId++;
-        this.data.themes.push({ id, name: t.name, color: t.color });
+        this.data.themes.push(Object.assign({ id, name: t.name, color: t.color }, t.words ? { words: t.words } : {}, t.noSpell ? { noSpell: true } : {}));
         map.set(t.id, id);
         themesAdded++;
       }
@@ -422,4 +438,4 @@ class ThemeStore {
   }
 }
 
-module.exports = { ThemeStore, normalize, cleanPalette };
+module.exports = { ThemeStore, normalize, cleanPalette, cleanWords };

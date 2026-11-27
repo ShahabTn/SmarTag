@@ -9,7 +9,7 @@ class RemoteSync {
     this.kd = kd;
     this.label = label;
     this.store = store;
-    this.folderId = folderId; // the chosen library folder: where a new themes file goes
+    this.folderId = folderId; // the main folder you picked: the themes file lives there and nowhere else
     this.getFileInfo = getFileInfo; // () => { id, parentId } | null   (remembered between runs)
     this.setFileInfo = setFileInfo;
     this.onStatus = onStatus;
@@ -38,6 +38,8 @@ class RemoteSync {
     }
     const found = await this.kd.findThemesFile(this.folderId);
     if (!found) return null;
+    // an older copy somewhere else: read it, then save it in the main folder from now on
+    if (this.folderId && found.parentId && String(found.parentId) !== String(this.folderId)) this.movedHome = true;
     const fi = { id: found.id, parentId: found.parentId || this.folderId };
     this.setFileInfo(fi);
     return { info: fi, text: await this.kd.downloadText(found.id) };
@@ -110,10 +112,14 @@ class RemoteSync {
     this._status('saving', `Saving themes to ${this.label}…`);
     this.saving = (async () => {
       const info = this.getFileInfo();
-      const folder = (info && info.parentId) || this.folderId;
+      // always the main folder of the library, never a session folder deep inside it
+      const folder = this.folderId || (info && info.parentId);
       const r = await this.kd.saveThemesFile(folder, this.store.toText(), info);
       if (r.id) this.setFileInfo({ id: r.id, parentId: r.parentId || folder });
-      this._status('ok', `Themes saved in ${this.label}`);
+      if (this.movedHome) {
+        this.movedHome = false;
+        this._status('ok', `Themes now saved in your main folder (${this.label})`);
+      } else this._status('ok', `Themes saved in ${this.label}`);
     })();
     try {
       await this.saving;

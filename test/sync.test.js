@@ -78,3 +78,34 @@ const { ThemeStore } = require('../src/main/themes');
   console.error(e);
   process.exit(1);
 });
+
+// the themes file belongs in the main folder, even when an old copy sits deep inside the library
+(async () => {
+  const { RemoteSync } = require('../src/main/sync');
+  const { ThemeStore } = require('../src/main/themes');
+  const saves = [];
+  const store = new ThemeStore(require('path').join(require('os').tmpdir(), 'smartag-test-themes-home.json'));
+  store.data = { updatedAt: 2000, themes: [{ id: 1, name: 'PSP', color: '#fff', words: [] }], pictures: {}, sessions: {} };
+  const kd = {
+    findThemesFile: async () => ({ id: 77, parentId: 9999 }), // an old copy in a session folder
+    downloadText: async () => JSON.stringify({ updatedAt: 1000, themes: [], pictures: {}, sessions: {} }),
+    saveThemesFile: async (folder, text) => {
+      saves.push(folder);
+      return { id: 78 };
+    },
+  };
+  let info = null;
+  const sync = new RemoteSync({
+    kd,
+    store,
+    folderId: 5, // the main folder
+    getFileInfo: () => info,
+    setFileInfo: (x) => (info = x),
+    delayMs: 5,
+  });
+  await sync.start();
+  const assert = require('assert');
+  assert.deepStrictEqual(saves, [5], 'saved in the main folder, not in the session folder it was found in');
+  assert.strictEqual(info.parentId, 5, 'and it remembers the main folder');
+  console.log('themes file saved in the main folder — ok');
+})();

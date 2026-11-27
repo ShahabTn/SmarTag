@@ -1,5 +1,110 @@
 # SmarTag — changes
 
+## 0.21.0
+- SmarTag is installed into ~/Developer instead of /Applications (set SMARTAG_DEST to pick another folder), and the install line unpacks the source there too.
+- The themes file is saved in your main folder from now on, not in a session folder deep inside the library. An older copy found elsewhere is read once, then saving moves home; you can delete the old one in kDrive yourself.
+- Lines inside a bag look like option E: a dashed rule with the name in the middle and a triangle that hides what is under it.
+- Bags are put in the order you want: drag a bag onto the strip between two bags, at any level.
+- ⌘Z in Settings takes back the last bag change — a wrong drag, a rename, a removed bag or line. There is an Undo button next to "+ New bag" as well.
+- A folded bag is really folded: one row, so the next bag is right under it. "Fold all" folds and opens them all, and what you fold is remembered.
+- The note on a bag is only a quiet "✎ add a note" line until you use it, and the note box and its lock are now the same height.
+- The themes, Untagged and + New / Edit stay at the bottom of the left column; only your bags and folders scroll.
+- The × on the folders in the left column is gone. A folder is removed in Settings → Library → Your folders, nowhere else.
+- A folder you have not put in a bag is no longer shown in the left column. (Before you make your first bag, your folders are still the list, so the app is never empty.)
+- The shortcuts window opens only by clicking the word SmarTag itself; the space beside it no longer does.
+- A bag can hold lines: press ― in Settings next to a bag, name the line or leave it empty, and drag the folders that belong under it. Remove the line and its folders stay in the bag.
+- Notes works both ways: press it to see everything with notes, press it again to come back to the page you were on.
+- The start page shows the session tiles side by side again, the way it was.
+- Categories are gone; your bags are here. In Settings → Library you make a bag, name it yourself, and put bags inside bags as deep as you like. Folders and sessions are dragged into any bag.
+- Nothing is invented any more. No "Other", no "New group", no extra "Folders" level. The left column shows your bags, the bags inside them, and your own folders inside those — exactly as you built them.
+- Every bag is renamed in Settings by typing over its name, and each one can carry a note that shows on the start page and as ✎ in the left column.
+- A bag is deleted with 🗑; its folders go back to the pool and nothing is lost.
+- "Build from my folders" fills the bags from your real folder tree in one click, and asks first.
+- The old rule groups are deleted for good.
+
+## 0.19.0-test.1
+- The help window has two halves: how to use SmarTag in Persian on the left, the shortcuts on the right. It opens by clicking the name SmarTag; the space beside it still goes to the start page.
+- Settings → Library: the rules box is gone and "Top categories" is now "Folder categories". Without rules of your own, your folders are the grouping in the left column.
+- Settings → Advanced: the reading box is gone. The reading symbol stays with the pictures.
+- A category no longer repeats the level folder inside itself: the bag is the level, so you see the picture and lecture folders straight away.
+- Every folder in a category can be hidden and shown on its own, not only the whole library folder.
+- Picking one of the three layouts opens the themes again when they are folded, and the folded themes show no extra line, only the four buttons.
+- "Num keys" is now just "Keys", so the reading symbol has room.
+- Esc (or ← Back) leaves the notes page and the untagged page.
+
+## 0.18.6-test.1
+- There is no group called "Other" any more. Sessions that fit no rule are simply shown in their own folders, and the start page calls that block "Folders".
+- Every folder row in the left column folds and unfolds again. It never worked before, because folding looked the row up among the rules, where a folder is not.
+- The start page has a "← Back" button that takes you to where you came from.
+
+## 0.18.5-test.1
+- "Other" in the left column is no longer a flat heap: those sessions are shown in their own folders, foldable level by level, exactly as they sit in the drive.
+- The level folder is kept in the categories panel too, so a bag shows 01_Level 01 with its picture and lecture folders under it, instead of starting one level too deep.
+- Sessions in the left column can be dragged into another order; the order is remembered per list.
+
+## 0.18.4-test.1
+- A full category no longer pushes the ones below off the screen: each bag keeps its own height and scrolls inside, and ▾ folds a bag to one line while still taking what you drop on it.
+- While you drag, the page follows when you come near the top or the bottom, so a bag further down is reachable.
+
+## 0.18.3-test.1
+- The categories panel shows your folders as the tree they really are: the library folder, the levels and the picture folders between, then the sessions, each indented under the one above. Dragging a folder in between takes everything under it into the bag in one go.
+
+## 0.18.2-test.1
+- Top categories are bags you drag into: on the left everything not in a category, on the right your categories. Drag a folder — or open a folder and drag a single session — into a bag, drag it back to the left to take it out. Renaming, notes, order and delete stay where they were.
+- Sessions in the left column are colourful again: every session keeps its own colour instead of one colour per library folder.
+
+## 0.18.1-test.1
+- The left column is back to the way it was: top categories, session groups and sessions exactly as in the released version. The drag-and-drop group tree is taken out of the screen again (its groundwork stays in the code, unused, for when we pick it up).
+- Everything else from the test builds stays: the real folder shape when reading the drive, the kDrive folder window, the Brain tab, reading text in pictures, and tags that follow your files between drives.
+
+## 0.18.0-test.1 — your folders, as a tree you can drag (taken out again in 0.18.1)
+- Settings → Library → Your groups replaces "Top categories" and "Session groups". One press of "Use my folder structure" builds groups from where your folders really are, groups inside groups included, and the left column follows.
+- Drag a session into a group, drag a group into another group, rename by typing. Anything not placed sits under "Not in a group" and is never lost. Rules are still there behind "Use rules instead".
+- The kDrive folder picker is now a window over the app, like the Google Drive one, with Close (Esc). It no longer takes over the whole screen.
+- "On my Mac" says up front that it needs kDrive (it looks up the same folder there) instead of failing with a short error after you pick.
+
+## 0.17.3-test.1
+- The folder tree really is kept now (the change in 0.17.2 never reached the file). A session is any folder that holds pictures or videos itself: your real library of 3,087 files becomes 68 sessions in their own folders instead of three huge ones.
+- Folders that hold other folders are read again on every refresh, because a drive does not change their date when something changes deep inside. Picture folders that did not change are not read again.
+- The cards in Settings → Brain line up: name, words and the add box sit at the same height in every card.
+
+## 0.17.2-test.1
+- A session is now any folder that holds pictures or videos itself, however deep it sits under the folder you added. Adding a whole library folder keeps your folder shape instead of throwing thousands of files into a few sessions.
+- Taking out the last folder empties the library properly: the sessions of removed folders disappear from the left column instead of staying behind.
+- The fourth button next to the themes folds the whole theme area away (like minimising a window) and brings it back; it no longer just shrinks the text.
+- Folding "Your folders" now folds everything in it, the three source cards included.
+- Signing out of kDrive or Google Drive lives only in the Accounts tab, and both now ask first.
+- The search row is as wide as the boxes under it.
+
+## 0.17.1-test.1 — tags follow your files between kDrive, Google Drive and the Mac
+- Every tagged file now also stores where it lives (its folder path). The path is written down again every time SmarTag sees the file, so renaming a folder while you are connected costs nothing, and the folder it was in before is remembered too.
+- Reconnect finds your files by comparing paths from the file name upwards, so it does not matter how much sits above the part you connected (a Google Drive copy one folder deeper, a renamed level folder, or a single session folder added on its own).
+- When a session folder was renamed, SmarTag notices it from the files it already matched and uses it for the rest of that folder.
+- The name alone is never enough when the size is known, so a tag can never jump to a same-named picture in another folder.
+- The kDrive and Google Drive folder pickers now show the folders already in SmarTag, each with a × to take it out. Taking a folder out never signs you out and never touches your tags.
+- Settings → Library redesigned: three cards say where a folder can come from, the disconnect links sit quietly at the bottom, and an empty library explains what to do next.
+- A fourth, smallest theme layout for the left column and the picture panel; the reading switch now lives only with the pictures, not in the left column.
+- You can now take out every folder, including the last one. SmarTag then asks you to pick a folder, with your kDrive connection and your tags untouched ("Keep at least one folder" is gone).
+- The folder picker always has a way back ("← Back to SmarTag"), and the question window works there too.
+- The panel next to a picture no longer jumps sideways when its content grows: the room for the scrollbar is always kept.
+- Tags of files that are not in the current library (the videos missing on the Mac) are kept, never deleted.
+
+ — reading text in pictures (test build, not on GitHub yet)
+- New scan switch (left column, next to the lock): SmarTag reads the text in pictures **on this Mac only** and **suggests** themes as dashed chips in the viewer (click = tag, × = not this one). Nothing is ever tagged automatically.
+- Suggestions come only from a dictionary: theme names, words you add (Aa on a theme card; optional "only if found twice") and the Persian letter spelling of abbreviations (TOB = تی او بی). Many words can point to one theme (TDO, TNY, TMSO → True-Open).
+- "Words found" in the viewer: click a word, choose a theme, and the dictionary grows.
+- Text in pictures is searchable; grey cards show ✦N when suggestions wait.
+- Settings → Advanced: reader status, test on a picture, read all, stop, forget stored text.
+- The automatic Persian spelling is only made for abbreviations written in capitals (TOB, PSP), not for shortened words like "Manip.", and it can be taken away with × in the Brain tab and brought back.
+- The panel next to a picture always keeps the same width.
+- Clearing the search box shows everything again (an empty or one-letter search no longer keeps pictures on screen).
+- Settings → Brain: all words per theme (add / remove / "twice"); the picture view has one small "add a word" field instead of a long word list.
+- Reading never slows the app down: it waits while pictures are loading for you, only the picture you open is read (use "Read all pictures now" for a whole library), and it stops the moment you switch it off. If Tesseract is installed on the Mac (brew install tesseract tesseract-lang) it is used, which is much faster than the built-in reader.
+- Dark charts (white labels such as TOB on a black background) are turned around before reading, and the built-in reader now looks for scattered labels instead of a page of text. "Read again" in the picture view re-reads one picture.
+- Scan switch no longer loses clicks while reading; label shortened to "Num keys".
+- Removing a folder and disconnecting now always ask first, in a clear window that says what stays. Every folder row has Remove (also the last one), Settings → Library has "Disconnect kDrive…" and "Disconnect Google Drive…", and a × appears on a session in the left column to remove the folder it comes from.
+- Before first start a copy of your themes file is saved as `.before-0.17.json`.
+
 ## 0.16.4 — smoother scrolling in the left column
 - The footer (Refresh / Settings / status) and the thin resize edge of the left column now also scroll the list. Before, scrolling with the mouse over them did nothing, which felt like the list "sticking".
 - While kDrive is being read, the window is redrawn at most about 3 times a second instead of for every progress message — a redraw stops a trackpad's momentum scrolling.

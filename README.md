@@ -21,7 +21,7 @@ Nothing is synced to your Mac: the app reads kDrive over the internet and keeps 
 
 ---
 
-## Install (Mac) — full app in Applications
+## Install (Mac) — full app in ~/Developer
 
 You need **Node.js** (LTS) from [nodejs.org](https://nodejs.org) once.
 
@@ -30,10 +30,10 @@ You need **Node.js** (LTS) from [nodejs.org](https://nodejs.org) once.
 2. Paste this into **Terminal**:
 
 ```bash
-unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~ && bash ~/smartag/scripts/install-mac.sh && open -R /Applications/SmarTag.app
+mkdir -p ~/Developer && unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~/Developer && bash ~/Developer/smartag/scripts/install-mac.sh && open -R ~/Developer/SmarTag.app
 ```
 
-It builds **SmarTag.app**, puts it in **Applications**, starts it and opens the Applications folder with SmarTag selected
+It builds **SmarTag.app**, puts it in **~/Developer**, starts it and opens that folder with SmarTag selected
 (drag it to the Dock to keep it there). The first time takes a few minutes.
 **To update:** get the new smartag.zip and run the same line again.
 
@@ -41,20 +41,20 @@ It builds **SmarTag.app**, puts it in **Applications**, starts it and opens the 
 - If macOS asks *"SmarTag wants to use your confidential information stored in 'SmarTag Safe Storage'"* → **Always Allow**
   (that is your encrypted kDrive sign-in). If it asks for the kDrive token again, paste it — your tags are not affected.
 - The app is built on your Mac and signed only locally (not by Apple). If macOS still says it can't be opened:
-  right-click SmarTag in Applications → **Open** → **Open** (once).
+  right-click SmarTag in ~/Developer → **Open** → **Open** (once).
 - With git signed in to GitHub you can skip the zip — install / update straight from here:
-  `git clone https://github.com/ShahabTn/SmarTag.git ~/SmarTag-src 2>/dev/null || git -C ~/SmarTag-src pull; bash ~/SmarTag-src/scripts/install-mac.sh && open -R /Applications/SmarTag.app`
-- Where things are: the app → `/Applications/SmarTag.app` · the build → `~/smartag/dist` · your tags, settings, backups → `~/Library/Application Support/SmarTag` (`open ~/Library/Application\ Support/SmarTag`)
+  `git clone https://github.com/ShahabTn/SmarTag.git ~/Developer/SmarTag-src 2>/dev/null || git -C ~/Developer/SmarTag-src pull; bash ~/Developer/SmarTag-src/scripts/install-mac.sh && open -R ~/Developer/SmarTag.app`
+- Where things are: the app → `~/Developer/SmarTag.app` · the build → `~/Developer/smartag/dist` · your tags, settings, backups → `~/Library/Application Support/SmarTag` (`open ~/Library/Application\ Support/SmarTag`)
 
 ### Portable (run without installing)
 
-Runs SmarTag straight from the `~/smartag` folder (no app in Applications) and opens that folder in Finder:
+Runs SmarTag straight from the `~/Developer/smartag` folder (no built app) and opens that folder in Finder:
 
 ```bash
-unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~ && cd ~/smartag && npm install && open ~/smartag && npm start
+mkdir -p ~/Developer && unzip -oq "$(ls -t ~/Downloads/smartag*.zip | head -1)" -d ~/Developer && cd ~/Developer/smartag && npm install && open ~/Developer/smartag && npm start
 ```
 
-Next time just: `cd ~/smartag && npm start`. Installed and portable use the same tags and settings.
+Next time just: `cd ~/Developer/smartag && npm start`. Installed and portable use the same tags and settings.
 
 ### First start: kDrive API token (once)
 
@@ -162,7 +162,7 @@ src/main/compare.js    backup check kDrive ↔ Google Drive
 src/main/main.js       Electron main process, IPC, kimg:// and kvid:// protocols
 src/preload/preload.js bridge → window.api
 src/renderer/          the window (plain HTML/CSS/JS; groups.js = session groups)
-scripts/install-mac.sh build SmarTag.app and install it into /Applications
+scripts/install-mac.sh build SmarTag.app and install it into ~/Developer (SMARTAG_DEST to change)
 ```
 
 Tests: `npm test` (fake kDrive and fake Google APIs, incl. a 12,500-file stress test) · `node test/ui/ui.test.js` (Playwright, clicks through the UI) · `node test/ui/stress.test.js` (the window with 10,000 pictures) ·

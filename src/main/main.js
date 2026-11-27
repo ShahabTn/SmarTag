@@ -18,6 +18,9 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'kvid', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 
+const { persianSpelling } = require('./textnorm');
+const { isDark, invert } = require('./imgprep');
+const { OcrStore, OcrManager, CliEngine, JsEngine } = require('./ocr');
 const lastPart = (p) => {
   const parts = String(p || '').split(' / ');
   return parts[parts.length - 1] || 'Folder';
@@ -38,6 +41,7 @@ let quitting = false;
 let pendingToken = null;
 const backupDir = () => path.join(userDir(), 'Backups');
 let diskCache = null; // the picture cache, shared by the kDrive and Google clients
+let ocr = null; // reads the text in pictures (on this Mac) for the current library
 const disk = () => diskCache || (diskCache = new DiskCache(path.join(userDir(), 'cache'), config.cacheLimitMB || 500));
 
 // ---------- settings ----------
@@ -123,11 +127,102 @@ function startLibrary() {
   lib = new Library({
     kd,
     store,
-    roots: config.roots.map((r) => ({ id: r.id, name: lastPart(r.path) })),
+    roots: config.roots.map((r) => ({ id: r.id, name: lastPart(r.path), path: r.path })),
     indexFile: path.join(userDir(), `index-${config.driveId}.json`),
   });
   lib.load();
+  copyBeforeUpgrade(path.join(userDir(), `themes-${config.driveId}.json`));
+  makeOcr();
   return true;
+}
+
+// the stored list of files of a library we no longer have (the tags themselves are never touched)
+function forgetIndex() {
+  try {
+    if (lib) lib.data = { sessions: [], files: {}, tree: {}, updatedAt: 0 };
+    for (const f of [`index-${config.driveId}.json`, 'index-google.json']) {
+      const p = path.join(userDir(), f);
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    }
+  } catch (e) {
+    /* not important */
+  }
+}
+
+// a copy of your themes file from before this version first touched it (to go back to an older version safely)
+function copyBeforeUpgrade(file) {
+  try {
+    const copy = file.replace(/\.json$/, '.before-0.17.json');
+    if (fs.existsSync(file) && !fs.existsSync(copy)) fs.copyFileSync(file, copy);
+  } catch (e) {
+    /* not important */
+  }
+}
+
+// ---------- reading the text in pictures (only on this Mac; nothing is written to kDrive) ----------
+const isPicture = (name) => /\.(png|jpe?g|webp|gif|bmp|tiff?|heic)$/i.test(String(name || ''));
+
+function makeOcr() {
+  if (ocr) {
+    ocr.cancel();
+    ocr.store.flush();
+    ocr.close().catch(() => {});
+  }
+  if (!lib) {
+    ocr = null;
+    return;
+  }
+  const me = lib;
+  const tessDir = path.join(userDir(), 'tessdata');
+  ocr = new OcrManager({
+    store: new OcrStore(path.join(userDir(), `ocr-${config.driveId || 'google'}.json`)).load(),
+    getImage: async (id) => {
+      const f = me.fileInfo(Number(id));
+      const img = await src.image('preview', Number(id), (f && f.modified) || 0);
+      // a dark chart is turned around first: white letters on black are hard to read
+      try {
+        const im = nativeImage.createFromBuffer(img.buffer);
+        const px = im.toBitmap();
+        if (!isDark(px)) return img.buffer;
+        const size = im.getSize();
+        return nativeImage.createFromBitmap(invert(px), { width: size.width, height: size.height }).toPNG();
+      } catch (e) {
+        return img.buffer;
+      }
+    },
+    // never slow the window down: wait while it is loading pictures
+    isBusy: () => imgBusy > 0 || Date.now() - lastImg < 1200,
+    getThemes: () => (store ? store.data.themes : []),
+    onUpdate: (p) => win && !win.isDestroyed() && win.webContents.send('ocr:update', p),
+    makeEngine: async () => {
+      let why = '';
+      const fast = await CliEngine.detect(); // native Tesseract: much faster than the built-in one
+      if (fast) return fast;
+      if (JsEngine.available()) {
+        const e = new JsEngine(tessDir);
+        try {
+          await e._init();
+          return e;
+        } catch (err) {
+          why = err.message;
+          await e.close().catch(() => {});
+        }
+      }
+      throw new Error('The text reader could not start' + (why ? ' (' + why + ')' : '') + '. It needs the internet once to load the Persian language file.');
+    },
+  });
+}
+
+let imgBusy = 0; // pictures the window is loading right now
+let lastImg = 0;
+let ocrTimer = null;
+// the dictionary or the themes changed: suggestions are recalculated from the text already read
+function ocrRecompute() {
+  if (!ocr) return;
+  clearTimeout(ocrTimer);
+  ocrTimer = setTimeout(() => {
+    if (ocr && win && !win.isDestroyed()) win.webContents.send('ocr:update', { status: ocr.status(), sugg: ocr.allSuggestions(), replace: true });
+  }, 300);
 }
 
 // Restart the library after folders changed: finish pending saves of the old one first,
@@ -160,10 +255,12 @@ function startGoogleLibrary() {
   const roots = groots.map((r) => {
     const id = numId(r.gid);
     g.idmap.set(id, { gid: r.gid });
-    return { id, gid: r.gid, name: lastPart(r.path) };
+    return { id, gid: r.gid, name: lastPart(r.path), path: r.path };
   });
   lib = new Library({ kd: g, store, roots, matchByName: true, indexFile: path.join(userDir(), 'index-google.json') });
   lib.load();
+  copyBeforeUpgrade(path.join(userDir(), `themes-${config.driveId || 'google'}.json`));
+  makeOcr();
   return true;
 }
 
@@ -289,6 +386,7 @@ handle('setup:status', async () => ({
   source: config.source === 'google' ? 'google' : 'kdrive',
   groots: config.groots || [],
   configured: !!lib,
+  hasToken: !!readToken(), // still signed in, even with no folder added
   driveId: config.driveId || null,
   driveName: config.driveName || '',
   rootId: config.roots[0] ? config.roots[0].id : null,
@@ -352,7 +450,7 @@ handle('setup:save', async ({ driveId, driveName, rootId, rootPath, mode }) => {
 // Pick a folder in Finder (e.g. inside the kDrive desktop-sync folder). SmarTag then uses the SAME folder
 // in kDrive — same files, same kDrive IDs, so tags stay intact — and nothing is read from the Mac.
 handle('roots:addFromMac', async () => {
-  if (!kd) throw new Error('Connect kDrive first.');
+  if (!kd) throw new Error('“On my Mac” finds the same folder in kDrive, so connect kDrive first (Accounts tab). To use the Google Drive copy, choose “In Google Drive”.');
   const home = app.getPath('home');
   const guess = [path.join(home, 'kDrive'), path.join(home, 'Library', 'CloudStorage')].find((p) => fs.existsSync(p)) || home;
   const r = await dialog.showOpenDialog(win, {
@@ -390,9 +488,9 @@ handle('roots:addMany', async ({ items }) => {
 });
 
 handle('roots:remove', async ({ id }) => {
-  if (config.roots.length <= 1) throw new Error('Keep at least one folder.');
   config.roots = config.roots.filter((r) => r.id !== Number(id));
   saveConfig();
+  if (!config.roots.length) forgetIndex(); // nothing left to show: drop the stored file list
   await restartLibrary();
   return true;
 });
@@ -485,10 +583,86 @@ ipcMain.on('note:setNow', (e, { fileId, text, session }) => {
     e.returnValue = false;
   }
 });
-handle('theme:create', async ({ name, color }) => needLib().createTheme(name, color));
+handle('theme:create', async ({ name, color }) => {
+  const r = needLib().createTheme(name, color);
+  ocrRecompute();
+  return r;
+});
 handle('palette:set', async (p) => needLib().setPalette(p));
-handle('theme:update', async ({ id, name, color }) => needLib().updateTheme(id, { name, color }));
-handle('theme:delete', async ({ id }) => needLib().deleteTheme(id));
+handle('theme:update', async ({ id, name, color }) => {
+  const r = needLib().updateTheme(id, { name, color });
+  if (name) ocrRecompute();
+  return r;
+});
+handle('theme:nospell', async ({ id, off }) => {
+  const r = needLib().updateTheme(Number(id), { noSpell: !!off });
+  ocrRecompute();
+  return r;
+});
+handle('theme:words', async ({ id, words }) => {
+  const r = needLib().updateTheme(id, { words });
+  ocrRecompute();
+  return r;
+});
+handle('theme:delete', async ({ id }) => {
+  const r = needLib().deleteTheme(id);
+  ocrRecompute();
+  return r;
+});
+// ----- reading text in pictures -----
+const ocrSugg = (list) => list.map((h) => ({ themeId: h.themeId, hits: h.hits }));
+handle('ocr:state', async () => ({ on: !!config.ocrOn, status: ocr ? ocr.status() : null, sugg: ocr ? ocr.allSuggestions() : {} }));
+handle('ocr:toggle', async ({ on }) => {
+  config.ocrOn = !!on;
+  saveConfig();
+  if (!config.ocrOn && ocr) ocr.cancel(); // switched off: stop reading and give the Mac back to you
+  return { on: config.ocrOn };
+});
+handle('ocr:enqueue', async ({ ids, first }) => {
+  if (!ocr) throw new Error('Not connected yet.');
+  const ok = (Array.isArray(ids) ? ids : []).filter((id) => {
+    const f = lib && lib.fileInfo(Number(id));
+    return f && isPicture(f.name);
+  });
+  ocr.enqueue(ok, !!first);
+  return ocr.status();
+});
+handle('ocr:readAll', async () => {
+  if (!ocr || !lib) throw new Error('Not connected yet.');
+  const ids = [];
+  for (const list of Object.values(lib.data.files)) for (const f of list) if (isPicture(f.name)) ids.push(f.id);
+  ocr.enqueue(ids, false);
+  return ocr.status();
+});
+handle('ocr:cancel', async () => {
+  if (ocr) ocr.cancel();
+  return ocr ? ocr.status() : null;
+});
+handle('ocr:info', async ({ id }) => {
+  if (!ocr) return { text: '', words: [], sugg: [] };
+  return { text: ocr.store.text(id), words: ocr.candidates(id, 30), sugg: ocrSugg(ocr.suggest(id)) };
+});
+handle('ocr:dismiss', async ({ id, themeId }) => {
+  if (!ocr) return [];
+  ocr.store.dismiss(id, themeId);
+  return ocrSugg(ocr.suggest(id));
+});
+handle('ocr:spellings', async () => Object.fromEntries((store ? store.data.themes : []).map((t) => [t.id, persianSpelling(t.name)]).filter((x) => x[1])));
+handle('ocr:search', async ({ q }) => (ocr ? ocr.search(q).map(Number) : []));
+handle('ocr:clear', async () => {
+  if (ocr) {
+    ocr.cancel();
+    ocr.store.clear();
+  }
+  ocrRecompute();
+  return ocr ? ocr.status() : null;
+});
+handle('ocr:test', async ({ id }) => {
+  if (!ocr) throw new Error('Not connected yet.');
+  const text = await ocr.readNow(id);
+  return { text, engine: ocr.status().engine };
+});
+
 
 handle('cache:info', async () => ({ bytes: await disk().size(), limitMB: config.cacheLimitMB || 500, prefetch: config.prefetch !== false }));
 handle('cache:clear', async () => {
@@ -927,6 +1101,7 @@ app.whenReady().then(() => {
 
   // kimg://thumb/<fileId>?v=<modified>   kimg://preview/<fileId>?v=<modified>
   protocol.handle('kimg', async (request) => {
+    imgBusy++;
     try {
       if (!src) throw new Error('offline');
       const u = new URL(request.url);
@@ -943,6 +1118,9 @@ app.whenReady().then(() => {
       return new Response(img.buffer, { headers: { 'content-type': img.type, 'cache-control': 'max-age=86400' } });
     } catch (e) {
       return new Response('', { status: 404 });
+    } finally {
+      imgBusy--;
+      lastImg = Date.now();
     }
   });
 
@@ -975,6 +1153,7 @@ app.whenReady().then(() => {
 
 // Save themes to kDrive before quitting (they are always safe on this Mac anyway).
 app.on('before-quit', (e) => {
+  if (ocr) ocr.store.flush();
   if (quitting || !sync || !(sync.dirty || sync.timer || sync.saving)) return;
   e.preventDefault();
   quitting = true;

@@ -34,6 +34,16 @@
     { id: 502, name: 'Lesson 02.mov', type: 'file', mime: 'video/quicktime', kind: 'video', modified: 1, categories: [], sub: '' },
   ];
   sessions.forEach((s) => { if (!s.rootId) s.rootId = 100; });
+  // where each session sits, like the real library (level / pictures folder / session)
+  sessions.forEach((s) => {
+    if (s.path) return;
+    if (s.rootId === 500) s.path = 'My folder/02_Videos/' + s.name;
+    else {
+      // like the real library: levels, then a pictures folder, then the session folder
+      const level = Number(String(s.name).slice(0, 2)) <= 3 ? 'Level 01' : 'Level 02-B';
+      s.path = 'My folder/01_Pictures (1-30)/' + level + '/01_Pictures (1-60)/' + s.name;
+    }
+  });
   const palette = { custom: [], hidden: [] };
   const notes = {};
   const sessNotes = {};
@@ -48,10 +58,11 @@
   const each = (ids, fn) => Object.values(files).forEach((l) => l.forEach((f) => ids.includes(f.id) && fn(f)));
   let progressCb = () => {};
   let cmpCb = () => {};
+  const roots = [{ id: 100, path: 'My folder / 01_Pictures (1-30)', mac: '/Users/me/kDrive/My folder/01_Pictures (1-30)' }, { id: 500, path: 'My folder / 02_Videos' }];
   const G = { clientId: '', connected: false, pairs: [], results: {}, source: 'kdrive', groots: [] };
   window.__calls = [];
   window.api = {
-    status: async () => ({ configured, source: G.source, groots: G.groots, driveId: 7, driveName: 'Shahab kDrive', rootId: 100, rootPath: 'My folder / 01_Pictures (1-30)', roots: [{ id: 100, path: 'My folder / 01_Pictures (1-30)', mac: '/Users/me/kDrive/My folder/01_Pictures (1-30)' }, { id: 500, path: 'My folder / 02_Videos' }], secureToken: true }),
+    status: async () => ({ configured, source: G.source, groots: G.groots, hasToken: configured, driveId: 7, driveName: 'Shahab kDrive', rootId: roots[0] ? roots[0].id : null, rootPath: roots[0] ? roots[0].path : '', roots, secureToken: true }),
     connect: async (t) => {
       await wait(50);
       if (t !== 'GOOD') throw new Error('kDrive refused this token. Check that it has the "drive" scope.');
@@ -72,6 +83,7 @@
       return true;
     },
     logout: async () => {
+      window.__calls.push(['logout']);
       configured = false;
       return true;
     },
@@ -95,7 +107,13 @@
       notes[id] = text;
       return snap();
     },
-    removeRoot: async () => true,
+    removeRoot: async (id) => {
+      window.__calls.push(['removeRoot', id]);
+      const i = roots.findIndex((r) => r.id === id);
+      if (i >= 0) roots.splice(i, 1);
+      if (!roots.length) configured = false; // no folder left: the library is empty
+      return true;
+    },
     addRoots: async (items) => (window.__calls.push(['addRoots', items]), true),
     addRootFromMac: async () => ({ added: [{ id: 800, path: 'Private / 02_Lectures (1-30)' }, { id: 801, path: 'Private / 01_Pictures (1-30)' }], failed: [{ path: '/Users/me/Desktop/random', error: 'not found' }] }),
     setTheme: async (cid, ids, on) => {
@@ -117,6 +135,28 @@
     reconnectTags: async (apply) => {
       window.__calls.push(['reconnectTags', apply]);
       return { snap: snap(), report: { total: 40, live: 30, byPath: 6, bySize: 2, unclear: [{ id: 9, name: 'a.png', session: 'S1' }], missing: [{ id: 8, name: 'gone.png', session: 'S2' }], unclearN: 1, missingN: 1 } };
+    },
+    ocrState: async () => ({ on: !!window.__ocrOn, status: { running: false, done: 0, total: 0, count: 0, engine: 'mock', error: '' }, sugg: window.__ocrOn ? Object.fromEntries(Object.values(files).flat().map((f) => [f.id, [{ themeId: 3, hits: 2 }, { themeId: 2, hits: 1 }]])) : {} }),
+    ocrToggle: async (on) => ((window.__ocrOn = !!on), { on: !!on }),
+    ocrEnqueue: async (ids, first) => (window.__calls.push(['ocrEnqueue', ids.slice(0, 3), !!first]), { running: false, done: 0, total: 0, count: 0 }),
+    ocrReadAll: async () => ({ running: true, done: 0, total: 5, count: 0 }),
+    ocrCancel: async () => ({ running: false, done: 0, total: 0, count: 0 }),
+    ocrInfo: async (id) => ({ text: 'x', words: ['اسمارت', 'TDO'], sugg: [{ themeId: 3, hits: 2 }, { themeId: 2, hits: 1 }] }),
+    ocrDismiss: async (id, themeId) => (window.__calls.push(['ocrDismiss', id, themeId]), [{ themeId: 3, hits: 2 }]),
+    ocrSpellings: async () => ({ 3: 'پی اس پی' }),
+    setThemeNoSpell: async (id, off) => {
+      window.__calls.push(['setThemeNoSpell', id, off]);
+      cats.find((c) => c.id === id).noSpell = off;
+      return snap();
+    },
+    ocrSearch: async (q) => (q === 'tdo' ? [2] : []),
+    ocrClear: async () => ({ running: false, done: 0, total: 0, count: 0 }),
+    ocrTest: async () => ({ text: 'TOB پی اس پی', engine: 'mock' }),
+    onOcr: (cb) => (window.__emitOcr = cb),
+    setThemeWords: async (id, words) => {
+      window.__calls.push(['setThemeWords', id, words]);
+      cats.find((c) => c.id === id).words = words;
+      return snap();
     },
     setPalette: async (custom, hidden) => {
       window.__calls.push(['setPalette', custom, hidden]);

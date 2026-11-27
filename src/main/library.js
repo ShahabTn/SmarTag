@@ -80,37 +80,59 @@ class Library {
     };
   }
 
-  // full=false: only re-read sessions whose folder changed since last time.
+  // full=false: only re-read folders that changed since last time.
+  //
+  // A session is a folder that holds pictures or videos ITSELF, however deep it sits under the
+  // folder you added. So you can add one session folder, a level folder or the whole library and
+  // your folders keep their shape instead of being thrown together.
   async refresh({ full = false, onProgress = () => {} } = {}) {
     const old = new Map(this.data.sessions.map((s) => [s.id, s]));
+    const prevTree = this.data.tree || {};
     const sessions = [];
     const files = {};
+    const tree = {};
+    let seen = 0;
+
     for (const root of this.roots) {
       onProgress({ step: 'sessions', name: root.name, done: 0, total: 1 });
-      const kids = await this.kd.listChildren(root.id);
-      const dirs = kids.filter((k) => k.type === 'dir');
-      dirs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-      // media lying directly in the library folder = one session named like the folder
-      const direct = kids.filter(KDrive.isMedia).map((f) => KDrive.tagKind(f, ''));
-      if (direct.length) {
-        sessions.push({ id: root.id, name: root.name, modified: 0, rootId: root.id, gid: root.gid });
-        files[root.id] = direct.sort(byName);
-      }
-      let i = 0;
-      for (const d of dirs) {
-        const prev = old.get(d.id);
-        if (!full && prev && prev.modified === d.modified && this.data.files[d.id]) {
-          files[d.id] = this.data.files[d.id];
-        } else {
-          onProgress({ step: 'pictures', name: d.name, done: i, total: dirs.length });
-          files[d.id] = (await this.kd.listMediaDeep(d.id)).sort(byName);
+
+      const walk = async (dir, depth, trail) => {
+        const here = trail.concat(dir.fullName || dir.name).filter(Boolean);
+        const prev = prevTree[String(dir.id)];
+        // A folder that holds only pictures (no sub-folders) and did not change: take last time's
+        // list. Folders that hold other folders are always read again, because a drive does not
+        // change their date when something changes deep inside.
+        if (!full && prev && prev.leaf && prev.modified === (dir.modified || 0) && prev.sessions.every((sid) => old.has(sid) && this.data.files[sid])) {
+          tree[String(dir.id)] = prev;
+          for (const sid of prev.sessions) {
+            sessions.push(Object.assign({}, old.get(sid), { rootId: root.id }));
+            files[sid] = this.data.files[sid];
+          }
+          return prev.sessions;
         }
-        sessions.push({ id: d.id, name: d.name, modified: d.modified, rootId: root.id, gid: d.gid });
-        i++;
-      }
+        onProgress({ step: 'pictures', name: dir.name, done: seen, total: seen + 1 });
+        const { media, dirs } = await this.kd.listOne(dir.id);
+        seen++;
+        const mine = [];
+        if (media.length) {
+          sessions.push({ id: dir.id, name: dir.name, modified: dir.modified || 0, rootId: root.id, gid: dir.gid, path: here.join('/') });
+          files[dir.id] = media.sort(byName);
+          mine.push(dir.id);
+        }
+        if (depth < 6) {
+          dirs.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
+          for (const d of dirs) mine.push(...(await walk(d, depth + 1, here)));
+        }
+        tree[String(dir.id)] = { modified: dir.modified || 0, sessions: mine, leaf: dirs.length === 0 };
+        return mine;
+      };
+
+      await walk({ id: root.id, name: root.name, fullName: root.path || root.name, modified: 0, gid: root.gid }, 0, []);
     }
+
     this.data.sessions = sessions;
     this.data.files = files;
+    this.data.tree = tree;
     this.data.updatedAt = Date.now();
     this.save();
     const relinked = this.matchByName ? 0 : this.relink();
@@ -120,7 +142,7 @@ class Library {
 
   async refreshSession(sessionId) {
     if (this.roots.some((r) => r.id === sessionId)) return this.refresh();
-    this.data.files[sessionId] = (await this.kd.listMediaDeep(sessionId)).sort(byName);
+    this.data.files[sessionId] = (await this.kd.listOne(sessionId)).media.sort(byName);
     this.save();
     return this.snapshot();
   }
@@ -128,11 +150,35 @@ class Library {
   // every file with the info used to find it again: { id, name, session }
   allFiles() {
     const names = new Map(this.data.sessions.map((s) => [String(s.id), s.name]));
+    // where each session sits, so a file can be found again on any drive
+    const rootPath = new Map(this.roots.map((r) => [String(r.id), r.path || r.name || '']));
+    const under = new Map(
+      this.data.sessions.map((s) => [
+        String(s.id),
+        s.path || [rootPath.get(String(s.rootId)) || '', String(s.id) === String(s.rootId) ? '' : s.name].filter(Boolean).join('/'),
+      ])
+    );
     const out = [];
     for (const [sid, list] of Object.entries(this.data.files)) {
-      for (const f of list) out.push({ id: f.id, name: f.sub ? f.sub + '/' + f.name : f.name, session: names.get(sid) || '', size: Number(f.size) || 0 });
+      const session = names.get(sid) || '';
+      const top = under.get(sid) || '';
+      for (const f of list) {
+        const name = f.sub ? f.sub + '/' + f.name : f.name;
+        const path = [top, name].filter(Boolean).join('/');
+        out.push({ id: f.id, name, session, size: Number(f.size) || 0, path });
+      }
     }
     return out;
+  }
+
+  // the entry of one file (id, name, modified, ...) or null
+  fileInfo(id) {
+    if (!this._fmap || this._fmapFor !== this.data.files || !this._fmap.has(id)) {
+      this._fmap = new Map();
+      this._fmapFor = this.data.files;
+      for (const list of Object.values(this.data.files)) for (const f of list) this._fmap.set(f.id, f);
+    }
+    return this._fmap.get(id) || null;
   }
 
   relink() {

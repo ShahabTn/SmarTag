@@ -40,6 +40,15 @@
     limitKey: '',
     noteUnlock: null, // which note is open for editing ('pop-ID', 'inline-ID', 'cat-ID'); all others are locked = reading
     progress: null,
+    ocr: { on: false, status: null },
+    sugg: {},
+    ocrAsked: new Set(),
+    ocrHits: new Set(),
+    ocrInfo: null,
+    wordPick: null,
+    ask: null, // the question window: { title, body, yes, danger, run }
+    wordsFor: null,
+    ocrTestOut: '',
     busy: false,
     viewer: null,
     newName: '',
@@ -229,7 +238,7 @@
 
     let html = '';
     if (S.mode === 'loading') html = '<div class="center-msg">Loading…</div>';
-    else if (S.mode === 'setup') html = renderSetup();
+    else if (S.mode === 'setup') html = renderSetup() + (S.ask ? renderAsk() : '');
     else html = renderApp();
     if (S.toast) html += `<div class="toast ${S.toast.bad ? 'bad' : ''}" role="status">${esc(S.toast.msg)}${S.toast.action ? ` <button class="btn small" data-action="${S.toast.action}" style="margin-left:10px">↶ Undo</button>` : ''}</div>`;
     root.innerHTML = html;
@@ -241,6 +250,7 @@
       if (el) el.scrollTop = top;
     });
     watchMore();
+    ocrWatch();
     // put the same video element back (keeps playing), or create it for a new video
     const slot = document.getElementById('vidslot');
     if (slot) {
@@ -292,6 +302,46 @@
 
   // ----- setup -----
 
+  // the folder picker: the same thing on the setup page and in the window over the app
+  function setupStep3() {
+    const st = S.setup;
+    let body = '';
+      const crumbs = st.crumbs.map((c, i) => (i < st.crumbs.length - 1 ? `<button data-action="setup-crumb" data-i="${i}">${esc(c.name)}</button><span class="hint">›</span>` : `<b>${esc(c.name)}</b>`)).join('');
+      const dirs = st.loading
+        ? '<div class="hint" style="padding:14px">Loading folders…</div>'
+        : st.dirs.length
+          ? st.dirs
+              .map((d) =>
+                st.mode === 'add'
+                  ? `<div class="dir-row"><label class="dir-check" title="Add this folder"><input type="checkbox" data-action="pick-dir" data-id="${d.id}" data-name="${esc(d.name)}" ${st.picked && st.picked[d.id] ? 'checked' : ''}></label><button data-action="setup-enter" data-id="${d.id}" data-name="${esc(d.name)}">📁 ${esc(d.name)}<span class="hint" style="margin-left:auto">open ›</span></button></div>`
+                  : `<button data-action="setup-enter" data-id="${d.id}" data-name="${esc(d.name)}">📁 ${esc(d.name)}</button>`
+              )
+              .join('')
+          : '<div class="hint" style="padding:14px">No sub-folders here.</div>';
+      const here = st.crumbs[st.crumbs.length - 1];
+      const note = !st.loading && st.images
+        ? `<div class="hint" style="color:#E8B94A">This folder holds ${plural(st.images, 'picture or video', 'pictures or videos')} itself — it looks like <b>one session</b>. To see all sessions, go one level up and use the folder that contains them (or use this one: it then shows as a single session).</div>`
+        : '';
+      body = `
+      <div class="panel">
+        <div class="field">${st.mode === 'pair' ? 'Step 1 of 2 — pick the <b>kDrive</b> folder to check (e.g. 02_Lectures (1-30))' : st.mode === 'add' ? 'Pick folders to add — e.g. your pictures folder and your videos folder' : 'Pick the folder that holds your session folders'}
+          <span class="hint" style="font-weight:400">Example: <b>01_Pictures (1-30)</b> — each folder inside it (01_260103, 02_260105 …) becomes one session.</span>
+        </div>
+        <div class="crumbs">${crumbs}</div>
+        <div class="dirs">${dirs}</div>
+        ${note}
+        ${st.mode === 'add' ? currentRoots('kdrive') : ''}
+        ${st.mode === 'add' ? `<div class="hint">Tick the folders you want (you can open folders and tick in several places), then press <b>Add</b>.</div>` : ''}
+        <div class="row">
+          ${st.mode === 'add' && st.picked && Object.keys(st.picked).length ? `<button class="btn primary" data-action="add-picked">Add ${plural(Object.keys(st.picked).length, 'folder')}</button>` : ''}
+          <button class="btn ${st.mode === 'add' && st.picked && Object.keys(st.picked).length ? '' : 'primary'}" data-action="setup-save" ${st.loading || st.crumbs.length < 2 ? 'disabled' : ''}>${st.mode === 'pair' ? 'Next: Google Drive folder for' : st.mode === 'add' ? 'Add this one:' : 'Use'} “${esc(here ? here.name : '')}”</button>
+          ${st.changing ? `<button class="btn small" data-action="setup-cancel">${S.snap || (S.status && S.status.hasToken) ? '← Back to SmarTag' : 'Cancel'}</button>` : '<button class="btn small" data-action="setup-back">← Back</button>'}
+        </div>
+        ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
+      </div>`;
+    return body;
+  }
+
   function renderSetup() {
     const st = S.setup;
     const steps = ['Token', 'Drive', 'Folder'].map((t, i) => (i + 1 === st.step ? `<b>${i + 1}. ${t}</b>` : `${i + 1}. ${t}`)).join(' · ');
@@ -338,38 +388,7 @@
         <div class="row"><button class="btn small" data-action="setup-back">← Back</button></div>
       </div>`;
     } else {
-      const crumbs = st.crumbs.map((c, i) => (i < st.crumbs.length - 1 ? `<button data-action="setup-crumb" data-i="${i}">${esc(c.name)}</button><span class="hint">›</span>` : `<b>${esc(c.name)}</b>`)).join('');
-      const dirs = st.loading
-        ? '<div class="hint" style="padding:14px">Loading folders…</div>'
-        : st.dirs.length
-          ? st.dirs
-              .map((d) =>
-                st.mode === 'add'
-                  ? `<div class="dir-row"><label class="dir-check" title="Add this folder"><input type="checkbox" data-action="pick-dir" data-id="${d.id}" data-name="${esc(d.name)}" ${st.picked && st.picked[d.id] ? 'checked' : ''}></label><button data-action="setup-enter" data-id="${d.id}" data-name="${esc(d.name)}">📁 ${esc(d.name)}<span class="hint" style="margin-left:auto">open ›</span></button></div>`
-                  : `<button data-action="setup-enter" data-id="${d.id}" data-name="${esc(d.name)}">📁 ${esc(d.name)}</button>`
-              )
-              .join('')
-          : '<div class="hint" style="padding:14px">No sub-folders here.</div>';
-      const here = st.crumbs[st.crumbs.length - 1];
-      const note = !st.loading && st.images
-        ? `<div class="hint" style="color:#E8B94A">This folder holds ${plural(st.images, 'picture or video', 'pictures or videos')} itself — it looks like <b>one session</b>. To see all sessions, go one level up and use the folder that contains them (or use this one: it then shows as a single session).</div>`
-        : '';
-      body = `
-      <div class="panel">
-        <div class="field">${st.mode === 'pair' ? 'Step 1 of 2 — pick the <b>kDrive</b> folder to check (e.g. 02_Lectures (1-30))' : st.mode === 'add' ? 'Pick folders to add — e.g. your pictures folder and your videos folder' : 'Pick the folder that holds your session folders'}
-          <span class="hint" style="font-weight:400">Example: <b>01_Pictures (1-30)</b> — each folder inside it (01_260103, 02_260105 …) becomes one session.</span>
-        </div>
-        <div class="crumbs">${crumbs}</div>
-        <div class="dirs">${dirs}</div>
-        ${note}
-        ${st.mode === 'add' ? `<div class="hint">Tick the folders you want (you can open folders and tick in several places), then press <b>Add</b>.</div>` : ''}
-        <div class="row">
-          ${st.mode === 'add' && st.picked && Object.keys(st.picked).length ? `<button class="btn primary" data-action="add-picked">Add ${plural(Object.keys(st.picked).length, 'folder')}</button>` : ''}
-          <button class="btn ${st.mode === 'add' && st.picked && Object.keys(st.picked).length ? '' : 'primary'}" data-action="setup-save" ${st.loading || st.crumbs.length < 2 ? 'disabled' : ''}>${st.mode === 'pair' ? 'Next: Google Drive folder for' : st.mode === 'add' ? 'Add this one:' : 'Use'} “${esc(here ? here.name : '')}”</button>
-          ${st.changing ? '<button class="btn small" data-action="setup-cancel">Cancel</button>' : '<button class="btn small" data-action="setup-back">← Back</button>'}
-        </div>
-        ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
-      </div>`;
+      body = setupStep3();
     }
     return `<div class="setup"><div class="setup-in"><h1><img src="logo.svg" alt="" class="logo big"><span class="wm">SmarTag</span></h1><div class="steps">${steps}</div>${body}</div></div>`;
   }
@@ -392,6 +411,44 @@
     }
   }
   // ----- top categories (e.g. "Level 02-B"): each holds whole library folders; groups are made inside each one -----
+  // ---------- your folders as groups inside groups (built from where the folders really are) ----------
+  function libTreeRaw() {
+    try {
+      localStorage.removeItem('libTree'); // the tree is not used for the left column
+    } catch (e) {
+      /* ignore */
+    }
+    return null;
+    // eslint-disable-next-line no-unreachable
+    try {
+      const t = JSON.parse(localStorage.getItem('libTree') || 'null');
+      return Array.isArray(t) ? t : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function setLibTree(t) {
+    try {
+      if (t) localStorage.setItem('libTree', JSON.stringify(t));
+      else localStorage.removeItem('libTree');
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  // the saved tree, cleaned against the library: { tree, loose: [session] } or null
+  function libTree() {
+    const raw = libTreeRaw();
+    if (!raw) return null;
+    const G = window.SmarGroups;
+    const r = G.cleanTree(raw, S.snap.sessions);
+    const byId = new Map(S.snap.sessions.map((x) => [String(x.id), x]));
+    return { tree: r.tree, loose: r.loose.map((id) => byId.get(String(id))).filter(Boolean) };
+  }
+  function treeSessionsOf(node) {
+    const byId = new Map(S.snap.sessions.map((x) => [String(x.id), x]));
+    return window.SmarGroups.treeSessions(node).map((id) => byId.get(String(id))).filter(Boolean);
+  }
+
   function categoriesList() {
     try {
       const c = JSON.parse(localStorage.getItem('categories') || '[]');
@@ -408,24 +465,92 @@
     }
   }
   // [{ cat: {id,name}|null, sessions, groups:[{key,name,sessions}] }] — group keys are unique per category
-  function sessionTree() {
-    const G = window.SmarGroups;
-    const rules = groupRules();
-    const all = S.snap.sessions;
-    const cats = categoriesList();
-    const keyed = (groups, pre) => groups.map((g) => Object.assign({}, g, { key: pre + g.key }));
-    if (!cats.length) return [{ cat: null, sessions: all, groups: keyed(G.buildGroups(all, rules), '') }];
-    const used = new Set();
-    const out = cats.map((c) => {
-      const ids = (c.rootIds || []).map(Number);
-      const ss = all.filter((x) => ids.indexOf(Number(x.rootId)) >= 0);
-      ss.forEach((x) => used.add(x.id));
-      return { cat: c, sessions: ss, groups: keyed(G.buildGroups(ss, rules), 'c' + c.id + ':').filter((g) => g.sessions.length) }; // inside a category: no empty groups
-    });
-    const rest = all.filter((x) => !used.has(x.id));
-    if (rest.length) out.push({ cat: { id: 'none', name: 'Not in a category' }, sessions: rest, groups: keyed(G.buildGroups(rest, rules), 'cnone:').filter((g) => g.sessions.length) });
-    return out;
+  // ---------- your bags: you make them, you name them, you fill them ----------
+  function bagsRaw() {
+    try {
+      const b = JSON.parse(localStorage.getItem('bags') || 'null');
+      if (Array.isArray(b)) return b;
+    } catch (e) {
+      /* ignore */
+    }
+    // first time: whatever was in the old categories becomes a bag each
+    const old = categoriesList();
+    if (!old.length) return [];
+    const all = S.snap.sessions || [];
+    const made = old.map((c) => ({
+      id: 'b' + c.id,
+      name: c.name,
+      kids: [],
+      sessions: all
+        .filter((x) => (c.sessIds || []).map(String).indexOf(String(x.id)) >= 0 || (c.rootIds || []).map(Number).indexOf(Number(x.rootId)) >= 0)
+        .map((x) => x.id),
+    }));
+    setBags(made);
+    return made;
   }
+  const BAG_HIST = [];
+  function pushBagHist() {
+    try {
+      BAG_HIST.push(localStorage.getItem('bags') || '[]');
+      if (BAG_HIST.length > 40) BAG_HIST.shift();
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  function bagUndo() {
+    if (!BAG_HIST.length) return toast('Nothing to undo');
+    const prev = BAG_HIST.pop();
+    try {
+      localStorage.setItem('bags', prev);
+    } catch (e) {
+      /* ignore */
+    }
+    toast('Undone' + (BAG_HIST.length ? ' · ⌘Z again for the one before' : ''));
+    render();
+  }
+  function setBags(b) {
+    pushBagHist();
+    try {
+      localStorage.setItem('bags', JSON.stringify(b || []));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  // the bags cleaned against the library, plus the folders you have not put in a bag
+  function bagsView() {
+    const G = window.SmarGroups;
+    const r = G.cleanTree(bagsRaw(), S.snap.sessions);
+    const byId = new Map(S.snap.sessions.map((x) => [String(x.id), x]));
+    return { tree: r.tree, loose: r.loose.map((id) => byId.get(String(id))).filter(Boolean), byId };
+  }
+  function bagSessions(node) {
+    const byId = new Map(S.snap.sessions.map((x) => [String(x.id), x]));
+    return window.SmarGroups.treeSessions(node).map((id) => byId.get(String(id))).filter(Boolean);
+  }
+  function shutBags() {
+    try {
+      const v = JSON.parse(localStorage.getItem('bagShut') || '[]');
+      return Array.isArray(v) ? v.map(String) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function setShutBags(list) {
+    try {
+      localStorage.setItem('bagShut', JSON.stringify(list.map(String)));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  function isShut(id) {
+    return shutBags().indexOf(String(id)) >= 0;
+  }
+  function bagOpen(id) {
+    const m = groupOpenMap();
+    return m['bag:' + id] !== undefined ? m['bag:' + id] : true;
+  }
+
+
   function catIsOpen(c) {
     const m = groupOpenMap();
     return m['cat:' + c.id] !== undefined ? m['cat:' + c.id] : true;
@@ -465,9 +590,9 @@
 
   function renderApp() {
     if (sideHidden()) {
-      return `<div class="app"><div class="side-rail"><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}`;
+      return `<div class="app"><div class="side-rail"><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
   }
 
   function statusText() {
@@ -488,49 +613,44 @@
     return icon + ' ' + S.sync.text;
   }
 
-  function renderSide() {
-    const roots = S.snap.roots || [];
-    const ROOT_COLORS = ['#5b9cf5', '#c58af9', '#4fc6c9', '#f5b942', '#5fd17a', '#f78fc4'];
-    const rootColor = (rid) => ROOT_COLORS[Math.max(0, roots.findIndex((r) => r.id === rid)) % ROOT_COLORS.length];
-    const ICON_PIC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>';
-    const ICON_VID = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>';
-    const navFor = (s) => {
-      const col = rootColor(s.rootId);
-      const on = S.view === 'session' && S.sid === s.id;
-      const allVid = s.count > 0 && s.videos === s.count;
-      const note = sessNoteText(s);
-      const tip = s.name + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
-      return `<button class="nav sess ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" style="--c:${col}" title="${esc(tip)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${note ? '<span class="snmark" aria-label="has a note">✎</span>' : ''}<span class="n">${s.count}</span></button>`;
-    };
-    const groupHtml = (groups) => {
-      const firstKey = groups[0] && groups[0].key;
-      return groups
-        .map((g) => {
-          const open = groupIsOpen(g, groups.length, firstKey);
-          return `<button class="ghead ${open ? 'gopen' : ''}" data-action="toggle-group" data-key="${esc(g.key)}" aria-expanded="${open}" title="${esc(g.name)}">
-          <svg class="gchev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-          <span class="grow">${esc(g.name)}</span><span class="n">${g.sessions.length}</span></button>
-          ${open ? `<div class="gbody">${g.sessions.map(navFor).join('') || '<div class="hint" style="padding:2px 10px 4px 26px">empty</div>'}</div>` : ''}`;
-        })
-        .join('');
-    };
-    const tree = sessionTree();
-    const sessionsBlock = tree[0] && !tree[0].cat
-      ? `<div class="sec">
-          <div class="sec-head"><span>SESSIONS</span><span>${S.snap.sessions.length}</span></div>
-          ${groupHtml(tree[0].groups) || '<div class="hint" style="padding:0 8px">No sessions yet</div>'}
-        </div>`
-      : tree
-          .map((t) => {
-            const open = catIsOpen(t.cat);
-            return `<div class="sec cat">
-            <button class="chead ${open ? 'copen' : ''}" data-action="toggle-cat" data-id="${esc(t.cat.id)}" aria-expanded="${open}" title="${esc(t.cat.name + (t.cat.note ? '\n✎ ' + t.cat.note.replace(/\s+/g, ' ').slice(0, 140) : ''))}">
-              <svg class="gchev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-              <span class="grow">${esc(t.cat.name)}</span>${t.cat.note ? '<span class="snmark" style="letter-spacing:0">✎</span>' : ''}<span class="n">${t.sessions.length}</span></button>
-            ${open ? groupHtml(t.groups) || '<div class="hint" style="padding:0 8px 0 26px">no folders yet — Settings → Library</div>' : ''}
-          </div>`;
-          })
-          .join('');
+  function sideOrder() {
+    try {
+      const o = JSON.parse(localStorage.getItem('sideOrder') || '{}');
+      return o && typeof o === 'object' ? o : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function setSideOrder(o) {
+    try {
+      localStorage.setItem('sideOrder', JSON.stringify(o));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  // put a list in the order you dragged it into; anything new stays at the end
+  function inMyOrder(list, key, idOf) {
+    const want = sideOrder()[key];
+    if (!want || !want.length) return list;
+    const pos = new Map(want.map((k, i) => [String(k), i]));
+    return list.slice().sort((a, b) => {
+      const pa = pos.has(String(idOf(a))) ? pos.get(String(idOf(a))) : 1e6;
+      const pb = pos.has(String(idOf(b))) ? pos.get(String(idOf(b))) : 1e6;
+      return pa - pb;
+    });
+  }
+  // dropping a row on another row in the left column
+  function reorderSide(key, ids, moveId, beforeId) {
+    const cur = ids.map(String).filter((x) => x !== String(moveId));
+    const at = beforeId === null ? cur.length : Math.max(0, cur.indexOf(String(beforeId)));
+    cur.splice(at, 0, String(moveId));
+    const all = sideOrder();
+    all[key] = cur;
+    setSideOrder(all);
+    render();
+  }
+
+  function sideShellWith(sessionsBlock) {
     const themes = visCats()
       .map((c) => `<button class="nav ${S.view === 'theme' && S.tids.length === 1 && S.tids[0] === c.id ? 'on' : ''}" data-action="open-theme" data-id="${c.id}"><span class="dot" style="background:${esc(c.color)}"></span><span class="grow">${esc(c.name)}</span><span class="cnt" title="${plural(countTheme(c.id), 'item')} with this theme">${countTheme(c.id)}</span></button>`)
       .join('');
@@ -541,14 +661,17 @@
       <div class="side-scroll">
         <div class="brand" title="Logo or free space: start page · SmarTag: your shortcuts"><img src="logo.svg" alt="" class="logo brand-logo"><div class="brand-txt"><b data-action="keys-open" title="Your shortcuts (or press ?)">SmarTag</b><span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}</div></div>
         ${sessionsBlock}
+      </div>
+      <div class="side-fixed">
         <div class="sec">
-          <div class="sec-head">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>
-          ${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}
+          <div class="sec-head"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>
+          ${themesFolded() ? '' : themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}
           <button class="nav ${S.view === 'untagged' ? 'on' : ''}" data-action="open-untagged" style="margin-top:6px"><span class="dot dot-empty"></span><span class="grow">Untagged</span><span class="n">${untaggedCount()}</span></button>
         </div>
       </div>
       <div class="side-foot">
         <div class="status ${S.progress || S.busy || S.queue ? 'busy' : ''}" id="netStatus">${esc(st)}</div>
+        ${ocrOn() ? `<div class="status" id="ocrStatus">${esc(ocrStatusText())}</div>` : ''}
         <div class="status sync ${S.sync ? 'st-' + S.sync.state : ''}" id="syncStatus" title="Your themes are saved on this Mac and in kDrive (_SmarTag-themes.json)">${esc(syncText())}</div>
         ${S.google && S.google.syncOn ? `<div class="status sync ${S.gsync ? 'st-' + S.gsync.state : ''}" id="gsyncStatus" title="Also saved in Google Drive: My Drive / SmarTag / _SmarTag-themes.json">${esc(gsyncText())}</div>` : ''}
         <div class="foot-row">
@@ -558,6 +681,102 @@
         </div>
       </div>
     </aside>`;
+  }
+
+  function renderSide() {
+    const roots = S.snap.roots || [];
+    const ROOT_COLORS = ['#5b9cf5', '#c58af9', '#4fc6c9', '#f5b942', '#5fd17a', '#f78fc4'];
+    // every session keeps its own colour, the same one every time you open the app
+    const sessColor = (s) => {
+      let h = 0;
+      const key = String(s.name || '') + ':' + String(s.id);
+      for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+      return ROOT_COLORS[h % ROOT_COLORS.length];
+    };
+    const ICON_PIC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>';
+    const ICON_VID = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>';
+    let ordKey = '';
+    // one list of sessions, in the order you dragged them into
+    const rowsOf = (list, key) => {
+      ordKey = key;
+      const out = inMyOrder(list, key, (x) => x.id).map(navFor).join('');
+      ordKey = '';
+      return out;
+    };
+    const navFor = (s) => {
+      const col = sessColor(s);
+      const on = S.view === 'session' && S.sid === s.id;
+      const allVid = s.count > 0 && s.videos === s.count;
+      const note = sessNoteText(s);
+      const tip = s.name + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
+      return `<button class="nav sess sdrag ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" draggable="true" data-ord="${esc(ordKey)}" style="--c:${col}" title="${esc(tip)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${note ? '<span class="snmark" aria-label="has a note">✎</span>' : ''}<span class="n">${s.count}</span></button>`;
+    };
+    // the folders of a bunch of sessions, as they really sit in the drive
+    const folderHtml = (list, depth) => {
+      const G = window.SmarGroups;
+      const nodes = G.treeFromSessions(list, G.commonDepth(S.snap.sessions));
+      const placed = new Set();
+      G.walkTree(nodes, (n) => n.sessions.forEach((id) => placed.add(String(id))));
+      const byId = new Map(list.map((x) => [String(x.id), x]));
+      const draw = (ns, d) =>
+        ns
+          .map((n) => {
+            const mine = G.treeSessions(n).map((id) => byId.get(String(id))).filter(Boolean);
+            if (!mine.length) return '';
+            const key = 'f:' + n.name + ':' + mine.length;
+            const map = groupOpenMap();
+            const open = map[key] !== undefined ? map[key] : true;
+            return `<button class="ghead ${open ? 'gopen' : ''}" data-action="toggle-group" data-key="${esc(key)}" aria-expanded="${open}" style="padding-left:${14 + d * 12}px" title="${esc(n.name)}">
+                <svg class="gchev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                <span class="grow">${esc(n.name)}</span><span class="n">${mine.length}</span></button>
+              ${open ? `<div class="gbody" style="padding-left:${d * 10}px">${draw(n.kids, d + 1)}${rowsOf(n.sessions.map((id) => byId.get(String(id))).filter(Boolean), 'f:' + n.id + ':' + n.name)}</div>` : ''}`;
+          })
+          .join('');
+      return draw(nodes, depth || 0) + list.filter((x) => !placed.has(String(x.id))).map(navFor).join('');
+    };
+
+
+    const bags = bagsView();
+    // a bag, the bags inside it, then its folders
+    const bagHtml = (nodes, depth) =>
+      nodes
+        .map((n) => {
+          const mine = bagSessions(n);
+          const open = bagOpen(n.id);
+          const inner = () =>
+            bagHtml(n.kids, depth + 1) +
+            rowsOf(
+              n.sessions.map((id) => bags.byId.get(String(id))).filter(Boolean),
+              'bag:' + n.id
+            );
+          if (n.line)
+            return `<div class="sec line-sec">
+              <button class="bline ${open ? 'copen' : ''}" data-action="toggle-bag" data-id="${esc(n.id)}" aria-expanded="${open}" style="padding-left:${8 + depth * 12}px" title="${esc(n.name || 'Line')}">
+                <i class="bl-rule"></i>
+                <svg class="gchev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                ${n.name ? `<span class="bl-name">${esc(n.name)}</span>` : ''}<i class="bl-rule"></i>
+              </button>
+              ${open ? inner() : ''}
+            </div>`;
+          return `<div class="sec cat">
+            <button class="chead ${open ? 'copen' : ''}" data-action="toggle-bag" data-id="${esc(n.id)}" aria-expanded="${open}" style="padding-left:${8 + depth * 12}px" title="${esc(n.name)}">
+              <svg class="gchev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+              <span class="grow">${esc(n.name)}</span>${n.note ? '<span class="snmark" style="letter-spacing:0">✎</span>' : ''}<span class="n">${mine.length}</span>
+            </button>
+            ${open
+              ? inner() +
+                (n.kids.length || n.sessions.length ? '' : '<div class="hint" style="padding:0 8px 4px 26px">empty — drag folders in, in Settings</div>')
+              : ''}
+          </div>`;
+        })
+        .join('');
+    // bags only: a folder you have not put in a bag is not shown here. Without any bag, your folders are the list.
+    const looseBlock = bags.loose.length && !bags.tree.length
+      ? `<div class="sec cat"><div class="sec-head"><span>SESSIONS</span><span>${bags.loose.length}</span></div>${folderHtml(bags.loose, 0)}</div>`
+      : '';
+    const sessionsBlock = (bagHtml(bags.tree, 0) + looseBlock) || '<div class="hint" style="padding:0 8px">No sessions yet</div>';
+    return sideShellWith(sessionsBlock);
+
   }
 
   function currentGroups() {
@@ -572,7 +791,7 @@
       S.view === 'untagged'
         ? (f) => !f.categories.some((c) => vis.has(c))
         : S.view === 'notes'
-          ? (f) => (f.note || '').toLowerCase().includes(nq) || f.name.toLowerCase().includes(nq)
+          ? (f) => (f.note || '').toLowerCase().includes(nq) || f.name.toLowerCase().includes(nq) || S.ocrHits.has(f.id)
           : (f) => S.tids.length > 0 && S.tids.every((t) => f.categories.indexOf(t) >= 0);
     return S.snap.sessions
       .map((s) => {
@@ -660,7 +879,8 @@
       }
     }
     body += `<div class="hint">Click the picture = select · Shift-click = range · ⌘A = all · Click the grey area = open (videos play, with notes) · Type a theme number (1 2 = theme 12) · T = find theme by name · Esc = clear · <button class="link" data-action="keys-open">⌨ All shortcuts (?)</button></div>`;
-    return renderTop(title, sub, right) + renderToolbar() + `<div class="content" id="content">${body}</div>`;
+    const withBack = S.view === 'notes' || S.view === 'untagged' ? `<button class="btn" data-action="go-home">← Back (Esc)</button>${right || ''}` : right;
+    return renderTop(title, sub, withBack) + renderToolbar() + `<div class="content" id="content">${body}</div>`;
   }
 
   // the start page: nothing open, an overview of every session (and how much of it is tagged)
@@ -788,13 +1008,50 @@
       ['1 – 9 · T', 'Theme on / off · find by name'],
     ]],
   ];
-  function renderKeys() {
-    const kbd = (k) => k.split(' · ').map((x) => `<kbd>${esc(x)}</kbd>`).join(' ');
-    return `<div class="picker-back" data-action="keys-close"></div><div class="keys-pop" role="dialog" aria-label="Keyboard shortcuts">
-      <div class="row" style="justify-content:space-between"><b style="font-size:17px">⌨ Shortcuts</b><button class="btn small" data-action="keys-close">Close (Esc)</button></div>
-      <div class="keys-grid">${KEYS.map(([h, rows]) => `<div><div class="sub-title">${esc(h)}</div><table>${rows.map(([k, d]) => `<tr><td>${kbd(k)}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>`).join('')}</div>
+  // one question window for everything that cannot be undone
+  function askThen(q) {
+    S.ask = q;
+    render();
+  }
+  function renderAsk() {
+    const q = S.ask;
+    return `<div class="picker-back" data-action="ask-no"></div><div class="ask-pop" role="dialog" aria-label="${esc(q.title)}">
+      <b style="font-size:16px">${esc(q.title)}</b>
+      <div class="hint" style="margin-top:8px">${q.body}</div>
+      <div class="row" style="margin-top:14px;justify-content:flex-end">
+        <button class="btn" data-action="ask-no">Cancel</button>
+        <button class="btn ${q.danger ? 'danger' : 'primary'}" data-action="ask-yes">${esc(q.yes || 'Yes')}</button>
+      </div>
     </div>`;
   }
+
+  function renderKPick() {
+    return `<div class="picker-back" data-action="kpick-close"></div><div class="gpick" role="dialog" aria-label="Pick a kDrive folder">
+      <div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:15px">📁 Add folders from kDrive</b><button class="btn small" data-action="kpick-close">Close (Esc)</button></div>
+      ${setupStep3()}</div>`;
+  }
+
+  // the help window: how to use SmarTag on the left (in Persian), the shortcuts on the right
+  const HELP_FA = [
+    ['شروع', ['روی نام SmarTag کلیک کنید تا همین راهنما باز شود، و روی فضای کنار آن تا به صفحهٔ شروع بروید.', 'ستون چپ: دسته‌ها، پوشه‌ها و جلسه‌ها. هر پوشه جداگانه باز و بسته می‌شود.']],
+    ['برچسب زدن', ['یک عکس را کلیک کنید تا انتخاب شود، سپس شمارهٔ تم را بزنید یا T را فشار دهید.', 'Shift و کلیک: یک بازه. ⌘A: همه. R: همان تم‌های عکس قبلی.', 'قفل بالای ستون چپ، برچسب‌ها را در برابر تغییر اتفاقی نگه می‌دارد.']],
+    ['دیدن و یادداشت', ['روی فضای خاکستری کارت کلیک کنید تا باز شود؛ ویدیوها پخش می‌شوند.', 'در ویدیو، یادداشت با زمان ذخیره می‌شود؛ بعداً با کلیک روی زمان همان‌جا باز می‌شود.', '→ ← بعدی و قبلی · + − بزرگ‌نمایی · 0 اندازهٔ کامل · Esc بستن.']],
+    ['جست‌وجو', ['نام تم را بنویسید (psp)، یا دو تم با هم (psp + smt).', 'متن یادداشت‌ها هم جست‌وجو می‌شود. پاک کردن کادر، همه‌چیز را برمی‌گرداند.']],
+    ['دسته‌ها و پوشه‌ها', ['تنظیمات ← کتابخانه ← دسته‌های پوشه: پوشه‌ها را با کشیدن در سبدها بگذارید.', 'هر دسته گروه‌های خودش را دارد، پس جلسهٔ ۰۱ یک دوره با جلسهٔ ۰۱ دورهٔ دیگر قاطی نمی‌شود.']],
+    ['ایمنی', ['SmarTag هرگز نام، پوشه، دسته‌بندی یا فایل‌های kDrive شما را تغییر نمی‌دهد.', 'تنها فایلی که می‌نویسد _SmarTag-themes.json است؛ برچسب‌ها و یادداشت‌های شما.']],
+  ];
+
+  function renderKeys() {
+    const kbd = (k) => k.split(' · ').map((x) => `<kbd>${esc(x)}</kbd>`).join(' ');
+    return `<div class="picker-back" data-action="keys-close"></div><div class="keys-pop keys-wide" role="dialog" aria-label="Help and shortcuts">
+      <div class="row" style="justify-content:space-between"><b style="font-size:17px">راهنما · Shortcuts</b><button class="btn small" data-action="keys-close">Close (Esc)</button></div>
+      <div class="keys-two">
+        <div class="help-fa" dir="rtl" lang="fa">${HELP_FA.map(([h, lines]) => `<div class="sub-title">${esc(h)}</div><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`).join('')}</div>
+        <div class="keys-grid">${KEYS.map(([h, rows]) => `<div><div class="sub-title">${esc(h)}</div><table>${rows.map(([k, d]) => `<tr><td>${kbd(k)}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>`).join('')}</div>
+      </div>
+    </div>`;
+  }
+
 
   function homeTiles() {
     try {
@@ -817,7 +1074,11 @@
       tagged += t;
     });
     const last = session(S.sid);
-    const tree = sessionTree();
+    const bagsH = bagsView();
+    // the start page follows your bags
+    const tree = bagsH.tree
+      .map((n) => ({ cat: { id: n.id, name: n.name }, sessions: bagSessions(n), groups: [{ key: 'bag:' + n.id, name: '', sessions: bagSessions(n) }] }))
+      .concat(bagsH.loose.length ? [{ cat: bagsH.tree.length ? { id: 'none', name: 'Not in a bag' } : null, sessions: bagsH.loose, groups: [{ key: 'g:other', name: '', sessions: bagsH.loose }] }] : []);
     const groupTiles = (groups) => groups
       .map((g) => {
         const t = g.sessions
@@ -835,17 +1096,19 @@
             </button>`;
           })
           .join('');
+        if (!g.name) return `<div class="stiles">${t || '<div class="hint">empty</div>'}</div>`;
         return `<div class="home-group"><div class="hg-head">${esc(g.name)} <span class="hint">${plural(g.sessions.length, 'session')}</span></div><div class="stiles">${t || '<div class="hint">empty</div>'}</div></div>`;
       })
       .join('');
     const tiles = tree
-      .map((x) => (x.cat ? `<div class="home-cat"><div class="hc-head">${esc(x.cat.name)} <span class="hint">${plural(x.sessions.length, 'session')}</span></div>${x.cat.note ? `<div class="hc-note"><span class="snmark">✎</span> ${esc(x.cat.note).replace(/\n/g, '<br>')} <button class="link" data-action="cat-note-edit">Edit</button></div>` : ''}${groupTiles(x.groups) || '<div class="hint">No folders yet — add them in Settings → Library → Top categories.</div>'}</div>` : groupTiles(x.groups)))
+      .map((x) => (x.cat ? `<div class="home-cat"><div class="hc-head">${esc(x.cat.name)} <span class="hint">${plural(x.sessions.length, 'session')}</span></div>${x.cat.note ? `<div class="hc-note"><span class="snmark">✎</span> ${esc(x.cat.note).replace(/\n/g, '<br>')} <button class="link" data-action="cat-note-edit">Edit</button></div>` : ''}${groupTiles(x.groups) || '<div class="hint">No folders yet — add them in Settings → Library → Folder categories.</div>'}</div>` : groupTiles(x.groups)))
       .join('');
     const tilesOn = homeTiles();
     const right = `<div class="seg" role="group" aria-label="Start page look" title="Start page: session tiles or a plain page">
         <button class="seg-b ${tilesOn ? 'on' : ''}" data-action="${tilesOn ? '' : 'home-tiles'}" aria-pressed="${tilesOn}" aria-label="Show sessions"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
         <button class="seg-b ${tilesOn ? '' : 'on'}" data-action="${tilesOn ? 'home-tiles' : ''}" aria-pressed="${!tilesOn}" aria-label="Plain page"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
-      </div>` + (last ? `<button class="btn primary" data-action="open-session" data-id="${last.id}">▶ Continue: ${esc(last.name)}</button>` : '');
+      </div>` + (last ? `<button class="btn primary" data-action="open-session" data-id="${last.id}">▶ Continue: ${esc(last.name)}</button>` : '') +
+      (S.back && S.back.view ? `<button class="btn" data-action="go-back">← Back</button>` : '');
     const rightBox = `<div class="home-right">${right}</div>`;
     const sub = `${plural(S.snap.sessions.length, 'session')} · ${plural(items, 'item')} · ${tagged} tagged · ${plural(noteCount(), 'note')}`;
     if (!tilesOn) return renderTop('SmarTag', sub, rightBox) + `<div class="content home plain" id="content"></div>`;
@@ -853,6 +1116,7 @@
   }
 
   function goHome() {
+    if (S.view && S.view !== 'home') S.back = { view: S.view, sid: S.sid, tids: (S.tids || []).slice() };
     S.q = '';
     S.noteQ = '';
     openView('home', { tids: [] });
@@ -874,6 +1138,16 @@
   }
 
   // how theme lists are shown: 'chips' (small pills, many per row), 'cols' (2 columns), 'list' (one per row)
+  function themesFolded() {
+    try {
+      return localStorage.getItem('themesFolded') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+
+
   function themeLayout() {
     try {
       return localStorage.getItem('themeLayout') || 'chips';
@@ -887,12 +1161,14 @@
     const icons = {
       chips: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="3"/><rect x="13" y="4" width="8" height="6" rx="3"/><rect x="3" y="14" width="11" height="6" rx="3"/><rect x="16" y="14" width="5" height="6" rx="2.5"/></svg>',
       cols: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>',
+      fold: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 18h14"/><path d="M12 14V5"/><path d="M8 9l4 4 4-4"/></svg>',
       list: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
     };
     const labels = { chips: 'Small chips', cols: 'Two columns', list: 'List' };
+    const folded = themesFolded();
     return `<span class="seg" role="group" aria-label="Theme layout">${['chips', 'cols', 'list']
-      .map((k) => `<button class="seg-b ${cur === k ? 'on' : ''}" data-action="set-layout" data-layout="${k}" title="${labels[k]}" aria-label="${labels[k]}" aria-pressed="${cur === k}">${icons[k]}</button>`)
-      .join('')}</span>`;
+      .map((k) => `<button class="seg-b ${cur === k && !folded ? 'on' : ''}" data-action="set-layout" data-layout="${k}" title="${labels[k]}" aria-label="${labels[k]}" aria-pressed="${cur === k && !folded}">${icons[k]}</button>`)
+      .join('')}<button class="seg-b ${folded ? 'on' : ''}" data-action="fold-themes" title="${folded ? 'Show the themes again' : 'Fold the themes away'}" aria-label="Fold the themes away" aria-pressed="${folded}">${icons.fold}</button></span>`;
   }
 
   function tagsLocked() {
@@ -902,6 +1178,312 @@
       return false;
     }
   }
+
+  // ---------- reading text in pictures (on this Mac only; suggestions only, never automatic) ----------
+  function ocrOn() {
+    return !!(S.ocr && S.ocr.on);
+  }
+  function suggFor(f) {
+    if (!ocrOn()) return [];
+    return (S.sugg[f.id] || []).filter((h) => {
+      const c = cat(h.themeId);
+      return c && isVisible(c) && f.categories.indexOf(h.themeId) < 0;
+    });
+  }
+  function ocrStatusText() {
+    const st = S.ocr && S.ocr.status;
+    if (!st) return '';
+    if (st.error) return 'Text reading: ' + st.error;
+    if (st.starting) return 'Starting the text reader…';
+    if (st.running) return `Reading text… ${st.done || 0} / ${st.total || 0}`;
+    return '';
+  }
+  function scanBtn() {
+    const on = ocrOn();
+    return `<button class="lock-btn scan-btn ${on ? 'on' : ''}" data-action="toggle-ocr" aria-pressed="${on}" title="${on ? 'Reading text in pictures is ON — SmarTag suggests themes. Click to turn off.' : 'Read text in pictures and suggest themes (on this Mac only)'}" aria-label="Read text in pictures"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg></button>`;
+  }
+  async function setOcr(on) {
+    S.ocr = { on: !!on, status: S.ocr && S.ocr.status };
+    S.ocrInfo = null;
+    render();
+    try {
+      const r = await api.ocrToggle(on);
+      S.ocr.on = !!r.on;
+      if (r.on) {
+        const st = await api.ocrState();
+        if (!ocrOn()) return;
+        S.ocr.status = st.status;
+        S.sugg = st.sugg || {};
+      }
+      render();
+    } catch (e) {
+      S.ocr.on = false;
+      toast(e.message, true);
+      render();
+    }
+  }
+  // asks the Mac to read the pictures you are looking at (each only once)
+  function ocrWatch() {
+    if (!ocrOn()) return;
+    const ids = S.viewer ? S.viewer.ids.slice(S.viewer.i, S.viewer.i + 2) : [];
+    const fresh = ids.filter((id) => byId.has(id) && !isVid(byId.get(id).f) && !S.ocrAsked.has(id));
+    if (!fresh.length) return;
+    fresh.forEach((id) => S.ocrAsked.add(id));
+    api.ocrEnqueue(fresh, !!S.viewer).catch((e) => {
+      fresh.forEach((id) => S.ocrAsked.delete(id));
+      S.ocr.status = Object.assign({}, S.ocr.status, { error: e.message });
+    });
+  }
+  function loadOcrInfo(id) {
+    if (S.ocrInfo && S.ocrInfo.id === id) return;
+    S.ocrInfo = { id, text: '' };
+    api
+      .ocrInfo(id)
+      .then((r) => {
+        if (S.viewer && S.viewer.ids[S.viewer.i] === id && ocrOn()) {
+          S.ocrInfo = { id, text: r.text || '' };
+          S.sugg[id] = r.sugg || [];
+          render();
+        }
+      })
+      .catch(() => {});
+  }
+  function ocrBlock(f) {
+    if (!ocrOn()) return '';
+    setTimeout(() => loadOcrInfo(f.id), 0);
+    const chips = suggFor(f)
+      .map((h) => {
+        const c = cat(h.themeId);
+        return `<span class="sg"><button class="sg-b" style="color:${esc(c.color)};border-color:${esc(c.color)}" data-action="sugg-accept" data-id="${c.id}" ${S.busy ? 'disabled' : ''} title="Tag this picture “${esc(c.name)}”">+ ${esc(c.name)}</button><button class="sg-x" data-action="sugg-no" data-id="${c.id}" title="Not this one" aria-label="Dismiss">×</button></span>`;
+      })
+      .join('');
+    return `<div class="ocrbox" id="ocrBox"><div class="sec-head" style="padding:0;margin-top:10px"><span>SUGGESTED FROM TEXT</span></div>
+      <div class="sg-row">${chips || '<span class="hint">' + (S.ocr.status && S.ocr.status.error ? 'Cannot read text: ' + esc(S.ocr.status.error) : S.ocr.status && S.ocr.status.starting ? 'Starting the reader… (the first time it loads the Persian language file)' : S.ocr.status && S.ocr.status.running ? 'Reading this picture… (10–40 seconds)' : 'Nothing from your brain found in this picture') + '</span>'}<button class="link" data-action="ocr-again" title="Read this picture again (after adding words, or after installing the fast reader)">Read again</button></div></div>`;
+  }
+  // dragging folders and sessions between the category bags
+  function bagDrop(what, bagId) {
+    const G = window.SmarGroups;
+    let b = bagsRaw();
+    if (what.bagId) b = G.moveInTree(b, { group: what.bagId }, bagId || '');
+    else for (const sid of what.sids || []) b = G.moveInTree(b, { session: isNaN(Number(sid)) ? sid : Number(sid) }, bagId || '');
+    setBags(b);
+    render();
+  }
+
+  function catDrop(what, bagId) {
+    const cats = categoriesList().map((c) => Object.assign({}, c, { rootIds: (c.rootIds || []).slice(), sessIds: (c.sessIds || []).slice() }));
+    const sids = what.sids ? what.sids.map(String) : what.sid !== undefined ? [String(what.sid)] : [];
+    for (const c of cats) {
+      if (what.rid !== undefined) c.rootIds = c.rootIds.filter((r) => Number(r) !== Number(what.rid));
+      else c.sessIds = c.sessIds.filter((id) => sids.indexOf(String(id)) < 0);
+    }
+    const to = cats.find((c) => String(c.id) === String(bagId));
+    if (to) {
+      if (what.rid !== undefined) to.rootIds.push(Number(what.rid));
+      else to.sessIds.push(...sids);
+    }
+    setCategories(cats);
+    render();
+  }
+
+  let sideDrag = null;
+  document.addEventListener('dragstart', (e) => {
+    const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
+    if (r && r.dataset.ord) {
+      sideDrag = { id: r.dataset.id, key: r.dataset.ord };
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    }
+  });
+  document.addEventListener('dragover', (e) => {
+    const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
+    if (r && sideDrag && r.dataset.ord === sideDrag.key) {
+      e.preventDefault();
+      r.classList.add('s-over');
+    }
+  });
+  document.addEventListener('dragleave', (e) => {
+    const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
+    if (r) r.classList.remove('s-over');
+  });
+  document.addEventListener('drop', (e) => {
+    const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
+    if (!r || !sideDrag || r.dataset.ord !== sideDrag.key) return;
+    e.preventDefault();
+    r.classList.remove('s-over');
+    const row = Array.from(document.querySelectorAll(`.nav.sess.sdrag[data-ord="${CSS.escape(sideDrag.key)}"]`)).map((x) => x.dataset.id);
+    const what = sideDrag.id;
+    sideDrag = null;
+    reorderSide(r.dataset.ord, row, what, r.dataset.id);
+  });
+
+  let dragging = null;
+  document.addEventListener('dragstart', (e) => {
+    const card = e.target.closest && e.target.closest('.bag-card');
+    const grip = e.target.closest && e.target.closest('.ibtn');
+    if (card && !e.target.closest('.bg-it') && !grip && e.target.tagName !== 'INPUT') {
+      dragging = { bag: true, bagId: card.querySelector('.bagname').dataset.id };
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      return;
+    }
+    const b = e.target.closest && e.target.closest('.bg-it');
+    if (b) {
+      dragging = { bag: true, rid: b.dataset.rid, sid: b.dataset.sid, sids: b.dataset.sids, from: b.dataset.from };
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      return;
+    }
+    const g = e.target.closest && e.target.closest('.tr-grp');
+    const r = e.target.closest && e.target.closest('.tr-row');
+    dragging = g ? { group: g.dataset.gid } : r ? { session: Number(r.dataset.sid) } : null;
+    if (dragging && e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  });
+  function edgeScroll(e) {
+    const box = document.querySelector('.content') || document.scrollingElement;
+    if (!box) return;
+    const top = box === document.scrollingElement ? 0 : box.getBoundingClientRect().top;
+    const bottom = box === document.scrollingElement ? window.innerHeight : box.getBoundingClientRect().bottom;
+    if (e.clientY < top + 70) box.scrollTop -= 22;
+    else if (e.clientY > bottom - 70) box.scrollTop += 22;
+  }
+  document.addEventListener('dragover', (e) => {
+    if (dragging) edgeScroll(e);
+    const gp = e.target.closest && e.target.closest('.bag-gap');
+    if (gp && dragging && dragging.bagId) {
+      e.preventDefault();
+      gp.classList.add('tr-over');
+      return;
+    }
+    const bz = e.target.closest && e.target.closest('.bag-drop');
+    if (bz && dragging && dragging.bag) {
+      e.preventDefault();
+      bz.classList.add('tr-over');
+      return;
+    }
+    const z = e.target.closest && e.target.closest('.tr-drop');
+    if (z && dragging) {
+      e.preventDefault();
+      z.classList.add('tr-over');
+    }
+  });
+  document.addEventListener('dragleave', (e) => {
+    const gp = e.target.closest && e.target.closest('.bag-gap');
+    if (gp) gp.classList.remove('tr-over');
+    const bz = e.target.closest && e.target.closest('.bag-drop');
+    if (bz) bz.classList.remove('tr-over');
+    const z = e.target.closest && e.target.closest('.tr-drop');
+    if (z) z.classList.remove('tr-over');
+  });
+  document.addEventListener('drop', (e) => {
+    const gp = e.target.closest && e.target.closest('.bag-gap');
+    if (gp && dragging && dragging.bagId) {
+      e.preventDefault();
+      gp.classList.remove('tr-over');
+      const b = window.SmarGroups.placeInTree(bagsRaw(), dragging.bagId, gp.dataset.before || '', gp.dataset.parent || '');
+      dragging = null;
+      setBags(b);
+      return render();
+    }
+    const bz = e.target.closest && e.target.closest('.bag-drop');
+    if (bz && dragging && dragging.bag) {
+      e.preventDefault();
+      bz.classList.remove('tr-over');
+      const what = dragging.bagId ? { bagId: dragging.bagId } : dragging.sids ? { sids: dragging.sids.split(',') } : { sids: [dragging.sid] };
+      const to = bz.dataset.bag;
+      dragging = null;
+      bagDrop(what, to);
+      return;
+    }
+    const z = e.target.closest && e.target.closest('.tr-drop');
+    if (!z || !dragging) return;
+    e.preventDefault();
+    z.classList.remove('tr-over');
+    setLibTree(window.SmarGroups.moveInTree(libTreeRaw() || [], dragging, z.dataset.gid || ''));
+    dragging = null;
+    render();
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t && t.classList && t.classList.contains('cnote') && t.dataset.bag) {
+      const b = bagsRaw();
+      window.SmarGroups.walkTree(b, (n) => {
+        if (String(n.id) === String(t.dataset.bag)) n.note = String(t.value || '');
+      });
+      setBags(b);
+      return;
+    }
+    if (t && t.classList && t.classList.contains('bagname')) {
+      const b = bagsRaw();
+      window.SmarGroups.walkTree(b, (n) => {
+        if (String(n.id) === String(t.dataset.id)) n.name = String(t.value || '').trim() || n.name;
+      });
+      setBags(b);
+      render();
+      return;
+    }
+    if (t && t.classList && t.classList.contains('tr-title')) {
+      const tree = libTreeRaw() || [];
+      window.SmarGroups.walkTree(tree, (n) => {
+        if (n.id === t.dataset.gid) n.name = String(t.value || '').trim() || n.name;
+      });
+      setLibTree(tree);
+      render();
+    }
+  });
+
+  let ocrRenderT = null;
+  document.addEventListener('mousedown', () => (S.mouseDown = true), true);
+  document.addEventListener('mouseup', () => (S.mouseDown = false), true);
+  api.onOcr((p) => {
+    let changed = false;
+    if (p.sugg) {
+      if (p.replace) S.sugg = p.sugg;
+      else Object.assign(S.sugg, p.sugg);
+      changed = true;
+    }
+    if (p.status) {
+      const was = S.ocr.status && S.ocr.status.running;
+      S.ocr.status = p.status;
+      if (was && !p.status.running) changed = true;
+    }
+    const el = document.getElementById('ocrStatus');
+    if (el) el.textContent = ocrStatusText();
+    const el2 = document.getElementById('ocrCount');
+    if (el2 && p.status) el2.textContent = p.status.count;
+    if (changed && ocrOn()) {
+      if (S.viewer) S.ocrInfo = null;
+      clearTimeout(ocrRenderT);
+      const later = () => {
+        const t = document.activeElement;
+        if (S.mouseDown || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) ocrRenderT = setTimeout(later, 500);
+        else render();
+      };
+      ocrRenderT = setTimeout(later, 1500);
+    }
+  });
+  async function saveWords(cid, words) {
+    try {
+      S.snap = await api.setThemeWords(cid, words);
+      reindex();
+      render();
+    } catch (e) {
+      toast('Could not save: ' + e.message, true);
+    }
+  }
+  // one or several words at once, separated by commas or new lines
+  function addWordTo(cid, text) {
+    const c = cat(cid);
+    if (!c) return;
+    const cur = c.words || [];
+    const seen = new Set(cur.map((x) => x.w.toLowerCase()));
+    const add = [];
+    for (const w of String(text || '').split(/[,،;\n]+/).map((x) => x.trim()).filter(Boolean)) {
+      if (seen.has(w.toLowerCase())) continue;
+      seen.add(w.toLowerCase());
+      add.push({ w, n: 1 });
+    }
+    if (!add.length) return toast('Nothing new to add');
+    return saveWords(cid, cur.concat(add));
+  }
+
   function lockBtn() {
     const on = tagsLocked();
     const icon = on
@@ -923,7 +1505,7 @@
 
   function keysToggle() {
     const on = keysOn();
-    return `<button class="keys-toggle ${on ? 'on' : ''}" data-action="toggle-keys" aria-pressed="${on}" title="${on ? 'Number keys tag the selected pictures. Click to turn off.' : 'Number keys are off. Click to turn on.'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Number keys <b>${on ? 'ON' : 'OFF'}</b></button>`;
+    return `<button class="keys-toggle ${on ? 'on' : ''}" data-action="toggle-keys" aria-pressed="${on}" title="${on ? 'Number keys tag the selected pictures. Click to turn off.' : 'Number keys are off. Click to turn on.'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Keys <b>${on ? 'ON' : 'OFF'}</b></button>`;
   }
 
   function barShown() {
@@ -981,6 +1563,7 @@
       <div class="thumb" role="checkbox" aria-checked="${sel}" title="Click to select">
         <div class="ph">${esc(f.name)}</div>
         <img loading="lazy" decoding="async" draggable="false" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}">
+        ${suggFor(f).length ? `<span class="sgb" title="Suggested themes from the text in this picture">✦${suggFor(f).length}</span>` : ''}
         ${isVid(f) ? '<span class="vbadge" aria-label="Video"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>VIDEO</span>' : ''}
         ${'<span class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#131416" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>'}
         <button class="open" data-action="view" data-id="${f.id}" aria-label="Open large"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
@@ -1033,15 +1616,17 @@
     const list = (arr, n) => (arr && arr.length ? `<div class="hint" style="margin-top:6px">${arr.map((x) => esc((x.session ? x.session + ' / ' : '') + x.name)).join('<br>')}${n > arr.length ? `<br>… and ${n - arr.length} more` : ''}</div>` : '');
     let res = '';
     if (r) {
-      const found = r.byPath + r.bySize;
+      const found = r.byPath + r.bySize + (r.byRename || 0);
       res = `<div class="kv" style="margin-top:10px">
         <span>Tagged files</span><span>${r.total}</span>
         <span>Already in this library</span><span>${r.live}</span>
-        <span>Found again by folder + name</span><span>${r.byPath}</span>
+        <span>Found again by their folder path</span><span>${r.byPath}</span>
         <span>Found again by name + size</span><span>${r.bySize}</span>
+        ${r.byRename ? `<span>Found in a renamed folder</span><span>${r.byRename}</span>` : ''}
         <span>Unclear (several fit)</span><span>${r.unclearN}</span>
         <span>Not found</span><span>${r.missingN}</span>
       </div>
+      ${(r.renames || []).length ? `<div class="hint" style="margin-top:6px">Renamed folders: ${r.renames.map((x) => esc(x.from.split('/').pop() + ' → ' + x.to.split('/').pop())).join(' · ')}</div>` : ''}
       ${list(r.unclear, r.unclearN)}${list(r.missing, r.missingN)}
       ${r.applied ? `<div class="ok" style="margin-top:8px">Done — ${found} tagged files reconnected. A copy of your previous tags was saved first.</div>`
         : found ? `<div class="row" style="margin-top:10px"><button class="btn primary" data-action="reco-apply">Reconnect ${found} files</button><span class="hint">A copy of your tags is saved first. Unclear and missing files keep their tags.</span></div>`
@@ -1056,6 +1641,31 @@
     </div>`;
   }
 
+  function wordsBody(c) {
+    const ws = (c.words || [])
+      .map((w, i) => `<span class="wchip"><span dir="auto">${esc(w.w)}</span><button class="wx" data-action="word-del" data-id="${c.id}" data-i="${i}" aria-label="Remove">×</button></span>`)
+      .join('');
+    return `<div class="wchips">${ws || '<span class="hint">No words yet.</span>'}</div>
+      <div class="row"><input class="inp wordInput" data-focus="wordInput-${c.id}" data-id="${c.id}" placeholder="Add words (Persian or English) — several with commas" autocomplete="off" dir="auto" style="height:30px;flex:1"><button class="btn small primary" data-action="word-new" data-id="${c.id}">Add</button></div>`;
+  }
+  function wordsEditor(c) {
+    return `<div class="tc-words-box"><div class="hint">Words that suggest “${esc(c.name)}” when found in a picture:</div>${wordsBody(c)}</div>`;
+  }
+  function renderBrain() {
+    if (!S.spell) {
+      S.spell = {};
+      api.ocrSpellings().then((r) => {
+        S.spell = r || {};
+        if (S.view === 'settings') render();
+      }).catch(() => {});
+    }
+    const rows = cats()
+      .map((c) => `<div class="brain-row"><div class="br-h"><span class="dot" style="background:${esc(c.color)}"></span><b>${esc(c.name)}</b>${c.noSpell ? `<button class="btn small" data-action="spell-on" data-id="${c.id}" title="Use the automatic Persian spelling of this name again">+ auto spelling</button>` : S.spell[c.id] ? `<span class="chip none autosp" dir="rtl" title="Found automatically: the Persian letter spelling of this name">${esc(S.spell[c.id])}<button class="wx" data-action="spell-off" data-id="${c.id}" aria-label="Remove the automatic spelling" title="Wrong? Remove it and add your own words">×</button></span>` : ''}<span class="spacer"></span><span class="hint">${plural((c.words || []).length, "word")}</span></div>${wordsBody(c)}</div>`)
+      .join('');
+    return `<div class="panel"><div class="p-title">🧠 Brain — the words SmarTag knows</div>
+      <div class="hint">SmarTag suggests a theme <b>only</b> when it finds one of that theme's words in a picture. Every theme already knows its own name and, for abbreviations, its Persian letter spelling (grey). Add every spelling you see, in Persian or English — several at once, separated by commas (for example for PSP: <span dir="rtl">پی اس پی، پی‌اس‌پی، بی‌پی‌اس</span>). Spaces, half-spaces and look-alike letters (پ/ب, ی/ي) are treated the same, so you rarely need more than one version. Your tags stay English. New words work at once, also for pictures already read.</div></div>
+      <div class="brain-grid">${rows || '<div class="hint">No themes yet.</div>'}</div>`;
+  }
   function renderManage() {
     const pal = activePalette();
     const sw = swatches(pal, S.newColor, 'new-color');
@@ -1063,7 +1673,7 @@
       .map((c) => {
         const confirming = S.confirmDel === c.id;
         const vis = isVisible(c);
-        const open = S.pickFor === c.id || confirming;
+        const open = S.pickFor === c.id || confirming || S.wordsFor === c.id;
         return `
         <div class="theme-row tcard ${vis ? '' : 'off'} ${open ? 'tc-open' : ''}">
           <div class="tc-top">
@@ -1071,10 +1681,12 @@
             <input class="rename" data-id="${c.id}" data-focus="rename-${c.id}" value="${esc(c.name)}" aria-label="Theme name">
             <span class="tc-count" title="${plural(countTheme(c.id), 'picture')}">${countTheme(c.id)}</span>
             <span class="tc-act">
+              <button class="ibtn tc-words" data-action="words-open" data-id="${c.id}" aria-label="Words for reading pictures" title="Words that suggest this theme when found in a picture (${(c.words || []).length})"><b style="font-size:12px">Aa</b></button>
               <button class="ibtn tc-eye" data-action="toggle-vis" data-id="${c.id}" aria-pressed="${vis}" aria-label="${vis ? 'Hide theme' : 'Show theme'}" title="${vis ? 'Shown · click to hide' : 'Hidden · click to show'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${vis ? '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.4-1"/>'}</svg></button>
               <button class="ibtn danger" data-action="delete-ask" data-id="${c.id}" aria-label="Delete theme" title="Delete theme"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg></button>
             </span>
           </div>
+          ${S.wordsFor === c.id ? wordsEditor(c) : ''}
           ${S.pickFor === c.id ? `<div class="row tc-pick">${swatches(pal, c.color, 'set-color', `data-id="${c.id}"`)}</div>` : ''}
           ${confirming ? `<div class="tc-ask"><span class="err">Delete “${esc(c.name)}” from the app? (${plural(countTheme(c.id), 'picture')} lose it)</span><button class="btn small danger" data-action="delete-yes" data-id="${c.id}">Yes</button><button class="btn small" data-action="delete-no">No</button></div>` : ''}
         </div>`;
@@ -1150,63 +1762,164 @@
     return fs.join('') + (n ? `<span class="hint">+ ${plural(n, 'session')} chosen</span>` : '');
   }
 
-  function renderCategoriesPanel() {
-    const cats = categoriesList();
-    const roots = S.snap.roots || [];
-    const rootName = (rid) => {
-      const r = roots.find((x) => Number(x.id) === Number(rid));
-      return r ? r.name : null;
-    };
-    const inCat = new Set();
-    cats.forEach((c) => (c.rootIds || []).forEach((r) => inCat.add(Number(r))));
-    const free = roots.filter((r) => !inCat.has(Number(r.id)));
-    const tree = sessionTree();
-    const count = (c) => {
-      const t = tree.find((x) => x.cat && String(x.cat.id) === String(c.id));
-      return t ? t.sessions.length : 0;
-    };
-    const rows = cats
-      .map((c, i) => {
-        const chips = (c.rootIds || [])
-          .map((rid) => `<span class="chip none gfolder" title="${esc((roots.find((x) => Number(x.id) === Number(rid)) || {}).path || '')}">📁 ${esc(rootName(rid) || (c.rootNames || {})[rid] || 'folder')}<button class="x" data-action="cat-drop" data-cat="${c.id}" data-id="${rid}" aria-label="Take out of this category">×</button></span>`)
-          .join('');
-        const picking = S.pickCat === c.id;
-        return `
-        <div class="crule">
-          <div class="crule-top">
-            <input class="inp cname" data-cat="${c.id}" data-field="name" value="${esc(c.name)}" aria-label="Category name">
-            <span class="chip none">${plural((c.rootIds || []).length, 'folder')} · ${plural(count(c), 'session')}</span>
-            <span class="spacer"></span>
-            <button class="btn small" data-action="cat-pick" data-cat="${c.id}">${picking ? 'Done' : 'Choose from my folders…'}</button>
-            <button class="btn small" data-action="cat-add-mac" data-cat="${c.id}">+ Add folders from Mac…</button>
-            <button class="btn small" data-action="cat-move" data-cat="${c.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
-            <button class="btn small" data-action="cat-move" data-cat="${c.id}" data-dir="1" ${i === cats.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
-            <button class="btn small danger" data-action="cat-del" data-cat="${c.id}">Delete</button>
+  // ---------- Settings: your folders as a tree you can drag ----------
+  function renderTreePanel() {
+    const lt = libTree();
+    const sess = (id) => S.snap.sessions.find((x) => String(x.id) === String(id));
+    const row = (sObj, depth) =>
+      sObj
+        ? `<div class="tr-row" draggable="true" data-sid="${sObj.id}" style="margin-left:${depth * 16}px">
+            <span class="tr-grip" aria-hidden="true">⠿</span>
+            <span class="tr-ic">${sObj.videos === sObj.count && sObj.count ? '🎬' : '🖼'}</span>
+            <span class="tr-name">${esc(sObj.name)}</span><span class="hint">${sObj.count}</span>
+          </div>`
+        : '';
+    const node = (n, depth) => `
+      <div class="tr-node" data-gid="${esc(n.id)}">
+        <div class="tr-grp" draggable="true" data-gid="${esc(n.id)}" style="margin-left:${depth * 16}px">
+          <span class="tr-grip" aria-hidden="true">⠿</span>
+          <input class="tr-title" value="${esc(n.name)}" data-gid="${esc(n.id)}" data-focus="g-${esc(n.id)}" aria-label="Group name">
+          <span class="hint">${plural(treeSessionsOf(n).length, 'session')}</span>
+          <button class="ibtn" data-action="tree-add-sub" data-gid="${esc(n.id)}" title="New group inside this one">+</button>
+          <button class="ibtn" data-action="tree-del" data-gid="${esc(n.id)}" title="Remove this group (its sessions go to “Not in a group”)">🗑</button>
+        </div>
+        <div class="tr-drop" data-gid="${esc(n.id)}" style="margin-left:${depth * 16}px">
+          ${n.kids.map((k) => node(k, depth + 1)).join('')}
+          ${n.sessions.map((id) => row(sess(id), depth + 1)).join('')}
+        </div>
+      </div>`;
+    const body = lt
+      ? `<div class="tr-wrap">
+          <div class="tr-main">${lt.tree.map((n) => node(n, 0)).join('') || '<div class="hint">No groups yet — press “Use my folder structure”.</div>'}</div>
+          <div class="tr-side">
+            <div class="hint">Not in a group</div>
+            <div class="tr-drop tr-loose" data-gid="">${lt.loose.map((x) => row(x, 0)).join('') || '<div class="hint" style="padding:6px">Everything is in a group.</div>'}</div>
           </div>
-          <div class="cnote-wrap ${S.noteUnlock === 'cat-' + c.id ? 'editing' : ''}">${S.noteUnlock === 'cat-' + c.id
-            ? `<textarea class="inp cnote" data-cat="${c.id}" data-field="note" data-focus="cnote-${c.id}" rows="${noteRows(c.note, 2, 8)}" placeholder="Note for this category (course, level, dates, goal…)" aria-label="Note for ${esc(c.name)}">${esc(c.note || '')}</textarea>`
-            : noteRead(c.note || '', 'No note yet')}${noteLockBtn('cat-' + c.id)}</div>
-          <div class="crule-folders">${chips || '<span class="hint">No folders yet — choose from your folders or add new ones from your Mac.</span>'}</div>
-          ${picking ? `<div class="gpicklist">${roots.map((r) => {
-            const other = cats.find((x) => x.id !== c.id && (x.rootIds || []).map(Number).indexOf(Number(r.id)) >= 0);
-            return `<label title="${esc(r.path || '')}"><input type="checkbox" data-action="cat-toggle-root" data-cat="${c.id}" data-id="${r.id}" ${(c.rootIds || []).map(Number).indexOf(Number(r.id)) >= 0 ? 'checked' : ''}> ${esc(r.name)}${other ? ` <span class="hint">(now in ${esc(other.name)})</span>` : ''}</label>`;
-          }).join('')}</div>` : ''}
-        </div>`;
-      })
-      .join('');
-    const sum = cats.length
-      ? cats.map((c) => `<span class="chip none" title="${esc(c.name)}">${esc(c.name)} · ${plural((c.rootIds || []).length, 'folder')} · ${plural(count(c), 'session')}</span>`).join(' ') + (free.length ? ` <span class="chip warn">${plural(free.length, 'folder')} not in a category</span>` : '')
-      : '<span class="chip none">none yet</span>';
-    if (!panelOpen('cats')) return `<div class="panel fold">${foldHead('cats', '📚 Top categories', sum)}</div>`;
-    return `
-    <div class="panel fold">
-      ${foldHead('cats', '📚 Top categories', sum)}
-      <div class="hint">For separate courses or levels, e.g. <b>Sessions 1</b>, <b>Sessions 2</b>, <b>Sessions 3</b>. Each category holds its own folders and gets its own groups (01–10, 11–20 … counted inside it), so session 01 of one course never mixes with session 01 of another.</div>
-      ${rows}
-      ${cats.length && free.length ? `<div class="hint">${plural(free.length, 'folder')} not in a category yet — they show under “Not in a category”.</div>` : ''}
-      <div class="row"><button class="btn ${cats.length ? '' : 'primary'}" data-action="cat-add">+ Add top category</button></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn small" data-action="tree-add">+ New group</button>
+          <button class="btn small" data-action="tree-build">↻ Use my folder structure</button>
+          <span class="spacer"></span>
+          <button class="link quiet" data-action="tree-off">Use rules instead</button>
+        </div>`
+      : `<div class="empty-folders"><span class="src-ic">🗂</span><b>Keep your folder shape</b>
+          <span class="hint">One group per folder, groups inside groups, and you drag sessions where you want them. Nothing in kDrive changes.</span>
+          <button class="btn primary" data-action="tree-build" style="margin-top:8px">Use my folder structure</button></div>`;
+    return `<div class="panel fold">
+      ${foldHead('tree', '🗂 Your groups', `<span class="chip none">${lt ? plural(lt.tree.length, 'group') + (lt.loose.length ? ' · ' + lt.loose.length + ' not in a group' : '') : 'from rules'}</span>`)}
+      ${panelOpen('tree') ? `<div class="hint">Drag a session into a group, drag a group into another group, click a name to rename it. The left column follows this.</div>${body}` : ''}
     </div>`;
   }
+
+  function renderCategoriesPanel() {
+    const v = bagsView();
+    const all = S.snap.sessions || [];
+    const G = window.SmarGroups;
+
+    const sRow = (x, from, depth) =>
+      `<div class="bg-it" draggable="true" data-sid="${x.id}" data-from="${esc(String(from))}" style="margin-left:${depth * 18}px">
+        <span class="tr-grip" aria-hidden="true">⠿</span><span class="bg-ic">${x.videos === x.count && x.count ? '🎬' : '🖼'}</span>
+        <span class="tr-name">${esc(x.name)}</span><span class="hint">${x.count}</span>
+      </div>`;
+    // the folders of the drive, as they really sit there
+    const nodeRows = (nodes, from, depth) =>
+      (nodes || [])
+        .map((n) => {
+          const ids = G.treeSessions(n);
+          const items = ids.map((id) => all.find((x) => String(x.id) === String(id))).filter(Boolean);
+          const mine = n.sessions.map((id) => all.find((x) => String(x.id) === String(id))).filter(Boolean);
+          const fkey = String(from) + '|' + n.name;
+          const shut = S.shutFolder && S.shutFolder[fkey];
+          return `<div class="bg-it bg-folder" draggable="true" data-sids="${ids.join(',')}" data-from="${esc(String(from))}" style="margin-left:${depth * 18}px">
+              <span class="tr-grip" aria-hidden="true">⠿</span><span class="bg-ic">📂</span>
+              <span class="tr-name">${esc(n.name)}</span><span class="hint">${items.reduce((a, x) => a + x.count, 0)}</span>
+              <button class="ibtn" data-action="cat-fold-folder" data-key="${esc(fkey)}">${shut ? 'show' : 'hide'}</button>
+            </div>${shut ? '' : nodeRows(n.kids, from, depth + 1) + mine.map((x) => sRow(x, from, depth + 1)).join('')}`;
+        })
+        .join('');
+    const treeOf = (list, from, depth) => {
+      const t = G.treeFromSessions(list);
+      const placed = new Set();
+      G.walkTree(t, (n) => n.sessions.forEach((id) => placed.add(String(id))));
+      return nodeRows(t, from, depth) + list.filter((x) => !placed.has(String(x.id))).map((x) => sRow(x, from, depth)).join('');
+    };
+
+    // a thin strip between bags: drop a bag on it to put it there
+    const gap = (parentId, beforeId) => `<div class="bag-gap" data-parent="${esc(String(parentId || ''))}" data-before="${esc(String(beforeId || ''))}"></div>`;
+    const kidList = (n, depth) => (n.kids.length ? n.kids.map((k) => gap(n.id, k.id) + bagCard(k, depth + 1)).join('') + gap(n.id, '') : '');
+
+    // one bag: its name, the bags inside it, its folders
+    const bagCard = (n, depth) => {
+      const mine = bagSessions(n);
+      const shut = isShut(n.id);
+      if (n.line)
+        return `<div class="bag-card line-card" draggable="true" style="margin-left:${depth * 14}px">
+          <div class="row" style="gap:6px">
+            <button class="ibtn" data-action="bag-fold" data-id="${esc(n.id)}" aria-label="${shut ? 'Show' : 'Fold'}">${shut ? '▸' : '▾'}</button>
+            <span class="bg-ic" aria-hidden="true">―</span>
+            <input class="inp bagname" data-id="${esc(n.id)}" value="${esc(n.name)}" placeholder="Line (a name is not needed)" aria-label="Line name" style="flex:1;min-width:0;height:28px">
+            <span class="chip none">${plural(mine.length, 'folder')}</span>
+            <button class="ibtn" data-action="bag-del" data-id="${esc(n.id)}" title="Remove this line — its folders stay in the bag" aria-label="Remove line">🗑</button>
+          </div>
+          ${shut
+            ? `<div class="bag-drop bag-row-drop" data-bag="${esc(n.id)}" title="Folded — drop here to add"></div>`
+            : `<div class="bag-drop" data-bag="${esc(n.id)}">
+                 ${treeOf(n.sessions.map((id) => v.byId.get(String(id))).filter(Boolean), n.id, 0)}
+                 ${n.sessions.length ? '' : '<div class="hint" style="padding:8px;text-align:center">Drag the folders that belong under this line here</div>'}
+               </div>`}
+        </div>`;
+      return `<div class="bag-card" draggable="true" style="margin-left:${depth * 14}px">
+        <div class="row" style="gap:6px">
+          <button class="ibtn" data-action="bag-fold" data-id="${esc(n.id)}" aria-label="${shut ? 'Show' : 'Fold'}">${shut ? '▸' : '▾'}</button>
+          <span class="bg-ic">${depth ? '📁' : '📚'}</span>
+          <input class="inp bagname" data-id="${esc(n.id)}" value="${esc(n.name)}" aria-label="Bag name" style="flex:1;min-width:0;height:30px;font-weight:500">
+          <span class="chip none">${plural(mine.length, 'folder')}</span>
+          <button class="ibtn" data-action="bag-new-inside" data-id="${esc(n.id)}" title="New bag inside this one">+</button>
+          <button class="ibtn" data-action="bag-new-line" data-id="${esc(n.id)}" title="A line inside this bag: it keeps the folders under it together and can hide them">―</button>
+          <button class="ibtn" data-action="bag-del" data-id="${esc(n.id)}" title="Remove this bag — what is in it goes back to the left" aria-label="Remove bag">🗑</button>
+        </div>
+        ${shut ? '' : S.noteUnlock === 'cat-' + n.id
+          ? `<div class="cnote-wrap editing"><textarea class="inp cnote" data-bag="${esc(n.id)}" data-field="note" data-focus="cnote-${esc(n.id)}" rows="${noteRows(n.note, 2, 8)}" placeholder="A note about this bag…">${esc(n.note || '')}</textarea>${noteLockBtn('cat-' + n.id)}</div>`
+          : (n.note || '').trim()
+            ? `<div class="cnote-wrap">${noteRead(n.note || '', '')}${noteLockBtn('cat-' + n.id)}</div>`
+            : `<button class="link bag-note-add" data-action="note-lock" data-key="cat-${esc(n.id)}">✎ add a note</button>`}
+        ${shut
+          ? `<div class="bag-drop bag-row-drop" data-bag="${esc(n.id)}" title="Folded — drop here to add"></div>`
+          : `${kidList(n, depth)}
+             <div class="bag-drop" data-bag="${esc(n.id)}">
+               ${treeOf(n.sessions.map((id) => v.byId.get(String(id))).filter(Boolean), n.id, 0)}
+               ${n.sessions.length ? '' : '<div class="hint" style="padding:10px;text-align:center">Drag folders here</div>'}
+             </div>`}
+      </div>`;
+    };
+
+    return `<div class="panel fold">
+      ${foldHead('cats', '📚 Your bags', `<span class="chip none">${v.tree.length ? v.tree.map((n) => esc(n.name)).join(' · ') : 'none yet'}</span>${v.loose.length ? `<span class="chip warn">${plural(v.loose.length, 'folder')} not in a bag</span>` : ''}`)}
+      ${panelOpen('cats')
+        ? `<div class="hint">Make a bag, name it, drag your folders into it. A bag can hold other bags, and ― adds a line inside a bag to keep folders together and hide them with one click. The left column shows exactly this: a folder you leave out of every bag is not shown there.</div>
+      <div class="bags">
+        <div>
+          <div class="hint" style="margin:0 0 6px 2px">Not in a bag${v.loose.length ? ' · ' + v.loose.length : ''}</div>
+          <div class="bag-drop bag-pool" data-bag="">
+            ${treeOf(v.loose, '', 0) || '<div class="hint" style="padding:10px;text-align:center">Everything is in a bag.</div>'}
+          </div>
+        </div>
+        <div>
+          <div class="hint" style="margin:0 0 6px 2px">Your bags</div>
+          ${v.tree.length ? v.tree.map((n) => gap('', n.id) + bagCard(n, 0)).join('') + gap('', '') : '<div class="hint" style="padding:10px">No bags yet.</div>'}
+          <div class="row" style="margin-top:8px">
+            <button class="btn small" data-action="bag-new">+ New bag</button>
+            <button class="btn small" data-action="bag-fold-all">${v.tree.length && shutBags().length ? '▾ Open all' : '▸ Fold all'}</button>
+            <button class="btn small" data-action="bag-undo" title="Take back the last change (⌘Z)">↶ Undo</button>
+            <button class="btn small" data-action="bag-build">↻ Build from my folders</button>
+          </div>
+        </div>
+      </div>`
+        : ''}
+    </div>`;
+  }
+
+
 
   function renderGroupsPanel() {
     const G = window.SmarGroups;
@@ -1373,8 +2086,21 @@
       <div class="crumbs">${crumbs}</div>
       <div class="dirs">${dirs}</div>
       ${g.error ? `<div class="err">${esc(g.error)}</div>` : ''}
+      ${g.mode === 'groot' ? currentRoots('google') : ''}
       <div class="row"><button class="btn primary" data-action="gp-use" ${g.crumbs.length < 2 || g.loading ? 'disabled' : ''}>Use “${esc(here.name)}”</button><button class="btn" data-action="gp-cancel">Cancel</button></div>
     </div>`}`;
+  }
+
+  // the folders this source already has, each with a way to take it out again.
+  // Taking a folder out never signs you out: the token and the tags stay.
+  function currentRoots(kind) {
+    const st = S.status || {};
+    const list = kind === 'google' ? st.groots || [] : st.roots || [];
+    if (!list.length) return '';
+    return `<div class="have-roots"><div class="hint">Already in SmarTag — the × only takes the folder out of the app, your ${kind === 'google' ? 'Google Drive' : 'kDrive'} connection and your tags stay:</div>
+      <div class="row" style="flex-wrap:wrap">${list
+        .map((r) => `<span class="rchip">📁 ${esc(r.path || r.name || '')}<button class="wx" data-action="${kind === 'google' ? 'groot-remove' : 'root-remove'}" data-id="${r.id}" data-gid="${esc(r.gid || '')}" aria-label="Take this folder out" title="Take this folder out of SmarTag">×</button></span>`)
+        .join('')}</div></div>`;
   }
 
   function renderCompare() {
@@ -1432,6 +2158,7 @@
 
   // after switching source or changing Google folders: reload everything, stay in Settings
   async function reloadAfterSource() {
+    S.kpick = false; // the folder window is done
     S.status = await api.status();
     await loadGoogle();
     if (S.status.configured) {
@@ -1454,6 +2181,14 @@
         /* stays local */
       }
       await refresh(false);
+    } else {
+      // no folder left: show an empty library instead of the folders that were there before
+      S.snap = { sessions: [], files: {}, categories: (S.snap && S.snap.categories) || [] };
+      S.sid = null;
+      S.sel = new Set();
+      S.viewer = null;
+      reindex();
+      if (S.mode === 'app') S.view = 'settings';
     }
     render();
   }
@@ -1503,6 +2238,7 @@
 
   const STABS = [
     ['library', '📁 Library'],
+    ['brain', '🧠 Brain'],
     ['accounts', '🔑 Accounts'],
     ['backup', '🛡 Backup & copies'],
     ['export', '⇅ Export & import'],
@@ -1529,7 +2265,7 @@
       <div class="row">
         <button class="btn small" data-action="sync-now">Save to kDrive now</button>
         <span class="spacer"></span>
-        <button class="btn small danger" data-action="logout">Disconnect kDrive</button>
+        <button class="btn small danger" data-action="ask-logout">Disconnect kDrive…</button>
       </div>
     </div>`;
   }
@@ -1563,7 +2299,7 @@
       <div class="row">
         <span class="spacer"></span>
         <button class="btn small" data-action="g-forget">Change client ID</button>
-        <button class="btn small danger" data-action="g-logout">Sign out of Google</button>
+        <button class="btn small danger" data-action="ask-glogout">Sign out of Google…</button>
       </div>`;
     }
     return `
@@ -1573,6 +2309,22 @@
     </div>`;
   }
 
+  function renderOcrPanel() {
+    const st = (S.ocr && S.ocr.status) || {};
+    return `<div class="panel">
+        <div class="p-title">🔎 Reading text in pictures</div>
+        <div class="hint">Pictures are read one at a time, and reading always waits while the app is loading pictures for you, so it never slows you down. Only the picture you open is read; use the button below to read a whole library in the background. Everything happens on this Mac — pictures are never sent anywhere, and nothing in kDrive changes. SmarTag only <b>suggests</b> themes (you click to accept), using your theme names, the words you add (Aa on a theme card) and the Persian spelling of abbreviations.</div>
+        <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="ocr-toggle" ${ocrOn() ? 'checked' : ''}> Suggest themes from text in pictures</label>
+        <div class="kv"><span>Reader</span><span>${esc(st.engine || 'starts when needed')}${/this Mac/.test(st.engine || '') ? '' : ' — for a much faster reader, install it once in Terminal: brew install tesseract tesseract-lang'}</span><span>Pictures read</span><span id="ocrCount">${st.count || 0}</span></div>
+        <div class="row">
+          <button class="btn small" data-action="ocr-test">Test on a picture</button>
+          <button class="btn small" data-action="ocr-all" ${ocrOn() ? '' : 'disabled'}>Read all pictures now</button>
+          <button class="btn small" data-action="ocr-cancel">Stop</button>
+          <button class="btn small danger" data-action="ocr-clear">Forget stored text</button>
+        </div>
+        ${S.ocrTestOut ? `<pre class="ocr-out" dir="auto">${esc(S.ocrTestOut)}</pre>` : ''}
+      </div>`;
+  }
   function renderSettings() {
     const st = S.status || {};
     const c = S.cache;
@@ -1583,28 +2335,44 @@
       .map((r) => {
         const parts = String(r.path || r.id).split(' / ');
         const name = parts.pop();
-        return `<div class="folder-row"><span class="fr-icon">📁</span><span class="fr-text"><b>${esc(name)}</b><span class="hint">${esc(parts.join(' / '))}</span></span>${r.mac ? `<span class="chip none" title="Picked on this Mac: ${esc(r.mac)} — read from the same folder in kDrive">💻 picked on Mac</span>` : ''}${roots.length > 1 ? `<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button>` : ''}</div>`;
+        return `<div class="folder-row"><span class="fr-icon">📁</span><span class="fr-text"><b>${esc(name)}</b><span class="hint">${esc(parts.join(' / '))}</span></span>${r.mac ? `<span class="chip none" title="Picked on this Mac: ${esc(r.mac)} — read from the same folder in kDrive">💻 picked on Mac</span>` : ''}<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button></div>`;
       })
       .join('');
     const tabs = `<div class="stabs" role="tablist">${STABS.map(([k, label]) => `<button class="stab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-action="set-stab" data-tab="${k}">${label}</button>`).join('')}</div>`;
     let body = '';
     if (tab === 'library') {
+      const foldersBody = `
+        <div class="hint">Each folder inside these becomes one session in the left column. Add your pictures folder and your videos folder.</div>
+        ${folders || '<div class="empty-folders"><span class="src-ic">📂</span><b>No folders yet</b><span class="hint">Pick where your pictures and videos are — your themes, tags and notes are already saved and come back as soon as a folder is here.</span></div>'}
+        ${(st.groots || []).length ? `<div class="sub-title">Google Drive copy</div>${st.groots.map((r) => `<div class="folder-row"><span class="fr-icon">☁</span><span class="fr-text"><b>${esc(String(r.path).split(' / ').pop())}</b><span class="hint">${esc(String(r.path).split(' / ').slice(0, -1).join(' / '))}</span></span><button class="btn small" data-action="groot-remove" data-gid="${esc(r.gid)}">Remove</button></div>`).join('')}` : ''}
+        <div class="add-grid">
+          <button class="src-card" data-action="add-from-mac" ${(S.status || {}).hasToken ? '' : 'disabled title="Connect kDrive first (Accounts tab)"'}>
+            <span class="src-ic">💻</span><b>On my Mac</b>
+            <span class="hint">${(S.status || {}).hasToken ? 'Pick a folder synced by the kDrive app. SmarTag uses the same folder in kDrive, so your tags stay exactly as they are.' : 'Needs kDrive: SmarTag looks up the same folder there. Connect it in the Accounts tab.'}</span>
+          </button>
+          <button class="src-card" data-action="add-folder">
+            <span class="src-ic">🗂</span><b>In kDrive</b>
+            <span class="hint">Browse your drive and tick the folders you want.</span>
+          </button>
+          <button class="src-card" data-action="groot-add" ${S.google && S.google.connected ? '' : 'disabled title="Sign in to Google first (Accounts tab)"'}>
+            <span class="src-ic">☁️</span><b>In Google Drive</b>
+            <span class="hint">${S.google && S.google.connected ? 'Folders of your Google Drive copy, used when the library shows that copy.' : 'Sign in to Google first, in the Accounts tab.'}</span>
+          </button>
+        </div>
+        <div class="panel-foot">
+          <button class="btn small" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>↻ Re-read all folders</button>
+          <span class="spacer"></span>
+          <span class="hint">Signing out of kDrive or Google Drive is in the <button class="link" data-action="set-stab" data-tab="accounts">Accounts</button> tab.</span>
+        </div>`;
       body = `
       <div class="panel fold">
         ${foldHead('folders', '📁 Your folders', `<span class="chip none">${plural(roots.length, 'folder')}${(st.groots || []).length ? ` · ${(st.groots || []).length} in Google Drive` : ''}</span>`)}
-        ${panelOpen('folders') ? `<div class="hint">Each folder inside these becomes one session in the left column. Add your pictures folder and your videos folder.</div>
-        ${folders || '<div class="hint">No folders yet.</div>'}
-        ${(st.groots || []).length ? `<div class="sub-title">Google Drive copy</div>${st.groots.map((r) => `<div class="folder-row"><span class="fr-icon">☁</span><span class="fr-text"><b>${esc(String(r.path).split(' / ').pop())}</b><span class="hint">${esc(String(r.path).split(' / ').slice(0, -1).join(' / '))}</span></span><button class="btn small" data-action="groot-remove" data-gid="${esc(r.gid)}">Remove</button></div>`).join('')}` : ''}` : ''}
-        <div class="row">
-          <button class="btn primary" data-action="add-from-mac">Choose on my Mac…</button>
-          <button class="btn" data-action="add-folder">Choose in kDrive…</button>
-          <button class="btn" data-action="groot-add" ${S.google && S.google.connected ? '' : 'disabled title="Sign in to Google first (Accounts tab)"'}>Choose in Google Drive…</button>
-          <button class="btn" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>↻ Re-read all folders</button>
-        </div>
-        <div class="hint">“Choose on my Mac” works with folders synced by the kDrive app: SmarTag uses the same folder in kDrive, so your tags stay exactly as they are. “Choose in Google Drive” adds folders of your Google Drive copy (used when the library shows the Google Drive copy — Backup &amp; copies tab).</div>
+        ${panelOpen('folders') ? foldersBody : ''}
       </div>
       ${renderCategoriesPanel()}
-      ${renderGroupsPanel()}`;
+`;
+    } else if (tab === 'brain') {
+      body = renderBrain();
     } else if (tab === 'accounts') {
       body = `<div class="acct-grid">${renderKdriveCard(st)}${renderGoogleCard()}</div>`;
     } else if (tab === 'backup') {
@@ -1816,16 +2584,12 @@
       </div>
       ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show themes and notes" aria-label="Show themes and notes">«</button></div>' : `<div class="v-side">
         ${(() => {
-          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px">${lockBtn()}<span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div><div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || '<span class="hint">No themes yet.</span>'}</div>`;
+          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div>${themesFolded() ? '' : `<div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || '<span class="hint">No themes yet.</span>'}</div>`}${ocrBlock(f)}`;
           const notesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
         <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="${isVid(f) ? 'e.g.\n01:28:00 SMT explained\n02:12:30 PSP example' : 'Your notes about this picture…'}">${esc(noteText(f))}</textarea>
         <div id="marks">${renderMarks(f)}</div>`;
           return isVid(f) ? notesHtml + themesHtml : themesHtml + notesHtml;
         })()}
-        <div class="hint" style="margin-top:8px">${isVid(f)
-          ? 'Space play/pause · ← → 5 s back/forward · Shift+← → previous/next item · Shift+0 = 1× · Shift+2 = 1.5× · Shift+3 = 2× · S = next speed · times like 01:28:00 in notes = jump · 1–9 (1 2 = 12) or T = tag · ⌘Z undo · Esc close'
-          : '← → previous/next · + − zoom · 0 fit · wheel/pinch zoom · double-click 2.5× · drag = move · 1–9 (1 2 = 12) or T = tag · R = copy themes from previous · ⌘Z undo · Esc close'}
-          <button class="link" data-action="keys-open" style="display:block;margin-top:6px">⌨ All shortcuts (?)</button></div>
         <div class="vside-foot"><button class="btn small" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">» Hide panel</button></div>
       </div>`}
     </div>`;
@@ -1959,6 +2723,15 @@
             S.view = 'notes';
             S.noteQ = q.trim();
             S.sel = new Set();
+            S.ocrHits = new Set();
+            const qq = S.noteQ;
+            if (qq.length < 2) return render();
+            api.ocrSearch(qq).then((ids) => {
+              if (S.noteQ === qq && ids.length) {
+                S.ocrHits = new Set(ids);
+                render();
+              }
+            }).catch(() => {});
           }
           render();
           return;
@@ -2344,6 +3117,14 @@
   }, true);
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && S.view === 'notes' && !S.viewer && !S.keys && !S.ask && !S.picker) {
+      goHome();
+      return;
+    }
+    if (e.key === 'Escape' && S.kpick) {
+      S.kpick = false;
+      return render();
+    }
     const t = e.target;
     const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
     if (S.sessNote && e.key === 'Escape') {
@@ -2382,6 +3163,9 @@
       }
       if (e.key === 'Enter') {
         if (t.id === 'newName') addTheme();
+        else if (t.classList.contains('wordInput')) {
+          addWordTo(Number(t.dataset.id), t.value);
+        }
         else if (t.id === 'tokenInput') setupConnect();
         else if (t.classList.contains('rename')) t.blur();
       } else if (e.key === 'Escape') t.blur();
@@ -2466,7 +3250,10 @@
       } else if (e.key === 'r' || e.key === 'R') copyPrevThemes();
       return;
     }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && S.view === 'settings') {
+      e.preventDefault();
+      bagUndo();
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       askUndo();
     } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
@@ -2584,6 +3371,7 @@
         S.gsync = await api.googleSyncNow();
         return render();
       case 'set-stab':
+        S.spell = null;
         try {
           localStorage.setItem('settingsTab', el.dataset.tab);
         } catch (err) {}
@@ -2772,7 +3560,56 @@
         }
         S.busy = false;
         return render();
+      case 'fold-themes':
+        try {
+          localStorage.setItem('themesFolded', themesFolded() ? '0' : '1');
+        } catch (err) {
+          /* no memory for it: this time only */
+        }
+        return render();
+      case 'tree-build': {
+        setLibTree(window.SmarGroups.treeFromSessions(S.snap.sessions));
+        toast('Groups built from your folders');
+        return render();
+      }
+      case 'tree-off':
+        return askThen({
+          title: 'Use rules instead of your folder shape?',
+          body: 'The groups you made here are forgotten. Your pictures, tags and notes are not touched, and you can press “Use my folder structure” again at any time.',
+          yes: 'Use rules',
+          run: async () => {
+            setLibTree(null);
+            return render();
+          },
+        });
+      case 'tree-add': {
+        const t = libTreeRaw() || [];
+        t.push({ id: 'n' + Date.now(), name: 'New group', kids: [], sessions: [] });
+        setLibTree(t);
+        return render();
+      }
+      case 'tree-add-sub': {
+        const t = libTreeRaw() || [];
+        window.SmarGroups.walkTree(t, (n) => {
+          if (n.id === el.dataset.gid) n.kids.push({ id: 'n' + Date.now(), name: 'New group', kids: [], sessions: [] });
+        });
+        setLibTree(t);
+        return render();
+      }
+      case 'tree-del': {
+        const t = libTreeRaw() || [];
+        const drop = (list) => list.filter((n) => n.id !== el.dataset.gid).map((n) => Object.assign(n, { kids: drop(n.kids) }));
+        setLibTree(drop(t));
+        toast('Group removed — its sessions are under “Not in a group”');
+        return render();
+      }
       case 'set-layout':
+        // picking a layout while the themes are folded opens them again
+        try {
+          localStorage.setItem('themesFolded', '0');
+        } catch (err) {
+          /* ignore */
+        }
         try {
           localStorage.setItem('themeLayout', el.dataset.layout);
         } catch (err) {
@@ -2936,12 +3773,100 @@
           localStorage.setItem('panel:cats', '1');
         } catch (err) {}
         return openView('settings');
+      case 'bag-new': {
+        const b = bagsRaw().slice();
+        b.push({ id: 'b' + Date.now(), name: 'New bag', kids: [], sessions: [] });
+        setBags(b);
+        return render();
+      }
+      case 'bag-new-inside': {
+        const b = bagsRaw();
+        window.SmarGroups.walkTree(b, (n) => {
+          if (String(n.id) === String(el.dataset.id)) n.kids.push({ id: 'b' + Date.now(), name: 'New bag', kids: [], sessions: [] });
+        });
+        setBags(b);
+        return render();
+      }
+      case 'bag-new-line': {
+        const b = bagsRaw();
+        window.SmarGroups.walkTree(b, (n) => {
+          if (String(n.id) === String(el.dataset.id)) n.kids.push({ id: 'l' + Date.now(), name: '', line: true, kids: [], sessions: [] });
+        });
+        setBags(b);
+        return render();
+      }
+      case 'bag-del': {
+        const id = String(el.dataset.id);
+        const G = window.SmarGroups;
+        const old = bagsRaw();
+        // the bag (or line) that holds it, so a line can leave its folders behind
+        const parentOf = (list, want) => {
+          for (const n of list || []) {
+            if ((n.kids || []).some((k) => String(k.id) === want)) return n;
+            const d = parentOf(n.kids, want);
+            if (d) return d;
+          }
+          return null;
+        };
+        let gone = null;
+        G.walkTree(old, (n) => {
+          if (String(n.id) === id) gone = n;
+        });
+        if (!gone) return;
+        const host = gone.line ? parentOf(old, id) : null;
+        const keep = host ? G.treeSessions(gone) : [];
+        const drop = (list) => list.filter((n) => String(n.id) !== id).map((n) => Object.assign({}, n, { kids: drop(n.kids) }));
+        const after = drop(old);
+        if (keep.length) G.walkTree(after, (n) => {
+          if (String(n.id) === String(host.id)) n.sessions.push(...keep);
+        });
+        setBags(after);
+        toast(gone.line ? 'Line removed — its folders stay in the bag' : 'Bag removed — its folders are free again');
+        return render();
+      }
+      case 'bag-undo':
+        return bagUndo();
+      case 'bag-fold-all': {
+        const ids = [];
+        window.SmarGroups.walkTree(bagsRaw(), (n) => ids.push(String(n.id)));
+        setShutBags(shutBags().length ? [] : ids);
+        return render();
+      }
+      case 'bag-fold':
+        {
+          const id = String(el.dataset.id);
+          const list = shutBags();
+          setShutBags(list.indexOf(id) >= 0 ? list.filter((x) => x !== id) : list.concat([id]));
+        }
+        return render();
+      case 'bag-build':
+        return askThen({
+          title: 'Build bags from your folders?',
+          body: 'One bag per level, with a bag inside for each folder of that level, filled with your folders. Bags you made yourself are replaced. Nothing in kDrive changes, and no tag is touched.',
+          yes: 'Build them',
+          run: async () => {
+            const t = window.SmarGroups.treeFromSessions(S.snap.sessions);
+            const toBag = (n, i) => ({ id: 'b' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 6), name: n.name, kids: n.kids.map(toBag), sessions: n.sessions.slice() });
+            setBags(t.map(toBag));
+            toast('Bags built from your folders');
+            return render();
+          },
+        });
+      case 'cat-fold-folder':
+        S.shutFolder = S.shutFolder || {};
+        S.shutFolder[el.dataset.key] = !S.shutFolder[el.dataset.key];
+        return render();
+      case 'cat-fold':
+        S.shutBag = S.shutBag === el.dataset.cat ? null : el.dataset.cat;
+        return render();
+      case 'cat-open-root':
+        S.openRoot = S.openRoot === el.dataset.id ? null : el.dataset.id;
+        return render();
       case 'cat-add': {
         const c = categoriesList();
         const nid = Math.max(0, ...c.map((x) => Number(x.id) || 0)) + 1;
-        c.push({ id: nid, name: 'Sessions ' + nid, rootIds: [] });
+        c.push({ id: nid, name: 'Sessions ' + nid, rootIds: [], sessIds: [] });
         setCategories(c);
-        S.pickCat = nid;
         return render();
       }
       case 'cat-del': {
@@ -2999,7 +3924,38 @@
         }
         return render();
       }
+      case 'go-home':
+        return goHome();
+      case 'go-back': {
+        const b = S.back;
+        S.back = null;
+        if (!b) return render();
+        if (b.view === 'session' && b.sid) return openView('session', { sid: b.sid });
+        return openView(b.view, { tids: b.tids || [] });
+      }
+      case 'toggle-bag': {
+        const m = groupOpenMap();
+        const k = 'bag:' + el.dataset.id;
+        m[k] = m[k] === undefined ? false : !m[k];
+        try {
+          localStorage.setItem('groupOpen', JSON.stringify(m));
+        } catch (err) {
+          /* ignore */
+        }
+        return render();
+      }
       case 'toggle-group': {
+        // a folder row: simply open or close it
+        if (/^f:/.test(el.dataset.key)) {
+          const fm = groupOpenMap();
+          fm[el.dataset.key] = fm[el.dataset.key] === undefined ? false : !fm[el.dataset.key];
+          try {
+            localStorage.setItem('groupOpen', JSON.stringify(fm));
+          } catch (err) {
+            /* ignore */
+          }
+          return render();
+        }
         const t = sessionTree().find((x) => x.groups.some((g) => g.key === el.dataset.key));
         const groups = t ? t.groups : [];
         const g = groups.find((x) => x.key === el.dataset.key);
@@ -3051,9 +4007,23 @@
       case 'groot-add':
         S.gpick = { mode: 'groot', crumbs: [{ id: 'root', name: 'My Drive' }], dirs: [], loading: true, error: '' };
         return gpBrowse();
-      case 'groot-remove':
-        await api.removeGRoot(el.dataset.gid);
-        return reloadAfterSource();
+      case 'groot-remove': {
+        const gid = el.dataset.gid;
+        const r = ((S.status || {}).groots || []).find((x) => String(x.gid) === String(gid));
+        return askThen({
+          title: 'Take this folder out of SmarTag?',
+          body: `<b>${esc(r ? r.path : '')}</b><br>Nothing in Google Drive is changed, you stay signed in, and your themes, tags and notes stay saved — add the folder again and they come back.`,
+          yes: 'Take it out',
+          danger: true,
+          run: async () => {
+            await api.removeGRoot(gid);
+            const was = S.mode;
+            await reloadAfterSource();
+            if (was === 'setup') S.mode = 'setup';
+            return render();
+          },
+        });
+      }
       case 'groot-from-pairs': {
         const groots = (S.status || {}).groots || [];
         for (const p of (S.google || {}).pairs || []) if (!groots.some((r) => r.gid === p.gId)) await api.addGRoot(p.gId, p.gPath);
@@ -3080,8 +4050,18 @@
           toast('Export failed: ' + err.message, true);
         }
         return;
-      case 'open-notes':
+      case 'open-notes': {
+        // pressing it again goes back to the page you came from
+        if (S.view === 'allnotes') {
+          const b = S.back;
+          S.back = null;
+          if (!b) return goHome();
+          if (b.view === 'session' && b.sid) return openView('session', { sid: b.sid });
+          return openView(b.view, { tids: b.tids || [] });
+        }
+        if (S.view) S.back = { view: S.view, sid: S.sid, tids: (S.tids || []).slice() };
         return openView('allnotes');
+      }
       case 'open-at': {
         const t = el.dataset.t !== undefined ? Number(el.dataset.t) : null;
         if (t !== null) S.pendingSeek = { id, t };
@@ -3160,6 +4140,7 @@
         } catch (err) {
           return toast(err.message, true);
         }
+        S.kpick = false;
         S.mode = 'app';
         S.view = 'settings';
         return reloadAfterSource();
@@ -3167,7 +4148,7 @@
       case 'add-folder': {
         const st0 = S.status || {};
         S.setup = { step: 3, changing: true, mode: 'add', picked: {}, token: '', drives: [], driveId: String(st0.driveId), driveName: st0.driveName || '', crumbs: [{ id: 1, name: st0.driveName || 'kDrive' }], dirs: [], images: 0, error: '', loading: false };
-        S.mode = 'setup';
+        S.kpick = true; // a window over the app, like the Google Drive picker
         return setupBrowse();
       }
       case 'add-from-mac':
@@ -3182,14 +4163,86 @@
         } catch (err) {
           return toast(err.message, true);
         }
-      case 'root-remove':
-        try {
-          await api.removeRoot(id);
-          toast('Folder removed');
-          return reloadAfterSource();
-        } catch (err) {
-          return toast(err.message, true);
+      case 'root-remove': {
+        const r = ((S.status || {}).roots || []).find((x) => x.id === id);
+        const n = (S.snap.sessions || []).filter((x) => x.rootId === id).length;
+        return askThen({
+          title: 'Take this folder out of SmarTag?',
+          body: `<b>${esc(r ? r.path : '')}</b><br>${plural(n, 'session')} disappear from the app. You stay connected, nothing in kDrive is touched, and your themes, tags and notes stay saved — add the folder again and they come back.`,
+          yes: 'Remove folder',
+          danger: true,
+          run: async () => {
+            await api.removeRoot(id);
+            toast('Folder removed');
+            const was = S.mode;
+            await reloadAfterSource();
+            if (was === 'setup') S.mode = 'setup'; // stay where you were
+            return render();
+          },
+        });
+      }
+      case 'sess-remove': {
+        e.stopPropagation();
+        const ses = session(id);
+        const rid = ses && ses.rootId;
+        const r = ((S.status || {}).roots || []).find((x) => x.id === rid) || ((S.status || {}).groots || []).find((x) => x.id === rid);
+        const n = (S.snap.sessions || []).filter((x) => x.rootId === rid).length;
+        if (!ses) return;
+        return askThen({
+          title: 'Remove the folder this session comes from?',
+          body: `“${esc(ses.name)}” is inside <b>${esc(r ? r.path || r.name : 'this folder')}</b>.<br>Removing it takes ${plural(n, 'session')} out of SmarTag. Nothing in kDrive is touched, and your themes, tags and notes stay saved — add the folder again and they come back.`,
+          yes: 'Remove folder',
+          danger: true,
+          run: async () => {
+            if (ses.gid && (S.status || {}).groots && (S.status.groots || []).some((x) => x.id === rid)) await api.removeGRoot(String(rid));
+            else await api.removeRoot(rid);
+            toast('Folder removed');
+            return reloadAfterSource();
+          },
+        });
+      }
+      case 'ask-logout':
+        return askThen({
+          title: 'Disconnect kDrive?',
+          body: 'SmarTag forgets your kDrive token and shows the setup screen.<br>Nothing in kDrive is changed or deleted: your pictures, folders and <b>_SmarTag-themes.json</b> stay as they are, and the themes file on this Mac stays too. Connect again with the same drive and everything comes back.',
+          yes: 'Disconnect kDrive',
+          danger: true,
+          run: async () => {
+            await api.logout();
+            S.setup = { step: 1, token: '', drives: [], driveId: '', driveName: '', crumbs: [], dirs: [], error: '', loading: false };
+            S.mode = 'setup';
+            return render();
+          },
+        });
+      case 'ask-glogout':
+        return askThen({
+          title: 'Disconnect Google Drive?',
+          body: 'SmarTag signs out of Google and stops using the Google Drive copy.<br>Nothing in Google Drive is changed or deleted.',
+          yes: 'Disconnect Google Drive',
+          danger: true,
+          run: async () => {
+            await api.googleLogout();
+            await loadGoogle();
+            toast('Signed out of Google');
+            return reloadAfterSource();
+          },
+        });
+      case 'ask-no':
+        S.ask = null;
+        return render();
+      case 'ask-yes': {
+        const q = S.ask;
+        S.ask = null;
+        render();
+        if (q && q.run) {
+          try {
+            await q.run();
+          } catch (err) {
+            toast(err.message, true);
+          }
         }
+        return;
+      }
       case 'picker-apply':
         S.picker = null;
         render();
@@ -3214,6 +4267,86 @@
         return zoomTo(S.zoom.s / 1.5);
       case 'zoom-fit':
         return zoomTo(1);
+      case 'toggle-ocr':
+        return setOcr(!ocrOn());
+      case 'ocr-toggle':
+        return setOcr(el.checked);
+      case 'sugg-accept': {
+        const f = S.viewer && (byId.get(S.viewer.ids[S.viewer.i]) || {}).f;
+        return f && applyTheme(id, [f.id], { force: true });
+      }
+      case 'sugg-no': {
+        const fid = S.viewer && S.viewer.ids[S.viewer.i];
+        if (fid === undefined) return;
+        S.sugg[fid] = await api.ocrDismiss(fid, id);
+        return render();
+      }
+      case 'spell-off':
+      case 'spell-on':
+        try {
+          S.snap = await api.setThemeNoSpell(id, a === 'spell-off');
+          reindex();
+        } catch (err) {
+          toast(err.message, true);
+        }
+        return render();
+      case 'words-open':
+        S.wordsFor = S.wordsFor === id ? null : id;
+        return render();
+      case 'word-new': {
+        const inp = document.querySelector(`.wordInput[data-id="${id}"]`);
+        return addWordTo(id, inp && inp.value);
+      }
+      case 'word-del': {
+        const c = cat(id);
+        return c && saveWords(id, (c.words || []).filter((_, i) => i !== Number(el.dataset.i)));
+      }
+      case 'word-n': {
+        const c = cat(id);
+        return c && saveWords(id, (c.words || []).map((w, i) => (i === Number(el.dataset.i) ? { w: w.w, n: w.n === 2 ? 1 : 2 } : w)));
+      }
+      case 'ocr-again': {
+        const fid = S.viewer && S.viewer.ids[S.viewer.i];
+        if (fid === undefined) return;
+        toast('Reading this picture again…');
+        try {
+          await api.ocrTest(fid);
+          S.ocrInfo = null;
+        } catch (err) {
+          toast(err.message, true);
+        }
+        return render();
+      }
+      case 'ocr-all':
+        try {
+          S.ocr.status = await api.ocrReadAll();
+        } catch (err) {
+          toast(err.message, true);
+        }
+        return render();
+      case 'ocr-cancel':
+        S.ocr.status = await api.ocrCancel();
+        return render();
+      case 'ocr-clear':
+        S.ocr.status = await api.ocrClear();
+        S.sugg = {};
+        S.ocrAsked = new Set();
+        S.ocrInfo = null;
+        toast('Stored text forgotten');
+        return render();
+      case 'ocr-test': {
+        const first = (S.visibleIds[0] !== undefined ? S.visibleIds : Array.from(byId.keys())).find((i) => byId.has(i) && !isVid(byId.get(i).f));
+        if (first === undefined) return toast('Open a session with pictures first', true);
+        S.ocrTestOut = 'Reading…';
+        render();
+        try {
+          const r = await api.ocrTest(first);
+          S.ocrTestOut = `${r.engine}\n\n${r.text || '(no text found)'}`;
+        } catch (err) {
+          S.ocrTestOut = err.message;
+        }
+        return render();
+      }
       case 'viewer-apply':
         return applyTheme(id, [S.viewer.ids[S.viewer.i]]);
       case 'cache-clear':
@@ -3318,9 +4451,23 @@
         S.mode = 'setup';
         return setupBrowse();
       }
+      case 'kpick-close':
+        S.kpick = false;
+        return render();
       case 'setup-cancel':
+        if (S.kpick) {
+          S.kpick = false;
+          return render();
+        }
         S.mode = 'app';
         if (S.setup.mode === 'pair') S.view = 'settings';
+        // no folder in the library: go back to Settings with an empty library, never to a dead end
+        if (!S.snap || !(S.status && S.status.configured)) {
+          S.snap = S.snap || { sessions: [], files: {}, categories: [] };
+          reindex();
+          S.sid = null;
+          S.view = 'settings';
+        }
         return render();
       default:
     }
@@ -3461,13 +4608,28 @@
   });
 
   async function boot() {
+    try {
+      localStorage.removeItem('sessionGroups'); // the old rule groups are gone for good
+    } catch (e) {
+      /* ignore */
+    }
     S.status = await api.status();
     if (!S.status.configured) {
       S.mode = 'setup';
+      // still signed in, only without a folder: go straight to picking one
+      if (S.status.hasToken && S.status.driveId && S.status.source !== 'google') {
+        S.setup = { step: 3, changing: true, mode: 'add', picked: {}, token: '', drives: [], driveId: String(S.status.driveId), driveName: S.status.driveName || '', crumbs: [{ id: 1, name: S.status.driveName || 'kDrive' }], dirs: [], images: 0, error: '', loading: false };
+        return setupBrowse();
+      }
       return render();
     }
     S.mode = 'app';
-    loadGoogle().then(() => S.google && S.google.syncOn && render()); // shows the Google Drive save line on the left
+    loadGoogle().then(() => S.google && S.google.syncOn && render());
+    api.ocrState().then((st) => {
+      S.ocr = { on: !!st.on, status: st.status };
+      S.sugg = st.sugg || {};
+      if (st.on) render();
+    }).catch(() => {}); // shows the Google Drive save line on the left
     try {
       S.snap = await api.load();
     } catch (e) {

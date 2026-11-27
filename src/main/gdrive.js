@@ -370,6 +370,17 @@ class GDrive {
     for (const f of files) if (f.gid) this.idmap.set(f.id, { gid: f.gid, thumb: f.thumb || null });
   }
 
+  // what lies directly in one folder: its media and its sub-folders
+  async listOne(folderId) {
+    const kids = await this.listChildren(this._gid(folderId));
+    return {
+      media: kids
+        .filter(GDrive.isMedia)
+        .map((f) => Object.assign(f, { sub: '', kind: /^video\//.test(f.mime) || VIDEO_EXT.test(f.name) ? 'video' : 'image' })),
+      dirs: kids.filter((k) => k.type === 'dir'),
+    };
+  }
+
   async listMediaDeep(folderId, depth = 0, prefix = '') {
     const kids = await this.listChildren(this._gid(folderId));
     let out = kids
