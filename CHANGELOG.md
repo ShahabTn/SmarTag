@@ -1,5 +1,45 @@
 # SmarTag — changes
 
+## 0.26.0-test.1
+- Notes page: three columns; video cards carry the blue arc like the video folders.
+- "Topics in this session" can be hidden with the small triangle (remembered; it opens by itself while you have pictures selected).
+
+## 0.25.0-test.1
+- Mouse wheel scrolls the tag list in the left column again (it was being taken by the column behind it).
+- Videos have no scan icon and no "suggested from text" block.
+- Notes page: pills All / Videos / Pictures.
+- Start page: click a level or category name to fold or unfold it (remembered).
+- Removed the grey shortcut hint line under the pictures; the shortcut page has it all.
+
+## 0.24.0-test.1
+- Tag symbol in the bottom row opens a small card with the lock, the four layouts and + New / Edit. The column keeps more room for your folders; the symbol shows a lock while tags are locked.
+- Notes page is compact: two columns of small cards, small thumbnails, one-line session notes.
+- Settings → Library: the source SmarTag reads from now has a yellow frame; the "Signing out…" line is gone (it is in Accounts).
+
+## 0.23.0-test.1
+- The whole bottom of the left column is one row now: ★ important, ◌ untagged, a status dot, refresh, the Settings gear and the fold arrow. The bar with the lock, the four view buttons and + New / Edit is unchanged.
+- The status dot is green when everything is saved, blue while SmarTag reads or saves, amber while it waits, red when something is wrong. Hover it for the full text. When it is not green, a line above the row says what is going on.
+- The opened themes list takes at most a third of the column height and scrolls inside, so your folders keep the room. The fold button works as before.
+- The shortcut page knows the I key (important), in English and in the Persian help, and the line below the pictures mentions it too.
+
+## 0.22.1-test.1
+- ★ Important is the first chip in "Topics in this session". Click it to see only the important pictures of that session, click again to see all.
+- An important picture shows a small yellow ★ before its tags.
+- Video folders: a blue bar at the left edge and a play icon before the name on the start page; in the left column only the left edge gets the blue arc. The rest of the row stays as it is.
+- Light or dark: one small button at the end of the Settings tabs. It applies at once and is remembered. Pictures and videos keep their own colours.
+
+## 0.22.0-test.1
+- ★ Important: your own mark, next to the themes but not one of them. Press i on the selected pictures (or in the big picture), or click the star on a picture.
+- Each folder says how many are important — "3 tagged · 5 important" on the start page, ★5 on the left — and an "Important" row in the left column lists them all.
+- A folder that holds only videos has its own colour, on the start page and in the left column, so videos and pictures are told apart at a glance.
+- The mark is saved in the themes file like everything else, so it travels to kDrive and Google Drive. Nothing in your folders changes.
+
+## 0.21.1-test.2
+- The big box with a button for every theme is gone, with its show/hide button.
+- The themes above the pictures do the tagging now: select pictures, click a theme up there. With nothing selected a theme opens its own page, as before.
+- A theme that is not yet used in the session: press T and type a few letters.
+- The number keys work as they always did.
+
 ## 0.21.0
 - SmarTag is installed into ~/Developer instead of /Applications (set SMARTAG_DEST to pick another folder), and the install line unpacks the source there too.
 - The themes file is saved in your main folder from now on, not in a session folder deep inside the library. An older copy found elsewhere is read once, then saving moves home; you can delete the old one in kDrive yourself.

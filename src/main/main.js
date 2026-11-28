@@ -570,6 +570,8 @@ handle('lib:refreshSession', async ({ id }) => {
 });
 
 handle('theme:set', async ({ categoryId, fileIds, on }) => needLib().setTheme(categoryId, fileIds, on));
+handle('star:set', async ({ fileIds, on }) => needLib().setStar(fileIds, on));
+handle('star:session', async ({ id, on }) => needLib().setSessionStar(id, on));
 handle('note:set', async ({ fileId, text }) => needLib().setNote(fileId, text));
 handle('session:note', async ({ id, text }) => needLib().setSessionNote(id, text));
 // the window is closing with a note still being typed: save it right away (synchronous)

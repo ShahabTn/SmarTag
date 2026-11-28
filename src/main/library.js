@@ -64,14 +64,20 @@ class Library {
     for (const [sid, list] of Object.entries(this.data.files)) {
       files[sid] = list.map((f) => {
         const id = this.matchByName ? this.store.resolveId(this._key(f, names.get(sid) || '')) : f.id;
-        return Object.assign({}, f, { kind: f.kind || 'image', categories: this.store.tagsOf(id), note: this.store.noteOf(id) });
+        return Object.assign({}, f, { kind: f.kind || 'image', categories: this.store.tagsOf(id), note: this.store.noteOf(id), star: this.store.starOf(id) });
       });
     }
     return {
       roots: this.roots.map((r) => ({ id: r.id, name: r.name })),
       sessions: this.data.sessions.map((s) => {
         const list = this.data.files[s.id] || [];
-        return Object.assign({}, s, { count: list.length, videos: list.filter((f) => f.kind === 'video').length, note: this.store.sessionNote(s) });
+        return Object.assign({}, s, {
+          count: list.length,
+          videos: list.filter((f) => f.kind === 'video').length,
+          note: this.store.sessionNote(s),
+          star: this.store.sessionStar(s),
+          stars: list.filter((f) => this.store.starOf(this.matchByName ? this.store.resolveId(this._key(f, s.name)) : f.id)).length,
+        });
       }),
       files,
       categories: this.store.themes,
@@ -202,6 +208,20 @@ class Library {
 
   setTheme(themeId, fileIds, on) {
     this.store.set(themeId, this._files(fileIds), on);
+    return this.snapshot();
+  }
+
+  setStar(fileIds, on) {
+    const files = this._files(fileIds);
+    if (!files.length) throw new Error('File not found');
+    this.store.setStar(files, on);
+    return this.snapshot();
+  }
+
+  setSessionStar(sessionId, on) {
+    const s = this.data.sessions.find((x) => Number(x.id) === Number(sessionId));
+    if (!s) throw new Error('This session is no longer in the library.');
+    this.store.setSessionStar({ id: s.id, name: s.name }, on);
     return this.snapshot();
   }
 

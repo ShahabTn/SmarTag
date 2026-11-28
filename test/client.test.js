@@ -186,3 +186,22 @@ const { RemoteSync } = require('../src/main/sync');
   console.error(e);
   process.exit(1);
 });
+
+// ★ important: your own mark, kept in the same file, not a theme
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartag-star-'));
+  const mkStore = () => new ThemeStore({ file: path.join(dir, 'themes.json'), backupDir: path.join(dir, 'Backups') }).load();
+  const st = mkStore();
+  st.create('PSP', '#f5b942');
+  const f = { id: 7, name: '0101.png', session: '01_260103' };
+  assert.strictEqual(st.starOf(7), false);
+  st.setStar([f], true);
+  assert.strictEqual(st.starOf(7), true);
+  assert.deepStrictEqual(st.tagsOf(7), [], 'important is not a theme');
+  assert.strictEqual(mkStore().starOf(7), true, 'it survives a restart');
+  st.setStar([f], false);
+  assert.strictEqual(mkStore().data.pictures[7], undefined, 'unmarking leaves nothing behind');
+  st.setSessionStar({ id: 3, name: '01_260103' }, true);
+  assert.strictEqual(mkStore().sessionStar({ id: 3, name: '01_260103' }), true, 'a whole folder can be important too');
+  console.log('important mark — ok');
+}

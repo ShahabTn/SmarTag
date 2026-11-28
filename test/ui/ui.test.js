@@ -17,6 +17,11 @@ const assert = require('assert');
     await page.waitForSelector(`.stab.on[data-tab=${name}]`);
   };
   // open a session the way a person does: unfold its group if needed, then click it
+  // the lock, the layout buttons and + New / Edit sit in a card that the tag symbol opens
+  const tools = async () => {
+    if (!(await page.locator('.tools-pop').count())) await page.click('.tools-btn');
+    await page.waitForSelector('.tools-pop');
+  };
   const openSession = async (name) => {
     if (!(await page.locator(`.side .nav.sess[title^="${name}"]`).count())) {
       const heads = page.locator('.side .ghead:not(.gopen)');
@@ -99,12 +104,92 @@ const assert = require('assert');
   const saved = await page.evaluate(() => window.__calls.find((c) => c[0] === 'save')[1]);
   assert.deepStrictEqual(saved, { driveId: '7', driveName: 'Shahab kDrive', rootId: 100, rootPath: 'My folder / 01_Pictures (1-30)', mode: 'replace' });
 
-  // tag bar is hidden by default; show it for the button-based checks below
-  assert.strictEqual(await page.locator('.toolbar .tb').count(), 0, 'tag buttons hidden by default');
+  // no wall of tag buttons: the themes above the pictures do the tagging
+  assert.strictEqual(await page.locator('.toolbar .tb').count(), 0, 'no wall of tag buttons any more');
+  assert.strictEqual(await page.locator('[data-action=toggle-bar]').count(), 0, 'and no show/hide button for it');
   await openSession('07_260530');
   assert.match(await page.textContent('h1'), /07_260530/);
-  await page.click('[data-action=toggle-bar]');
-  await page.waitForSelector('.toolbar .tb');
+
+  // the themes above the pictures tag what is selected, and + theme opens the picker
+  await page.locator('.card .thumb').nth(0).click();
+  await page.waitForSelector('.chips .chip-btn');
+  const chipName = (await page.textContent('.chips .chip-btn')).trim().split(' ')[0];
+  await page.click('.chips .chip-btn[data-action=chip-theme]');
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setTheme'));
+  assert.ok(chipName.length, `clicking the theme ${chipName} tags the selection`);
+  assert.strictEqual(await page.locator('.chip-more').count(), 0, 'no + theme chip at the end');
+  await page.keyboard.press('t');
+  await page.waitForSelector('#pickerInput');
+  await page.keyboard.press('Escape');
+  // put it back the way it was
+  await page.click('[data-action=undo]');
+  await page.click('[data-action=undo-yes]').catch(() => {});
+  await page.waitForTimeout(300);
+  await page.click('[data-action=clear-sel]').catch(() => {});
+  await page.evaluate(() => (window.__calls.length = 0));
+  await page.waitForTimeout(200);
+
+  // ★ important: the i key, the count on the folder, its own row on the left
+  await page.locator('.card .thumb').nth(0).click();
+  await page.keyboard.press('i');
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setStar'));
+  await page.waitForSelector('.card .starb.on');
+  await page.waitForSelector('.side .fpill:has(.fp-ic)[data-action=open-star]');
+  assert.ok(await page.locator('.side .nav.sess .st-star').count(), 'the folder shows how many are important');
+  await page.click('[data-action=open-star]');
+  await page.waitForSelector('h1:has-text("Important")');
+  assert.strictEqual(await page.locator('.card').count(), 1, 'only the important one is listed');
+  await page.click('.card .starb.on');
+  await page.waitForTimeout(400);
+  assert.strictEqual(await page.locator('.side [data-action=open-star]').count(), 0, 'unmarking empties the list');
+  // inside a session: a yellow ★ chip before the tags, and ★ Important in the topics row filters
+  await openSession('07_260530');
+  await page.locator('.card .thumb').nth(1).click();
+  await page.keyboard.press('i');
+  await page.waitForSelector('.chip-star-on');
+  await page.keyboard.press('Escape'); // clear the selection
+  await page.waitForTimeout(250);
+  await page.locator('.card .thumb').nth(3).click();
+  await page.keyboard.press('i');
+  await page.waitForFunction(() => document.querySelectorAll('.chip-star-on').length === 2);
+  assert.strictEqual(await page.locator('.card .chip-star-on').count(), 2, 'a star chip on each important picture');
+  const firstChip = await page.$eval('.card:has(.chip-star-on) .chips .chip', (e) => e.className);
+  assert.ok(/chip-star-on/.test(firstChip), 'the star comes before the tags');
+  assert.ok(await page.locator('.chips .chip-star').count(), 'the topics row starts with ★ Important');
+  const all9 = await page.locator('.card').count();
+  await page.click('[data-action=only-star]');
+  await page.waitForTimeout(200);
+  assert.strictEqual(await page.locator('.card').count(), 2, 'only the important ones are shown');
+  await page.click('[data-action=only-star]');
+  await page.waitForTimeout(200);
+  assert.strictEqual(await page.locator('.card').count(), all9, 'and all again');
+  // unmark them so the rest of the run is as before
+  await page.locator('.card .starb.on').nth(0).click();
+  await page.waitForTimeout(300);
+  await page.locator('.card .starb.on').nth(0).click();
+  await page.waitForTimeout(300);
+  await page.click('.side .brand', { position: { x: 30, y: 30 } });
+  await page.waitForTimeout(250);
+  // a folder of videos looks different from a folder of pictures
+  assert.ok(await page.locator('.stile.st-vid').count(), 'a video folder has its own colour');
+  assert.ok(await page.locator('.side .nav.sess.is-vid').count(), 'and so does its row on the left');
+  const vbar = await page.$eval('.stile.st-vid', (e) => getComputedStyle(e).borderLeftWidth);
+  assert.strictEqual(vbar, '5px', 'a blue bar on the left of the tile');
+  assert.ok(await page.locator('.stile.st-vid .st-play').count(), 'and a play icon before the name');
+  await openSession('07_260530');
+  await page.evaluate(() => (window.__calls.length = 0));
+
+  // Light / Dark: one small button in Settings
+  await page.click('[data-action=open-settings]');
+  await page.waitForSelector('[data-action=toggle-look]');
+  assert.strictEqual(await page.getAttribute('html', 'data-look'), 'dark');
+  await page.click('[data-action=toggle-look]');
+  assert.strictEqual(await page.getAttribute('html', 'data-look'), 'light');
+  await page.screenshot({ path: shots + '/41-light.png' });
+  assert.strictEqual(await page.evaluate(() => localStorage.getItem('look')), 'light', 'it is remembered');
+  await page.click('[data-action=toggle-look]');
+  assert.strictEqual(await page.getAttribute('html', 'data-look'), 'dark');
+  await openSession('07_260530');
 
   // --- select + tag with keyboard ---
   const cards = page.locator('.card .thumb');
@@ -113,7 +198,7 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.card.sel').count(), 4);
   await page.keyboard.press('2'); // PSP
   await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setTheme'));
-  await page.waitForSelector('.tb:not([disabled])');
+  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
   const call = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').pop());
   assert.strictEqual(call[1], 3);
   assert.strictEqual(call[3], true);
@@ -125,10 +210,10 @@ const assert = require('assert');
   const call2 = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').pop());
   assert.strictEqual(call2[3], false);
   assert.strictEqual(call2[2].length, 4);
-  await page.waitForSelector('.tb:not([disabled])');
+  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
   await page.keyboard.press('2');
   await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'setTheme').length === 3);
-  await page.waitForSelector('.tb:not([disabled])');
+  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
   await page.keyboard.press('Escape');
   assert.strictEqual(await page.locator('.card.sel').count(), 0);
 
@@ -161,6 +246,7 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.viewer').count(), 0);
 
   // --- manage themes ---
+  await tools();
   await page.click('[data-action=open-manage]');
   assert.strictEqual(await page.locator('.panel:not(.pal-ed) .sw').count(), 15, '15 theme colours');
   const lay = await page.evaluate(() => { const a = document.querySelector('.mg-list').getBoundingClientRect(); const b = document.querySelector('.mg-side').getBoundingClientRect(); return { listX: a.x, sideX: b.x, listR: a.right }; });
@@ -214,6 +300,7 @@ const assert = require('assert');
   await page.waitForFunction(() => !document.querySelector('.side').textContent.includes('FVG'));
 
   // --- many themes: two-digit keys and find-by-name ---
+  await tools();
   await page.click('[data-action=open-manage]');
   for (let k = 4; k <= 13; k++) {
     await page.fill('#newName', 'Theme ' + k);
@@ -228,6 +315,7 @@ const assert = require('assert');
     return m;
   });
   // two-column buttons count top to bottom, then continue in the next column
+  await tools();
   await page.click('.side [data-action=set-layout][data-layout=cols]');
   const pos = await page.evaluate(() => [...document.querySelectorAll('.side-themes .nav')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; }));
   assert.ok(pos.length >= 8);
@@ -235,6 +323,7 @@ const assert = require('assert');
   assert.ok(pos[1][1] > pos[0][1]);
   const half = Math.ceil(pos.length / 2);
   assert.ok(pos[half][0] > pos[0][0] && pos[half][1] === pos[0][1], 'next column starts at the top');
+  await tools();
   await page.click('.side [data-action=set-layout][data-layout=chips]');
   const lastCall = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').pop());
   const nCalls = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').length);
@@ -243,7 +332,7 @@ const assert = require('assert');
   await page.keyboard.press('2');
   await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
   assert.strictEqual((await lastCall())[1], ids['Theme 12'], '1 then 2 = theme 12');
-  await page.waitForSelector('.tb:not([disabled])');
+  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
   // "1" alone waits, then applies theme 1
   before = await nCalls();
   await page.keyboard.press('1');
@@ -252,13 +341,13 @@ const assert = require('assert');
   await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
   assert.strictEqual((await lastCall())[1], ids['SMT divergence'], '1 alone = theme 1 after a short wait');
   assert.strictEqual(await page.locator('#keybox').count(), 0);
-  await page.waitForSelector('.tb:not([disabled])');
+  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
   // "5" cannot start a two-digit number with 13 themes -> applied at once
   before = await nCalls();
   await page.keyboard.press('5');
   await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before, { timeout: 300 });
   assert.strictEqual((await lastCall())[1], ids['Theme 5']);
-  await page.waitForSelector('.tb:not([disabled])');
+  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
   // T = find by name
   await page.keyboard.press('t');
   await page.waitForSelector('#pickerInput');
@@ -285,11 +374,10 @@ const assert = require('assert');
   const undoCall = await lastCall();
   assert.strictEqual(undoCall[1], ids['Daily profile']);
   assert.strictEqual(undoCall[3], false, 'undo removes what was just added');
-  await page.waitForSelector('.tb:not([disabled])');
+  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
 
   // --- hidden tag bar still allows keys, and shows Undo ---
-  await page.click('[data-action=toggle-bar]');
-  assert.strictEqual(await page.locator('.toolbar .tb').count(), 0);
+
   before = await nCalls();
   await page.keyboard.press('5');
   await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
@@ -386,6 +474,14 @@ const assert = require('assert');
   await page.click('[data-action=open-notes]');
   await page.waitForSelector('h1:has-text("All notes")');
   assert.ok((await page.textContent('.nblock')).includes('Lesson 01.mp4'));
+  assert.ok(await page.locator('.nblock.is-vid').count(), 'a video card carries the blue arc');
+  assert.strictEqual(await page.evaluate(() => getComputedStyle(document.querySelector('.ngrid')).gridTemplateColumns.split(' ').length), 3, 'three columns of notes');
+  assert.strictEqual(await page.locator('.kpill').count(), 3, 'All / Videos / Pictures pills');
+  await page.click('.kpill[data-kind=image]');
+  assert.strictEqual(await page.locator('.nblock:has-text("Lesson 01.mp4")').count(), 0, 'pictures only hides videos');
+  await page.click('.kpill[data-kind=video]');
+  assert.ok(await page.locator('.nblock:has-text("Lesson 01.mp4")').count(), 'videos only keeps the video');
+  await page.click('.kpill[data-kind=all]');
   await page.click('.nblock [data-action=open-at][data-t="5280"]');
   await page.waitForSelector('#player');
   assert.strictEqual(await page.getAttribute('#player', 'src'), 'kvid://v/501?t=video%2Fmp4', 'time link opens that video');
@@ -417,6 +513,20 @@ const assert = require('assert');
   await page.evaluate(() => { window.__renders = 0; const o = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'); new MutationObserver(() => window.__renders++).observe(document.getElementById('root'), { childList: true }); });
   await page.evaluate(async () => { for (let i = 0; i < 40; i++) { window.__emitProgress && window.__emitProgress({ step: 'pictures', name: 'x' + i, done: i, total: 40 }); await new Promise((r) => setTimeout(r, 10)); } });
   assert.ok((await page.evaluate(() => window.__renders)) < 8, 'progress does not redraw 40 times');
+  // while it reads, the dot is blue and a line says what it reads
+  assert.ok(await page.locator('#footDot.busy').count(), 'a busy dot while reading');
+  assert.match(await page.textContent('#footMsg'), /Reading/, 'with the line that says what');
+  await page.evaluate(() => window.__emitProgress({ step: 'done' }));
+  await page.waitForFunction(() => document.getElementById('footDot').classList.contains('ok'));
+  // a problem is never hidden in a tooltip: red dot and the words above the row
+  await page.evaluate(() => window.__emitSync({ state: 'error', text: 'Could not reach kDrive — will try again' }));
+  await page.waitForFunction(() => document.getElementById('footDot').classList.contains('err'));
+  assert.match(await page.textContent('#footMsg'), /Could not reach kDrive/);
+  assert.ok(await page.locator('#footMsg.on').count(), 'the line is shown');
+  await page.locator('.side-foot').screenshot({ path: shots + '/42-foot-error.png' });
+  await page.evaluate(() => window.__emitSync({ state: 'ok', text: 'Themes saved in kDrive' }));
+  await page.waitForFunction(() => document.getElementById('footDot').classList.contains('ok'));
+  assert.strictEqual(await page.locator('#footMsg.on').count(), 0, 'gone again when all is saved');
   await page.screenshot({ path: shots + '/34-scrollbar.png', clip: { x: 0, y: 0, width: 300, height: 520 } });
   assert.strictEqual(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -474,8 +584,54 @@ const assert = require('assert');
   await openSession('03_260216');
 
   // the themes and Untagged stay at the bottom, out of the scrolling list
-  assert.ok(await page.locator('.side .side-fixed [data-action=open-untagged]').count(), 'Untagged sits in the fixed part');
+  assert.ok(await page.locator('.side .side-foot [data-action=open-untagged]').count(), 'Untagged sits in the bottom row');
   assert.strictEqual(await page.locator('.side-scroll [data-action=open-untagged]').count(), 0, 'and not in the scrolling part');
+  // the toolbar is a card that the tag symbol opens: closed it takes no room
+  assert.strictEqual(await page.locator('.side .tools-pop').count(), 0, 'closed by default');
+  assert.strictEqual(await page.locator('.side .sec-head [data-action=open-manage]').count(), 0, 'no toolbar row in the column any more');
+  await page.click('.tools-btn');
+  await page.waitForSelector('.tools-pop');
+  assert.ok(await page.locator('.tools-pop .lock-btn').count(), 'the lock is in the card');
+  assert.strictEqual(await page.locator('.tools-pop [data-action=set-layout]').count(), 3, 'the layouts too');
+  assert.ok(await page.locator('.tools-pop [data-action=fold-themes]').count(), 'and the fold button');
+  assert.ok(await page.locator('.tools-pop [data-action=open-manage]').count(), 'and + New / Edit');
+  await page.locator('.tools-pop').screenshot({ path: shots + '/43-tools-card.png' });
+  await page.click('.tools-pop .lock-btn');
+  await page.waitForSelector('.tools-pop .lock-btn.on');
+  assert.ok(await page.locator('.tools-pop').count(), 'clicking inside keeps it open');
+  await page.click('.tools-pop .lock-btn');
+  await page.waitForSelector('.tools-pop .lock-btn:not(.on)');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.tools-pop'));
+  await page.click('.tools-btn');
+  await page.waitForSelector('.tools-pop');
+  await page.evaluate(() => document.body.click());
+  await page.waitForFunction(() => !document.querySelector('.tools-pop'));
+  // locked: the symbol says so even when the card is closed
+  await page.click('.tools-btn');
+  await page.click('.tools-pop .lock-btn');
+  await page.waitForSelector('.tools-pop .lock-btn.on');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.tools-pop'));
+  assert.ok(await page.locator('.tools-btn .tools-lock').count(), 'a lock on the symbol while tags are locked');
+  await page.click('.tools-btn');
+  await page.click('.tools-pop .lock-btn');
+  await page.waitForSelector('.tools-pop .lock-btn:not(.on)');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.tools-pop'));
+  assert.strictEqual(await page.locator('.tools-btn .tools-lock').count(), 0, 'and gone again');
+  // the whole bottom is ONE row: pills, dot, refresh, gear, fold
+  const rowTops = await page.$$eval('.side-foot .foot-row.one > *', (els) => els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
+  assert.ok(rowTops.length >= 5 && rowTops.every((y) => Math.abs(y - rowTops[0]) <= 4), `one row (${rowTops})`);
+  assert.ok(await page.locator('#footDot').count(), 'the status is a dot');
+  assert.match(await page.getAttribute('#footDot', 'title'), /Themes saved in kDrive/, 'the dot tells the whole story on hover');
+  assert.ok(await page.locator('.side-foot [data-action=open-settings] svg').count(), 'Settings is a gear');
+  // the shortcut page knows the new key
+  await page.keyboard.press('?');
+  await page.waitForSelector('.keys-pop');
+  assert.ok(await page.locator('.keys-pop kbd:text-is("I")').count(), 'I is in the shortcut list');
+  assert.ok(await page.locator('.keys-pop .help-fa:has-text("I")').count(), 'and in the Persian help');
+  await page.keyboard.press('Escape');
 
   // --- the left column is grouped by your folders ---
   const heads0 = await page.$$eval('.side .ghead .grow', (els) => els.map((e) => e.textContent));
@@ -644,6 +800,7 @@ const assert = require('assert');
   // --- tag lock ---
   await openSession('03_260216');
   await page.locator('.card .thumb').nth(4).click();
+  await tools();
   await page.click('.side [data-action=toggle-lock]');
   await page.waitForSelector('.side .lock-btn.on');
   before = await nCalls();
@@ -655,6 +812,7 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.picker').count(), 0, 'locked: T does not open');
   await page.waitForSelector('.toast.bad:has-text("locked")');
   await page.screenshot({ path: shots + '/25-locked.png' });
+  await tools();
   await page.click('.side [data-action=toggle-lock]');
   await page.waitForSelector('.side .lock-btn:not(.on)');
   await page.keyboard.press('Escape');
@@ -893,16 +1051,21 @@ const assert = require('assert');
 
   // --- the four theme layouts, and the reading switch only where the pictures are ---
   assert.strictEqual(await page.locator('.side [data-action=toggle-ocr]').count(), 0, 'no reading switch in the left column');
+  await tools();
   assert.strictEqual(await page.locator('.side [data-action=set-layout]').count(), 3, 'three layouts');
+  await tools();
   assert.strictEqual(await page.locator('.side [data-action=fold-themes]').count(), 1, 'plus the fold button');
+  await tools();
   await page.click('.side [data-action=set-layout][data-layout=list]');
   await page.waitForSelector('.side-themes.tb-list');
   const openH = (await page.locator('.side .side-scroll').boundingBox()).height;
   // the fourth button folds the whole theme area away, like minimising a window
+  await tools();
   await page.click('.side [data-action=fold-themes]');
   await page.waitForFunction(() => !document.querySelector('.side .side-themes'));
   await page.screenshot({ path: shots + '/45-folded.png' });
   // and picking a layout brings the themes back
+  await tools();
   await page.click('.side [data-action=set-layout][data-layout=list]');
   await page.waitForSelector('.side .side-themes');
   assert.ok((await page.locator('.side .side-scroll').boundingBox()).height >= openH - 1, 'and they come back');
@@ -948,6 +1111,7 @@ const assert = require('assert');
   await page.waitForSelector('.toast');
   await page.keyboard.press('Escape');
   // word editor on the theme card
+  await tools();
   await page.click('[data-action=open-manage]');
   await page.hover('.tcard >> nth=0');
   await page.click('.tcard >> nth=0 >> [data-action=words-open]');

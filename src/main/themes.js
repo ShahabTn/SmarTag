@@ -36,8 +36,9 @@ function normalize(d) {
   for (const [fid, p] of Object.entries(pictures)) {
     const list = (Array.isArray(p.themes) ? p.themes : []).map(Number).filter((x) => ids.has(x));
     const note = typeof p.note === 'string' ? p.note : '';
-    if (list.length || note.trim()) {
+    if (list.length || note.trim() || p.star) {
       clean[fid] = { themes: list, name: p.name || '', session: p.session || '' };
+      if (p.star) clean[fid].star = true; // you marked this one important
       if (Number(p.size) > 0) clean[fid].size = Number(p.size);
       if (p.path) clean[fid].path = String(p.path); // where the file lives: how it is found again on another drive
       if (p.prev) clean[fid].prev = String(p.prev); // the folder it was in before you renamed something
@@ -47,7 +48,12 @@ function normalize(d) {
   // notes for whole session folders: { [sessionId]: { name, note } }
   const sessions = {};
   for (const [sid, x] of Object.entries(d.sessions && typeof d.sessions === 'object' ? d.sessions : {})) {
-    if (x && typeof x.note === 'string' && x.note.trim()) sessions[sid] = { name: String(x.name || ''), note: x.note };
+    if (!x) continue;
+    const note = typeof x.note === 'string' ? x.note : '';
+    if (note.trim() || x.star) {
+      sessions[sid] = { name: String(x.name || ''), note: note.trim() ? note : '' };
+      if (x.star) sessions[sid].star = true;
+    }
   }
   const maxId = themes.reduce((m, t) => Math.max(m, t.id || 0), 0);
   return { version: 2, updatedAt: Number(d.updatedAt) || 0, nextId: Math.max(Number(d.nextId) || 1, maxId + 1), themes, pictures: clean, sessions, palette: cleanPalette(d.palette) };
@@ -184,8 +190,49 @@ class ThemeStore {
     return (p && p.note) || '';
   }
 
+  starOf(fileId) {
+    const p = this.data.pictures[fileId];
+    return !!(p && p.star);
+  }
+
+  // files: [{ id, name, session, size }] — important is a mark of your own, not a theme
+  setStar(files, on) {
+    let changed = false;
+    for (const file of files) {
+      const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
+      if (!!cur.star === !!on) continue;
+      cur.name = file.name || cur.name;
+      cur.session = file.session || cur.session;
+      if (file.size > 0) cur.size = file.size;
+      if (on) cur.star = true;
+      else delete cur.star;
+      this._keepOrDrop(file.id, cur);
+      changed = true;
+    }
+    if (changed) this.save();
+    return changed;
+  }
+
+  sessionStar(sess) {
+    const x = (this.data.sessions || {})[this._sessionKey(sess)];
+    return !!(x && x.star);
+  }
+
+  setSessionStar(sess, on) {
+    const key = this._sessionKey(sess);
+    const cur = this.data.sessions[key] || { name: sess.name || '', note: '' };
+    if (!!cur.star === !!on) return false;
+    cur.name = sess.name || cur.name;
+    if (on) cur.star = true;
+    else delete cur.star;
+    if (cur.star || (cur.note && cur.note.trim())) this.data.sessions[key] = cur;
+    else delete this.data.sessions[key];
+    this.save();
+    return true;
+  }
+
   _keepOrDrop(id, p) {
-    if (p.themes.length || (p.note && p.note.trim())) this.data.pictures[id] = p;
+    if (p.themes.length || (p.note && p.note.trim()) || p.star) this.data.pictures[id] = p;
     else delete this.data.pictures[id];
   }
 

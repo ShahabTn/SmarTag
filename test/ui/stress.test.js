@@ -32,18 +32,18 @@ const assert = require('assert');
   await time('select a picture', () => page.click('.card .thumb >> nth=0', { position: { x: 20, y: 20 } }), 500);
   await time('tag (key 2)', () => page.keyboard.press('2'), 800);
   await page.waitForTimeout(700);
-  await time('open Untagged (~10,000)', () => page.click('.side .nav:has-text("Untagged")'), 1500);
+  await time('open Untagged (~10,000)', () => page.click('.side [data-action=open-untagged]'), 1500);
   const total = await page.textContent('#moreSentinel');
   await time('select all (⌘A)', () => page.keyboard.press('Control+a'), 1500);
   const selText = (await page.textContent('.toolbar')).replace(/\s+/g, ' ');
   console.log('   ', total.trim(), '|', (selText.match(/\d+ items selected/) || ['?'])[0]);
   await time('tag ALL with key 3', () => page.keyboard.press('3'), 3000);
   await page.waitForTimeout(1500);
-  const nowUntagged = await page.textContent('.side .nav:has-text("Untagged") .n').catch(() => '?');
+  const nowUntagged = ((await page.textContent('.side [data-action=open-untagged]').catch(() => '?')) || '?').replace(/[^\d?]/g, '');
   console.log('    Untagged count after tagging all:', nowUntagged);
   await time('undo (⌘Z + Enter)', async () => { await page.keyboard.press('Control+z'); await page.keyboard.press('Enter'); }, 3000);
   await page.waitForTimeout(1500);
-  const backCount = await page.textContent('.side .nav:has-text("Untagged") .n');
+  const backCount = (await page.textContent('.side [data-action=open-untagged]')).replace(/\D/g, '');
   console.log('    Untagged after undo:', backCount);
   assert.strictEqual(backCount, total.match(/of (\d+)/)[1], 'undo brings every picture back to Untagged');
   await time('open theme view (search)', async () => { await page.fill('#search', 'psp'); await page.keyboard.press('Enter'); }, 2000);
@@ -58,7 +58,7 @@ const assert = require('assert');
   await time('all notes view', () => page.click('[data-action=open-notes]'), 1500);
 
   // closing the large view returns to the same place in a long list
-  await page.click('.side .nav:has-text("Untagged")');
+  await page.click('.side [data-action=open-untagged]');
   await page.waitForSelector('.card');
   for (let i = 0; i < 3; i++) { await page.evaluate(() => (document.getElementById('content').scrollTop = 1e9)); await page.waitForTimeout(150); }
   await page.evaluate(() => (document.getElementById('content').scrollTop = 5000));

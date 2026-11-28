@@ -49,12 +49,13 @@
   const sessNotes = {};
   const snap = () => ({
     roots: [{ id: 100, name: '01_Pictures (1-30)' }, { id: 500, name: '02_Videos' }],
-    sessions: sessions.map((s) => Object.assign({}, s, { count: files[s.id].length, videos: files[s.id].filter((f) => f.kind === 'video').length, note: sessNotes[s.id] || '' })),
-    files: JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(files).map(([k, l]) => [k, l.map((f) => Object.assign({}, f, { note: notes[f.id] || '' }))])))),
+    sessions: sessions.map((s) => Object.assign({}, s, { count: files[s.id].length, videos: files[s.id].filter((f) => f.kind === 'video').length, note: sessNotes[s.id] || '', stars: files[s.id].filter((f) => stars.has(f.id)).length })),
+    files: JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(files).map(([k, l]) => [k, l.map((f) => Object.assign({}, f, { note: notes[f.id] || '', star: stars.has(f.id) }))])))),
     categories: JSON.parse(JSON.stringify(cats)),
     palette: JSON.parse(JSON.stringify(palette)),
     updatedAt: Date.now(),
   });
+  const stars = new Set();
   const each = (ids, fn) => Object.values(files).forEach((l) => l.forEach((f) => ids.includes(f.id) && fn(f)));
   let progressCb = () => {};
   let cmpCb = () => {};
@@ -125,6 +126,13 @@
       });
       return snap();
     },
+    setStar: async (ids, on) => {
+      window.__calls.push(['setStar', ids.slice(), on]);
+      await wait(20);
+      ids.forEach((id) => (on ? stars.add(id) : stars.delete(id)));
+      return snap();
+    },
+    setSessionStar: async (id, on) => (window.__calls.push(['setSessionStar', id, on]), snap()),
     createTheme: async (name, color) => {
       cats.push({ id: nextCat++, name, color, predefined: false });
       return snap();
@@ -187,7 +195,7 @@
     syncStatus: async () => ({ state: 'ok', text: 'Themes saved in kDrive' }),
     syncNow: async () => ({ state: 'ok', text: 'Themes saved in kDrive' }),
     setPrefetch: async (on) => on,
-    onSync: () => {},
+    onSync: (cb) => (window.__emitSync = cb),
     onGsync: () => {},
     googleSync: async (on) => {
       G.syncOn = !!on;

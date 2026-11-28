@@ -11,7 +11,7 @@
     mode: 'loading', // loading | setup | app
     status: null,
     snap: { sessions: [], files: {}, categories: [] },
-    view: 'home', // home | session | theme | untagged | manage | settings
+    view: 'home', // home | session | theme | untagged | star | manage | settings
     sid: null,
     tids: [],
     sel: new Set(),
@@ -155,14 +155,21 @@
     const withNote = S.snap.sessions.filter((s) => (s.note || '').trim());
     if (withNote.length) {
       blocks.push(`<div class="group-head"><b>Session notes</b><span>${plural(withNote.length, 'session')}</span></div>` +
-        withNote.map((s) => `<button class="snote-hit" data-action="open-session" data-id="${s.id}"><b>${esc(s.name)}</b><span>${esc(s.note).replace(/\n/g, '<br>')}</span></button>`).join(''));
+        withNote.map((s) => `<button class="snote-hit" data-action="open-session" data-id="${s.id}"><b>${esc(s.name)}</b><span>${esc(s.note).split('\n').filter((l) => l.trim()).map(esc).join(' · ')}</span></button>`).join(''));
     }
     const ids = [];
+    const cards = [];
+    const kind = S.noteKind || 'all';
+    let nv = 0;
+    let np = 0;
+    S.snap.sessions.forEach((s) => (S.snap.files[s.id] || []).forEach((f) => { if (f.note) { if ((f.kind || 'image') === 'video') nv++; else np++; } }));
+    const pill = (k, label, n) => `<button class="kpill ${kind === k ? 'on' : ''}" data-action="notes-kind" data-kind="${k}" aria-pressed="${kind === k}">${label} <b>${n}</b></button>`;
+    blocks.unshift(`<div class="kpills">${pill('all', 'All', nv + np)}${pill('video', 'Videos', nv)}${pill('image', 'Pictures', np)}</div>`);
     // videos first, then pictures; inside: in session order
     for (const want of ['video', 'image']) {
       for (const s of S.snap.sessions) {
         for (const f of S.snap.files[s.id] || []) {
-          if (!f.note || (f.kind || 'image') !== want) continue;
+          if (!f.note || (f.kind || 'image') !== want || (kind !== 'all' && kind !== want)) continue;
           ids.push(f.id);
           const lines = f.note.split('\n').filter((l) => l.trim());
           const body = lines
@@ -175,8 +182,8 @@
               return `<div class="note-plain">${esc(line)}</div>`;
             })
             .join('');
-          blocks.push(`
-          <div class="nblock">
+          cards.push(`
+          <div class="nblock ${isVid(f) ? 'is-vid' : ''}">
             <button class="nthumb" data-action="open-at" data-id="${f.id}" aria-label="Open ${esc(f.name)}"><img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}">${isVid(f) ? '<span class="vbadge"><svg width="10" height="10" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></span>' : ''}</button>
             <div class="nbody">
               <div class="nname"><b>${esc(f.name)}</b> <span class="hint">${esc(s.name)}</span></div>
@@ -187,6 +194,7 @@
       }
     }
     S.visibleIds = ids;
+    if (cards.length) blocks.push('<div class="ngrid">' + cards.join('') + '</div>');
     return blocks.length ? blocks.join('') : '<div class="empty">No notes yet. Open a video (click its grey area) and write in NOTES.</div>';
   }
 
@@ -194,6 +202,13 @@
     let n = 0;
     byId.forEach(({ f }) => {
       if (f.categories.indexOf(id) >= 0) n++;
+    });
+    return n;
+  }
+  function starCount() {
+    let n = 0;
+    byId.forEach(({ f }) => {
+      if (f.star) n++;
     });
     return n;
   }
@@ -607,6 +622,39 @@
     return S.snap.updatedAt ? 'Up to date' : '';
   }
 
+  // the status dot: green all saved, blue busy, amber waiting, red a problem
+  function footState() {
+    if ((S.sync && S.sync.state === 'error') || (S.gsync && S.gsync.state === 'error')) return 'err';
+    if (S.progress || S.busy || S.queue > 0) return 'busy';
+    if ((S.sync && ['saving', 'pending', 'syncing'].indexOf(S.sync.state) >= 0) || (S.gsync && ['saving', 'pending', 'syncing'].indexOf(S.gsync.state) >= 0)) return 'wait';
+    return 'ok';
+  }
+  function footFull() {
+    return [statusText(), ocrOn() ? ocrStatusText() : '', syncText(), S.google && S.google.syncOn ? gsyncText() : '']
+      .map((x) => String(x || '').replace(/^[✓↑↻!]\s*/, '').trim())
+      .filter(Boolean)
+      .join(' · ');
+  }
+  // only when something needs your eye: a line above the row says what
+  function footAlert() {
+    const st = footState();
+    if (st === 'ok') return '';
+    if (st === 'busy') return statusText();
+    const bad = S.sync && S.sync.state === 'error' ? syncText() : S.gsync && S.gsync.state === 'error' ? gsyncText() : syncText() || gsyncText();
+    return String(bad || '').replace(/^[✓↑↻!]\s*/, '');
+  }
+  function updateFoot() {
+    const dot = document.getElementById('footDot');
+    const msg = document.getElementById('footMsg');
+    if (!dot || !msg) return;
+    dot.className = 'fdot ' + footState();
+    dot.title = footFull();
+    dot.setAttribute('aria-label', footFull());
+    const a = footAlert();
+    msg.textContent = a;
+    msg.classList.toggle('on', !!a);
+  }
+
   function syncText() {
     if (!S.sync || !S.sync.text) return '';
     const icon = { ok: '✓', saving: '↑', pending: '↑', syncing: '↻', error: '!' }[S.sync.state] || '';
@@ -662,22 +710,18 @@
         <div class="brand" title="Logo or free space: start page · SmarTag: your shortcuts"><img src="logo.svg" alt="" class="logo brand-logo"><div class="brand-txt"><b data-action="keys-open" title="Your shortcuts (or press ?)">SmarTag</b><span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}</div></div>
         ${sessionsBlock}
       </div>
-      <div class="side-fixed">
-        <div class="sec">
-          <div class="sec-head"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>
-          ${themesFolded() ? '' : themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}
-          <button class="nav ${S.view === 'untagged' ? 'on' : ''}" data-action="open-untagged" style="margin-top:6px"><span class="dot dot-empty"></span><span class="grow">Untagged</span><span class="n">${untaggedCount()}</span></button>
-        </div>
-      </div>
+      ${themesFolded() ? '' : `<div class="side-fixed"><div class="sec">${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}</div></div>`}
+      ${S.toolsOpen ? `<div class="tools-pop" role="dialog" aria-label="Lock, theme layout and new themes"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap;margin-left:auto">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>` : ''}
       <div class="side-foot">
-        <div class="status ${S.progress || S.busy || S.queue ? 'busy' : ''}" id="netStatus">${esc(st)}</div>
-        ${ocrOn() ? `<div class="status" id="ocrStatus">${esc(ocrStatusText())}</div>` : ''}
-        <div class="status sync ${S.sync ? 'st-' + S.sync.state : ''}" id="syncStatus" title="Your themes are saved on this Mac and in kDrive (_SmarTag-themes.json)">${esc(syncText())}</div>
-        ${S.google && S.google.syncOn ? `<div class="status sync ${S.gsync ? 'st-' + S.gsync.state : ''}" id="gsyncStatus" title="Also saved in Google Drive: My Drive / SmarTag / _SmarTag-themes.json">${esc(gsyncText())}</div>` : ''}
-        <div class="foot-row">
-          <button class="btn small" data-action="refresh" ${S.progress ? 'disabled' : ''} title="Check kDrive for new sessions and pictures">↻ Refresh</button>
-          <button class="btn small ${S.view === 'settings' ? 'primary' : ''}" data-action="open-settings">Settings</button>
-          <button class="btn small hide-side" data-action="toggle-side" title="Hide the left column" aria-label="Hide the left column">«</button>
+        <div class="foot-msg ${footAlert() ? 'on' : ''}" id="footMsg">${footAlert() ? esc(footAlert()) : ''}</div>
+        <div class="foot-row one">
+          ${starCount() ? `<button class="fpill ${S.view === 'star' ? 'on' : ''}" data-action="open-star" title="Important — ${starCount()} marked" aria-label="Important: ${starCount()}"><span class="fp-ic" style="color:#E8B94A">★</span>${starCount()}</button>` : ''}
+          <button class="fpill ${S.view === 'untagged' ? 'on' : ''}" data-action="open-untagged" title="Untagged — pictures and videos without a theme" aria-label="Untagged: ${untaggedCount()}"><span class="fp-ic">◌</span>${untaggedCount()}</button>
+          <button class="fbtn tools-btn ${S.toolsOpen ? 'on' : ''}" data-action="toggle-tools" aria-expanded="${!!S.toolsOpen}" title="${tagsLocked() ? 'Tags are LOCKED — ' : ''}Lock, theme layout, new / edit themes" aria-label="Lock, theme layout, new and edit themes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l9 9a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg>${tagsLocked() ? '<span class="tools-lock" aria-hidden="true">🔒</span>' : ''}</button>
+          <span class="fdot ${footState()}" id="footDot" title="${esc(footFull())}" aria-label="${esc(footFull())}" role="img"></span>
+          <button class="fbtn" data-action="refresh" ${S.progress ? 'disabled' : ''} title="Refresh — check kDrive for new sessions and pictures" aria-label="Refresh"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+          <button class="fbtn ${S.view === 'settings' ? 'on' : ''}" data-action="open-settings" title="Settings" aria-label="Settings"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+          <button class="fbtn hide-side" data-action="toggle-side" title="Hide the left column" aria-label="Hide the left column"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17l-5-5 5-5"/><path d="M18 17l-5-5 5-5"/></svg></button>
         </div>
       </div>
     </aside>`;
@@ -709,7 +753,7 @@
       const allVid = s.count > 0 && s.videos === s.count;
       const note = sessNoteText(s);
       const tip = s.name + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
-      return `<button class="nav sess sdrag ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" draggable="true" data-ord="${esc(ordKey)}" style="--c:${col}" title="${esc(tip)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${note ? '<span class="snmark" aria-label="has a note">✎</span>' : ''}<span class="n">${s.count}</span></button>`;
+      return `<button class="nav sess sdrag ${allVid ? 'is-vid' : ''} ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" draggable="true" data-ord="${esc(ordKey)}" style="--c:${col}" title="${esc(tip)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${s.stars ? `<span class="snmark st-star" aria-label="${s.stars} important">★${s.stars}</span>` : ''}${note ? '<span class="snmark" aria-label="has a note">✎</span>' : ''}<span class="n">${s.count}</span></button>`;
     };
     // the folders of a bunch of sessions, as they really sit in the drive
     const folderHtml = (list, depth) => {
@@ -783,12 +827,16 @@
     if (S.view === 'session') {
       const s = session(S.sid);
       if (!s) return [];
-      return [{ head: null, files: S.snap.files[s.id] || [] }];
+      const all = S.snap.files[s.id] || [];
+      const starred = all.filter((f) => f.star);
+      return [{ head: null, files: S.onlyStar && starred.length ? starred : all }]; // no important ones left: show everything again
     }
     const vis = new Set(visCats().map((c) => c.id));
     const nq = S.noteQ.toLowerCase();
     const match =
-      S.view === 'untagged'
+      S.view === 'star'
+        ? (f) => f.star
+        : S.view === 'untagged'
         ? (f) => !f.categories.some((c) => vis.has(c))
         : S.view === 'notes'
           ? (f) => (f.note || '').toLowerCase().includes(nq) || f.name.toLowerCase().includes(nq) || S.ocrHits.has(f.id)
@@ -830,8 +878,25 @@
       sub = countLabel(s ? S.snap.files[s.id] || [] : []) + (d ? ' · ' + d : '');
       const used = new Map();
       (s ? S.snap.files[s.id] || [] : []).forEach((f) => f.categories.forEach((c) => used.set(c, (used.get(c) || 0) + 1)));
-      const chips = [...used.keys()].map(cat).filter((c) => c && isVisible(c)).map((c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)} <span class="ccnt">${used.get(c.id)}</span></span>`).join('');
-      right = chips ? `<div class="row"><span class="hint">Topics in this session:</span><div class="chips">${chips}</div></div>` : '';
+      const sel = S.sel.size;
+      const starsHere = (s ? S.snap.files[s.id] || [] : []).filter((f) => f.star).length;
+      const starChip = starsHere
+        ? `<button class="chip chip-btn chip-star ${S.onlyStar ? 'on' : ''}" data-action="only-star" aria-pressed="${!!S.onlyStar}" title="${S.onlyStar ? 'Showing only the important ones — click to show all' : 'Show only the important ones of this session'}">★ Important <span class="ccnt">${starsHere}</span></button><span class="chip-sep" aria-hidden="true"></span>`
+        : '';
+      const chips = [...used.keys()]
+        .map(cat)
+        .filter((c) => c && isVisible(c))
+        .map(
+          (c) =>
+            `<button class="chip chip-btn" style="${chipStyle(c)}" data-action="chip-theme" data-id="${c.id}" title="${sel ? 'Tag the ' + plural(sel, 'selected item') + ' as ' + esc(c.name) : 'Show everything tagged ' + esc(c.name)}">${esc(c.name)} <span class="ccnt">${used.get(c.id)}</span></button>`
+        )
+        .join('');
+      right = chips || starChip
+        ? `<div class="row topics-row"><button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><span class="hc-tri ${topicsShut() && !sel ? 'shut' : ''}">▾</span></button><span class="hint">${sel ? plural(sel, 'item') + ' selected · click a theme to tag:' : 'Topics in this session:'}</span>${topicsShut() && !sel ? '' : `<div class="chips">${starChip}${chips}</div>`}</div>`
+        : '';
+    } else if (S.view === 'star') {
+      title = '★ Important';
+      sub = `${plural(total, 'item')} in ${plural(groups.length, 'session')} · press i on a picture to mark or unmark it`;
     } else if (S.view === 'untagged') {
       title = 'Untagged';
       sub = `${plural(total, 'item')} in ${plural(groups.length, 'session')} · no theme yet`;
@@ -878,8 +943,7 @@
         body = `<section><div class="group-head"><b>Session notes</b><span>${plural(hits.length, 'session')}</span></div>${list}</section>` + (total ? body : '');
       }
     }
-    body += `<div class="hint">Click the picture = select · Shift-click = range · ⌘A = all · Click the grey area = open (videos play, with notes) · Type a theme number (1 2 = theme 12) · T = find theme by name · Esc = clear · <button class="link" data-action="keys-open">⌨ All shortcuts (?)</button></div>`;
-    const withBack = S.view === 'notes' || S.view === 'untagged' ? `<button class="btn" data-action="go-home">← Back (Esc)</button>${right || ''}` : right;
+    const withBack = S.view === 'notes' || S.view === 'untagged' || S.view === 'star' ? `<button class="btn" data-action="go-home">← Back (Esc)</button>${right || ''}` : right;
     return renderTop(title, sub, withBack) + renderToolbar() + `<div class="content" id="content">${body}</div>`;
   }
 
@@ -973,6 +1037,7 @@
       ['? · click SmarTag (top left)', 'Show / hide this list'],
       ['⌘Z', 'Undo the last tagging'],
       ['Esc', 'Close / clear the selection'],
+      ['★ N · ◌ N (bottom left)', 'All important · all untagged'],
       ['Click free space on the left', 'Start page'],
       ['Right-click a session (left)', 'Its note — opens locked, click the lock to edit, Esc closes'],
     ]],
@@ -984,6 +1049,7 @@
       ['1 – 9', 'Theme on / off for the selection (number keys ON)'],
       ['1 then 2 quickly', 'Theme 12 (two digits)'],
       ['T', 'Find a theme by name, Enter = apply'],
+      ['I', 'Mark / unmark important ★ (the star on the picture does the same)'],
     ]],
     ['Large picture', [
       ['← →', 'Previous / next item'],
@@ -995,6 +1061,7 @@
       ['1 – 9 · 1 2', 'Theme on / off'],
       ['T', 'Find a theme by name'],
       ['R', 'Copy themes from the previous picture'],
+      ['I', 'Mark / unmark this one important ★'],
     ]],
     ['Video', [
       ['Space', 'Play / pause'],
@@ -1033,8 +1100,8 @@
 
   // the help window: how to use SmarTag on the left (in Persian), the shortcuts on the right
   const HELP_FA = [
-    ['شروع', ['روی نام SmarTag کلیک کنید تا همین راهنما باز شود، و روی فضای کنار آن تا به صفحهٔ شروع بروید.', 'ستون چپ: دسته‌ها، پوشه‌ها و جلسه‌ها. هر پوشه جداگانه باز و بسته می‌شود.']],
-    ['برچسب زدن', ['یک عکس را کلیک کنید تا انتخاب شود، سپس شمارهٔ تم را بزنید یا T را فشار دهید.', 'Shift و کلیک: یک بازه. ⌘A: همه. R: همان تم‌های عکس قبلی.', 'قفل بالای ستون چپ، برچسب‌ها را در برابر تغییر اتفاقی نگه می‌دارد.']],
+    ['شروع', ['در تنظیمات، دکمهٔ کوچک ☀ / 🌙 حالت روشن و تیره را عوض می‌کند. پایین ستون چپ: ★ مهم‌ها، ◌ بدون برچسب، نقطهٔ وضعیت، تازه‌سازی، تنظیمات (چرخ‌دنده) و «.', 'روی نام SmarTag کلیک کنید تا همین راهنما باز شود، و روی فضای کنار آن تا به صفحهٔ شروع بروید.', 'ستون چپ: دسته‌ها، پوشه‌ها و جلسه‌ها. هر پوشه جداگانه باز و بسته می‌شود.']],
+    ['برچسب زدن', ['با کلید I یک عکس یا ویدیو را «مهم» ★ کنید (دوباره I برای برداشتن)؛ در بالای صفحه اولین چیپ «★ Important» فقط مهم‌ها را نشان می‌دهد.', 'یک عکس را کلیک کنید تا انتخاب شود، سپس شمارهٔ تم را بزنید یا T را فشار دهید.', 'Shift و کلیک: یک بازه. ⌘A: همه. R: همان تم‌های عکس قبلی.', 'قفل بالای ستون چپ، برچسب‌ها را در برابر تغییر اتفاقی نگه می‌دارد.']],
     ['دیدن و یادداشت', ['روی فضای خاکستری کارت کلیک کنید تا باز شود؛ ویدیوها پخش می‌شوند.', 'در ویدیو، یادداشت با زمان ذخیره می‌شود؛ بعداً با کلیک روی زمان همان‌جا باز می‌شود.', '→ ← بعدی و قبلی · + − بزرگ‌نمایی · 0 اندازهٔ کامل · Esc بستن.']],
     ['جست‌وجو', ['نام تم را بنویسید (psp)، یا دو تم با هم (psp + smt).', 'متن یادداشت‌ها هم جست‌وجو می‌شود. پاک کردن کادر، همه‌چیز را برمی‌گرداند.']],
     ['دسته‌ها و پوشه‌ها', ['تنظیمات ← کتابخانه ← دسته‌های پوشه: پوشه‌ها را با کشیدن در سبدها بگذارید.', 'هر دسته گروه‌های خودش را دارد، پس جلسهٔ ۰۱ یک دوره با جلسهٔ ۰۱ دورهٔ دیگر قاطی نمی‌شود.']],
@@ -1061,6 +1128,12 @@
     }
   }
 
+  function topicsShut() {
+    try { return localStorage.getItem('topicsShut') === '1'; } catch (e) { return false; }
+  }
+  function homeShut() {
+    try { return new Set(JSON.parse(localStorage.getItem('homeShut') || '[]').map(String)); } catch (e) { return new Set(); }
+  }
   function renderHome() {
     const vis = new Set(visCats().map((c) => c.id));
     let items = 0;
@@ -1087,11 +1160,12 @@
             const k = per.get(s.id) || 0;
             const pct = n ? Math.round((k / n) * 100) : 0;
             const d = sessionDate(s.name);
-            return `<button class="stile ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}" title="${esc(s.name)}">
-              <span class="st-name">${esc(s.name)}</span>
+            const vids = n > 0 && s.videos === n; // a folder of videos reads differently from a folder of pictures
+            return `<button class="stile ${vids ? 'st-vid' : ''} ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}" title="${esc(s.name)}">
+              <span class="st-name">${vids ? '<svg class="st-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>' : ''}${esc(s.name)}</span>
               <span class="st-meta">${s.videos && s.videos === n ? plural(n, 'video') : plural(n, 'item')}${d ? ' · ' + d : ''}</span>
               <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
-              <span class="st-meta">${k ? `${k} tagged` : 'nothing tagged yet'}</span>
+              <span class="st-meta">${k ? `${k} tagged` : 'nothing tagged yet'}${s.stars ? ` · <b class="st-star">${s.stars} important</b>` : ''}</span>
               ${s.note ? `<span class="st-note">✎ ${esc(s.note.split('\n').find((l) => l.trim()) || '')}</span>` : ''}
             </button>`;
           })
@@ -1100,8 +1174,9 @@
         return `<div class="home-group"><div class="hg-head">${esc(g.name)} <span class="hint">${plural(g.sessions.length, 'session')}</span></div><div class="stiles">${t || '<div class="hint">empty</div>'}</div></div>`;
       })
       .join('');
+    const shut = homeShut();
     const tiles = tree
-      .map((x) => (x.cat ? `<div class="home-cat"><div class="hc-head">${esc(x.cat.name)} <span class="hint">${plural(x.sessions.length, 'session')}</span></div>${x.cat.note ? `<div class="hc-note"><span class="snmark">✎</span> ${esc(x.cat.note).replace(/\n/g, '<br>')} <button class="link" data-action="cat-note-edit">Edit</button></div>` : ''}${groupTiles(x.groups) || '<div class="hint">No folders yet — add them in Settings → Library → Folder categories.</div>'}</div>` : groupTiles(x.groups)))
+      .map((x) => (x.cat ? `<div class="home-cat ${shut.has(String(x.cat.id)) ? 'is-shut' : ''}"><button class="hc-head" data-action="home-cat-toggle" data-id="${esc(x.cat.id)}" aria-expanded="${!shut.has(String(x.cat.id))}"><span class="hc-tri">▾</span>${esc(x.cat.name)} <span class="hint">${plural(x.sessions.length, 'session')}</span></button>${shut.has(String(x.cat.id)) ? '' : (x.cat.note ? `<div class="hc-note"><span class="snmark">✎</span> ${esc(x.cat.note).replace(/\n/g, '<br>')} <button class="link" data-action="cat-note-edit">Edit</button></div>` : '') + (groupTiles(x.groups) || '<div class="hint">No folders yet — add them in Settings → Library → Folder categories.</div>')}</div>` : groupTiles(x.groups)))
       .join('');
     const tilesOn = homeTiles();
     const right = `<div class="seg" role="group" aria-label="Start page look" title="Start page: session tiles or a plain page">
@@ -1444,6 +1519,7 @@
       S.ocr.status = p.status;
       if (was && !p.status.running) changed = true;
     }
+    updateFoot();
     const el = document.getElementById('ocrStatus');
     if (el) el.textContent = ocrStatusText();
     const el2 = document.getElementById('ocrCount');
@@ -1508,52 +1584,22 @@
     return `<button class="keys-toggle ${on ? 'on' : ''}" data-action="toggle-keys" aria-pressed="${on}" title="${on ? 'Number keys tag the selected pictures. Click to turn off.' : 'Number keys are off. Click to turn on.'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Keys <b>${on ? 'ON' : 'OFF'}</b></button>`;
   }
 
-  function barShown() {
-    try {
-      return localStorage.getItem('showTagBar') === '1';
-    } catch (e) {
-      return false;
-    }
-  }
-
   function renderToolbar() {
     const n = S.sel.size;
-    const ids = [...S.sel];
-    if (!barShown()) {
-      return `
-    <div class="top" id="tbwrap" style="padding-top:10px"><div class="toolbar slim">
-      ${lockBtn()}${keysToggle()}
-      <span class="lbl ${n ? 'on' : ''}">${tagsLocked() ? '🔒 Tags are locked — click the lock to tag or untag' : n ? plural(n, 'item') + ' selected — ' + (keysOn() ? 'type a theme number or press T' : 'press T to tag') : 'Click pictures to select them, then ' + (keysOn() ? 'type a theme number or press T' : 'press T')}</span>
-      <span class="spacer"></span>
-      ${undoControl()}
-      <button class="btn small" data-action="select-all">Select all</button>
-      ${n ? '<button class="btn small" data-action="clear-sel">Clear</button>' : ''}
-      <button class="btn small" data-action="toggle-bar" title="Show a button for every theme">Show tag buttons</button>
-    </div></div>`;
-    }
-    const btns = visCats()
-      .map((c, i) => {
-        const on = n > 0 && ids.every((id) => byId.has(id) && byId.get(id).f.categories.indexOf(c.id) >= 0);
-        const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${c.color};border:1px solid ${c.color}66`;
-        return `<button class="tb" style="${style}" data-action="apply" data-id="${c.id}" ${n && !S.busy ? '' : 'disabled'}><span class="k">${i + 1}</span>${esc(c.name)}</button>`;
-      })
-      .join('');
     return `
-    <div class="top" id="tbwrap" style="padding-top:14px"><div class="toolbar ${tagsLocked() ? 'is-locked' : ''}">
+    <div class="top" id="tbwrap" style="padding-top:10px"><div class="toolbar slim ${tagsLocked() ? 'is-locked' : ''}">
       ${lockBtn()}${keysToggle()}
-      <span class="lbl ${n ? 'on' : ''}">${n ? plural(n, 'item') + ' selected → tag as:' : 'Select pictures or videos, then press a theme:'}</span>
-      ${btns || '<span class="hint">Create themes first (+ New / Edit)</span>'}
+      <span class="lbl ${n ? 'on' : ''}">${tagsLocked() ? '🔒 Tags are locked — click the lock to tag or untag' : n ? plural(n, 'item') + ' selected — ' + (keysOn() ? 'type a theme number, press T, or click a theme above' : 'press T or click a theme above') : 'Click pictures to select them, then ' + (keysOn() ? 'type a theme number or press T' : 'press T')}</span>
       <span class="spacer"></span>
       ${undoControl()}
       <button class="btn small" data-action="select-all">Select all</button>
       ${n ? '<button class="btn small" data-action="clear-sel">Clear</button>' : ''}
-      <button class="btn small" data-action="toggle-bar">Hide tag buttons</button>
     </div></div>`;
   }
 
   function card(f) {
     const sel = S.sel.has(f.id);
-    const chips = f.categories
+    const chips = (f.star ? '<span class="chip chip-star-on" title="Important" aria-label="Important">★</span>' : '') + f.categories
       .map(cat)
       .filter((c) => c && isVisible(c))
       .map((c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)}</span>`)
@@ -1564,6 +1610,7 @@
         <div class="ph">${esc(f.name)}</div>
         <img loading="lazy" decoding="async" draggable="false" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}">
         ${suggFor(f).length ? `<span class="sgb" title="Suggested themes from the text in this picture">✦${suggFor(f).length}</span>` : ''}
+        <button class="starb ${f.star ? 'on' : ''}" data-action="star-toggle" data-id="${f.id}" title="${f.star ? 'Important — click to unmark (i)' : 'Mark important (i)'}" aria-pressed="${!!f.star}">★</button>
         ${isVid(f) ? '<span class="vbadge" aria-label="Video"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>VIDEO</span>' : ''}
         ${'<span class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#131416" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>'}
         <button class="open" data-action="view" data-id="${f.id}" aria-label="Open large"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
@@ -2331,6 +2378,8 @@
     const mb = c ? (c.bytes / 1048576).toFixed(1) : '…';
     const roots = st.roots || [];
     const tab = settingsTab();
+    // which source the library is reading from right now (yellow frame)
+    const srcOn = st.source === 'google' ? { g: true } : { mac: roots.some((r) => r.mac), kd: roots.some((r) => !r.mac) || !roots.length };
     const folders = roots
       .map((r) => {
         const parts = String(r.path || r.id).split(' / ');
@@ -2338,7 +2387,7 @@
         return `<div class="folder-row"><span class="fr-icon">📁</span><span class="fr-text"><b>${esc(name)}</b><span class="hint">${esc(parts.join(' / '))}</span></span>${r.mac ? `<span class="chip none" title="Picked on this Mac: ${esc(r.mac)} — read from the same folder in kDrive">💻 picked on Mac</span>` : ''}<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button></div>`;
       })
       .join('');
-    const tabs = `<div class="stabs" role="tablist">${STABS.map(([k, label]) => `<button class="stab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-action="set-stab" data-tab="${k}">${label}</button>`).join('')}</div>`;
+    const tabs = `<div class="stabs" role="tablist">${STABS.map(([k, label]) => `<button class="stab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-action="set-stab" data-tab="${k}">${label}</button>`).join('')}<button class="stab look-btn" data-action="toggle-look" title="Switch between the dark and the light look" aria-label="Switch dark or light">${lookNow() === 'light' ? '🌙 Dark' : '☀ Light'}</button></div>`;
     let body = '';
     if (tab === 'library') {
       const foldersBody = `
@@ -2346,15 +2395,15 @@
         ${folders || '<div class="empty-folders"><span class="src-ic">📂</span><b>No folders yet</b><span class="hint">Pick where your pictures and videos are — your themes, tags and notes are already saved and come back as soon as a folder is here.</span></div>'}
         ${(st.groots || []).length ? `<div class="sub-title">Google Drive copy</div>${st.groots.map((r) => `<div class="folder-row"><span class="fr-icon">☁</span><span class="fr-text"><b>${esc(String(r.path).split(' / ').pop())}</b><span class="hint">${esc(String(r.path).split(' / ').slice(0, -1).join(' / '))}</span></span><button class="btn small" data-action="groot-remove" data-gid="${esc(r.gid)}">Remove</button></div>`).join('')}` : ''}
         <div class="add-grid">
-          <button class="src-card" data-action="add-from-mac" ${(S.status || {}).hasToken ? '' : 'disabled title="Connect kDrive first (Accounts tab)"'}>
+          <button class="src-card ${srcOn.mac ? 'in-use' : ''}" data-action="add-from-mac" ${(S.status || {}).hasToken ? '' : 'disabled title="Connect kDrive first (Accounts tab)"'}>
             <span class="src-ic">💻</span><b>On my Mac</b>
             <span class="hint">${(S.status || {}).hasToken ? 'Pick a folder synced by the kDrive app. SmarTag uses the same folder in kDrive, so your tags stay exactly as they are.' : 'Needs kDrive: SmarTag looks up the same folder there. Connect it in the Accounts tab.'}</span>
           </button>
-          <button class="src-card" data-action="add-folder">
+          <button class="src-card ${srcOn.kd ? 'in-use' : ''}" data-action="add-folder">
             <span class="src-ic">🗂</span><b>In kDrive</b>
             <span class="hint">Browse your drive and tick the folders you want.</span>
           </button>
-          <button class="src-card" data-action="groot-add" ${S.google && S.google.connected ? '' : 'disabled title="Sign in to Google first (Accounts tab)"'}>
+          <button class="src-card ${srcOn.g ? 'in-use' : ''}" data-action="groot-add" ${S.google && S.google.connected ? '' : 'disabled title="Sign in to Google first (Accounts tab)"'}>
             <span class="src-ic">☁️</span><b>In Google Drive</b>
             <span class="hint">${S.google && S.google.connected ? 'Folders of your Google Drive copy, used when the library shows that copy.' : 'Sign in to Google first, in the Accounts tab.'}</span>
           </button>
@@ -2362,7 +2411,6 @@
         <div class="panel-foot">
           <button class="btn small" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>↻ Re-read all folders</button>
           <span class="spacer"></span>
-          <span class="hint">Signing out of kDrive or Google Drive is in the <button class="link" data-action="set-stab" data-tab="accounts">Accounts</button> tab.</span>
         </div>`;
       body = `
       <div class="panel fold">
@@ -2584,7 +2632,7 @@
       </div>
       ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show themes and notes" aria-label="Show themes and notes">«</button></div>' : `<div class="v-side">
         ${(() => {
-          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div>${themesFolded() ? '' : `<div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || '<span class="hint">No themes yet.</span>'}</div>`}${ocrBlock(f)}`;
+          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${isVid(f) ? '' : scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div>${themesFolded() ? '' : `<div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || '<span class="hint">No themes yet.</span>'}</div>`}${isVid(f) ? '' : ocrBlock(f)}`;
           const notesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
         <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="${isVid(f) ? 'e.g.\n01:28:00 SMT explained\n02:12:30 PSP example' : 'Your notes about this picture…'}">${esc(noteText(f))}</textarea>
         <div id="marks">${renderMarks(f)}</div>`;
@@ -2598,6 +2646,26 @@
   // ---------- actions ----------
 
   // opts.force: true = add, false = remove (used by undo); otherwise toggle
+  // ★ important: your own mark, not a theme
+  async function toggleStar(ids) {
+    if (tagsLocked()) return lockedToast();
+    const list = (ids && ids.length ? ids : keyTargets()).filter((id) => byId.has(id));
+    if (!list.length) return toast('Select pictures first');
+    if (S.busy) return;
+    const on = !list.every((id) => byId.get(id).f.star);
+    S.busy = true;
+    render();
+    try {
+      S.snap = await api.setStar(list, on);
+      reindex();
+      toast(`${on ? 'Marked' : 'Unmarked'} ${plural(list.length, 'item')} important`);
+    } catch (e) {
+      toast('Could not save: ' + e.message, true);
+    }
+    S.busy = false;
+    render();
+  }
+
   async function applyTheme(cid, ids, opts = {}) {
     if (tagsLocked()) return lockedToast();
     ids = ids.filter((id) => byId.has(id));
@@ -2698,6 +2766,7 @@
   }
 
   function openView(view, extra) {
+    if (view !== 'session' || (extra && extra.sid !== undefined && extra.sid !== S.sid)) S.onlyStar = false; // another place starts unfiltered
     S.view = view;
     Object.assign(S, extra || {});
     S.sel = new Set();
@@ -3121,6 +3190,10 @@
       goHome();
       return;
     }
+    if (e.key === 'Escape' && S.toolsOpen) {
+      S.toolsOpen = false;
+      return render();
+    }
     if (e.key === 'Escape' && S.kpick) {
       S.kpick = false;
       return render();
@@ -3244,6 +3317,8 @@
         zoomTo(1);
       } else if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
         onDigit(e.key);
+      } else if (e.key === 'i' || e.key === 'I') {
+        toggleStar([v.ids[v.i]]);
       } else if (e.key === 't' || e.key === 'T') {
         e.preventDefault();
         openPicker();
@@ -3265,6 +3340,9 @@
       updateSelection();
     } else if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
       onDigit(e.key);
+    } else if ((e.key === 'i' || e.key === 'I') && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      toggleStar();
     } else if ((e.key === 't' || e.key === 'T') && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       openPicker();
@@ -3340,8 +3418,13 @@
   }
 
   document.addEventListener('click', async (e) => {
+    if (S.toolsOpen && !e.target.closest('.tools-pop, .tools-btn')) {
+      S.toolsOpen = false; // click away closes the toolbar card
+      if (!e.target.closest('[data-action]')) return render();
+      render();
+    }
     const el = e.target.closest('[data-action]');
-    if (!el && e.target.closest('aside.side') && !e.target.closest('.side-foot, .side-grip, input, select, textarea, label, a')) return goHome(); // free space on the left = start page
+    if (!el && e.target.closest('aside.side') && !e.target.closest('.side-foot, .tools-pop, .side-grip, input, select, textarea, label, a')) return goHome(); // free space on the left = start page
     if (!el || el.disabled) return;
     const a = el.dataset.action;
     const id = el.dataset.id !== undefined ? Number(el.dataset.id) : null;
@@ -3433,6 +3516,24 @@
         return openView('theme', { tids: [id] });
       case 'open-untagged':
         return openView('untagged');
+      case 'open-star':
+        return openView('star');
+      case 'toggle-look':
+        try {
+          localStorage.setItem('look', lookNow() === 'light' ? 'dark' : 'light');
+        } catch (err) {
+          /* ignore */
+        }
+        applyLook();
+        return render();
+      case 'toggle-tools':
+        S.toolsOpen = !S.toolsOpen;
+        return render();
+      case 'only-star':
+        S.onlyStar = !S.onlyStar;
+        return render();
+      case 'star-toggle':
+        return toggleStar(el.dataset.id ? [Number(el.dataset.id)] : undefined);
       case 'open-manage': {
         const used = new Set(cats().map((c) => (c.color || '').toLowerCase()));
         return openView('manage', { formError: '', newColor: PALETTE.find((c) => !used.has(c)) || S.newColor });
@@ -3446,6 +3547,11 @@
         return render();
       case 'apply':
         return applyTheme(id, [...S.sel]);
+      case 'chip-theme':
+        if (S.sel.size) return applyTheme(id, [...S.sel]);
+        return openView('theme', { tids: [id] });
+      case 'open-picker':
+        return openPicker();
       case 'select-all':
         S.sel = new Set(S.visibleIds);
         return updateSelection();
@@ -4050,6 +4156,19 @@
           toast('Export failed: ' + err.message, true);
         }
         return;
+      case 'toggle-topics':
+        try { localStorage.setItem('topicsShut', topicsShut() ? '0' : '1'); } catch (e) {}
+        return render();
+      case 'home-cat-toggle': {
+        const s = homeShut();
+        const k = String(el.dataset.id);
+        if (s.has(k)) s.delete(k); else s.add(k);
+        try { localStorage.setItem('homeShut', JSON.stringify([...s])); } catch (e) {}
+        return render();
+      }
+      case 'notes-kind':
+        S.noteKind = el.dataset.kind;
+        return render();
       case 'open-notes': {
         // pressing it again goes back to the page you came from
         if (S.view === 'allnotes') {
@@ -4087,13 +4206,6 @@
       case 'toggle-keys':
         try {
           localStorage.setItem('numberKeys', keysOn() ? '0' : '1');
-        } catch (err) {
-          /* ignore */
-        }
-        return render();
-      case 'toggle-bar':
-        try {
-          localStorage.setItem('showTagBar', barShown() ? '0' : '1');
         } catch (err) {
           /* ignore */
         }
@@ -4500,7 +4612,7 @@
     'wheel',
     (e) => {
       const side = e.target.closest && e.target.closest('aside.side');
-      if (!side || e.target.closest('.side-scroll') || e.ctrlKey) return;
+      if (!side || e.target.closest('.side-scroll, .side-fixed, .tools-pop') || e.ctrlKey) return;
       const sc = side.querySelector('.side-scroll');
       if (!sc) return;
       sc.scrollTop += e.deltaY;
@@ -4584,6 +4696,7 @@
   });
   api.onGsync((st) => {
     S.gsync = st;
+    updateFoot();
     const el = document.getElementById('gsyncStatus');
     if (el) {
       el.textContent = gsyncText();
@@ -4592,6 +4705,7 @@
   });
   api.onSync((st) => {
     S.sync = st;
+    updateFoot();
     const el = document.getElementById('syncStatus');
     if (el) {
       el.textContent = syncText();
@@ -4600,6 +4714,7 @@
   });
   api.onQueue((n) => {
     S.queue = n;
+    updateFoot();
     const el = document.getElementById('netStatus');
     if (el) {
       el.textContent = statusText();
@@ -4607,7 +4722,19 @@
     }
   });
 
+  function lookNow() {
+    try {
+      return localStorage.getItem('look') === 'light' ? 'light' : 'dark';
+    } catch (e) {
+      return 'dark';
+    }
+  }
+  function applyLook() {
+    document.documentElement.setAttribute('data-look', lookNow());
+  }
+
   async function boot() {
+    applyLook();
     try {
       localStorage.removeItem('sessionGroups'); // the old rule groups are gone for good
     } catch (e) {
