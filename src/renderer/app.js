@@ -871,6 +871,7 @@
     let title = '';
     let sub = '';
     let right = '';
+    let subPre = '';
     if (S.view === 'session') {
       const s = session(S.sid);
       title = s ? esc(s.name) : 'No session';
@@ -892,7 +893,7 @@
         )
         .join('');
       right = chips || starChip
-        ? `<div class="row topics-row"><button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><span class="hc-tri ${topicsShut() && !sel ? 'shut' : ''}">▾</span></button><span class="hint">${sel ? plural(sel, 'item') + ' selected · click a theme to tag:' : 'Topics in this session:'}</span>${topicsShut() && !sel ? '' : `<div class="chips">${starChip}${chips}</div>`}</div>`
+        ? (subPre = `<button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><span class="hc-tri ${topicsShut() && !sel ? 'shut' : ''}">▾</span></button><span>${sel ? plural(sel, 'item') + ' selected · click a theme to tag:' : 'Topics in this session:'}</span><span class="sep">|</span>`, topicsShut() && !sel ? '' : `<div class="row topics-row"><div class="chips">${starChip}${chips}</div></div>`)
         : '';
     } else if (S.view === 'star') {
       title = '★ Important';
@@ -944,7 +945,7 @@
       }
     }
     const withBack = S.view === 'notes' || S.view === 'untagged' || S.view === 'star' ? `<button class="btn" data-action="go-home">← Back (Esc)</button>${right || ''}` : right;
-    return renderTop(title, sub, withBack) + renderToolbar() + `<div class="content" id="content">${body}</div>`;
+    return renderTop(title, sub, withBack, subPre) + renderToolbar() + `<div class="content" id="content">${body}</div>`;
   }
 
   // the start page: nothing open, an overview of every session (and how much of it is tagged)
@@ -1197,7 +1198,7 @@
     openView('home', { tids: [] });
   }
 
-  function renderTop(title, sub, right) {
+  function renderTop(title, sub, right, subPre) {
     return `
     <div class="top">
       <div class="search-row">
@@ -1208,7 +1209,7 @@
       </label>
       <button class="notes-btn ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All your notes (videos and pictures)" aria-label="All notes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Notes</span>${noteCount() ? `<span class="nb">${noteCount()}</span>` : ''}</button>
       </div>
-      <div class="head"><div><h1>${title}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>${right}</div>
+      <div class="head"><div><h1>${title}</h1>${sub ? `<div class="sub ${subPre ? 'subline' : ''}">${subPre || ''}${esc(sub)}</div>` : ''}</div>${right}</div>
     </div>`;
   }
 

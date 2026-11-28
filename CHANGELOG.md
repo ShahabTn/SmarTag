@@ -1,5 +1,14 @@
 # SmarTag — changes
 
+## 0.26.3-test.1
+- The fold triangles on the start page and on the session page are now the same size, colour and position.
+
+## 0.26.2-test.1
+- "Topics in this session" sits in front of the picture count on the same line (▾ Topics in this session: | 49 pictures · Jan 3, 2026); chips open on their own row below.
+
+## 0.26.1-test.1
+- "Topics in this session" stays in the same place when hidden or shown (under the title, left); the triangle is bigger.
+
 ## 0.26.0-test.1
 - Notes page: three columns; video cards carry the blue arc like the video folders.
 - "Topics in this session" can be hidden with the small triangle (remembered; it opens by itself while you have pictures selected).

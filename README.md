@@ -38,6 +38,17 @@ It quits a running SmarTag, unpacks the source to `~/Developer/smartag`, builds 
 Another folder: put `SMARTAG_DEST=/some/path` in front of `npm run install-app`.
 **To update:** get the new smartag.zip and run the same line again.
 
+### Or build a .dmg installer
+
+Same folder, same unpacking — the build output (`dist/`: the .dmg, `builder-debug.yml`, `mac-arm64`, …) stays inside `~/Developer/smartag`,
+and a copy `SmarTag.dmg` is put next to the source:
+
+```bash
+osascript -e 'quit app "SmarTag"'; mkdir -p ~/Developer && cd ~/Developer && rm -rf smartag && unzip -q "$(ls -t ~/Downloads/smartag*.zip | head -1)" && cd smartag && npm install && CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist && cp dist/*.dmg ./SmarTag.dmg && open ~/Developer/smartag
+```
+
+Open `SmarTag.dmg` and drag SmarTag to Applications. It is not code-signed: the first time, right-click the app → Open.
+
 - Your tags, notes, folders and settings are kept (they live in `~/Library/Application Support/SmarTag`, not in the app).
 - If macOS asks *"SmarTag wants to use your confidential information stored in 'SmarTag Safe Storage'"* → **Always Allow**
   (that is your encrypted kDrive sign-in). If it asks for the kDrive token again, paste it — your tags are not affected.
