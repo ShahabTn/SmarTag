@@ -1,5 +1,26 @@
 # SmarTag — changes
 
+## 0.29.0
+- Code check-up: no undefined names, no broken buttons, no unhandled calls between the window and the app; the kDrive and Google Drive write locks are proven by tests.
+- Fix: double-clicking a video to zoom no longer starts and stops it on the way (a single click still plays / pauses).
+- Fix: a time could read "NaN:NaN" before a video knew its length.
+
+## 0.28.2-test.1
+- Check-up: no undefined names or syntax errors in the app code; all tests pass.
+- Faster redraw of video cards (the "stopped at" positions are read once, not per card).
+- Notes page: a filter with no results says so ("No notes on videos yet.") instead of showing an empty page.
+
+## 0.28.1-test.1
+- The fold symbol moved from the tag card to the bottom row, between the tag symbol and the green dot (gold while the themes are folded).
+
+## 0.28.0-test.1
+- Video: the volume percentage shows in the middle of the video when you press ↑ ↓ (or mute).
+- Video: zoom like pictures (wheel, pinch, double-click, drag, zoom buttons). SmarTag's own player bar stays at the bottom while you zoom; click the video to play / pause.
+- Video: SmarTag remembers where you stopped (this Mac only), continues there next time, and the video's card says "stopped at 37:43 / 01:02:10".
+
+## 0.27.0-test.1
+- Video: ← → jump 10 seconds (was jumping far more, because the player added its own jump on top); ↑ ↓ change the volume in steps of 10 % (remembered). Listed in the shortcut page.
+
 ## 0.26.3-test.1
 - The fold triangles on the start page and on the session page are now the same size, colour and position.
 

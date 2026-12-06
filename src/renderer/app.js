@@ -80,7 +80,7 @@
     return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
   }
   function fmtTime(sec) {
-    sec = Math.max(0, Math.floor(sec));
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
     const h = Math.floor(sec / 3600);
     const m = Math.floor((sec % 3600) / 60);
     const s2 = sec % 60;
@@ -195,6 +195,7 @@
     }
     S.visibleIds = ids;
     if (cards.length) blocks.push('<div class="ngrid">' + cards.join('') + '</div>');
+    if (!cards.length) return blocks.join('') + `<div class="empty">${kind === 'video' ? 'No notes on videos yet.' : kind === 'image' ? 'No notes on pictures yet.' : 'No notes on pictures or videos yet. Open a video (click its grey area) and write in NOTES.'}</div>`;
     return blocks.length ? blocks.join('') : '<div class="empty">No notes yet. Open a video (click its grey area) and write in NOTES.</div>';
   }
 
@@ -269,21 +270,57 @@
     // put the same video element back (keeps playing), or create it for a new video
     const slot = document.getElementById('vidslot');
     if (slot) {
-      if (playing && playing.dataset.id === slot.dataset.id) slot.appendChild(playing);
+      const zw = document.getElementById('zoomwrap') || slot;
+      if (playing && playing.dataset.id === slot.dataset.id) {
+        zw.appendChild(playing);
+        syncVbar();
+      }
       else {
         const v = document.createElement('video');
         v.id = 'player';
         v.dataset.id = slot.dataset.id;
-        v.controls = true;
+        v.controls = false; // SmarTag draws its own bar, so zooming never moves it
         v.autoplay = true;
         v.muted = true; // always starts muted
+        try { const sv = parseFloat(localStorage.getItem('vidVolume')); if (sv >= 0 && sv <= 1) v.volume = sv; } catch (err) {}
         v.preload = 'auto';
         v.src = slot.dataset.src;
         const seekTo = S.pendingSeek && S.pendingSeek.id === Number(slot.dataset.id) ? S.pendingSeek.t : null;
         S.pendingSeek = null;
+        const vid = Number(slot.dataset.id);
+        let lastSaved = 0;
         v.addEventListener('loadedmetadata', () => {
           v.playbackRate = S.rate;
           if (seekTo !== null) v.currentTime = seekTo;
+          else {
+            const pos = vidPosGet(vid);
+            if (pos) {
+              v.currentTime = pos.t;
+              const m = document.getElementById('vidmsg');
+              if (m) {
+                m.textContent = 'Continuing where you stopped (' + fmtTime(pos.t) + ')';
+                setTimeout(() => { const mm = document.getElementById('vidmsg'); if (mm && mm.textContent.startsWith('Continuing')) mm.textContent = ''; }, 4000);
+              }
+            }
+          }
+          syncVbar();
+        });
+        v.addEventListener('timeupdate', () => {
+          syncVbar();
+          if (v.duration && Math.abs(v.currentTime - lastSaved) >= 3) {
+            lastSaved = v.currentTime;
+            vidPosSet(vid, v.currentTime, v.duration);
+          }
+        });
+        v.addEventListener('pause', () => {
+          syncVbar();
+          if (v.duration && !v.ended) vidPosSet(vid, v.currentTime, v.duration);
+        });
+        v.addEventListener('play', syncVbar);
+        v.addEventListener('volumechange', syncVbar);
+        v.addEventListener('ended', () => {
+          vidPosClear(vid);
+          syncVbar();
         });
         v.addEventListener('ratechange', () => {
           if (v.playbackRate !== S.rate) {
@@ -295,7 +332,8 @@
           const m = document.getElementById('vidmsg');
           if (m) m.textContent = 'This video could not be played here (format not supported by the player, or no connection).';
         });
-        slot.appendChild(v);
+        zw.appendChild(v);
+        syncVbar();
       }
     }
     const vs2 = document.querySelector('.v-side');
@@ -711,13 +749,14 @@
         ${sessionsBlock}
       </div>
       ${themesFolded() ? '' : `<div class="side-fixed"><div class="sec">${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}</div></div>`}
-      ${S.toolsOpen ? `<div class="tools-pop" role="dialog" aria-label="Lock, theme layout and new themes"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap;margin-left:auto">${layoutSwitch()}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>` : ''}
+      ${S.toolsOpen ? `<div class="tools-pop" role="dialog" aria-label="Lock, theme layout and new themes"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap;margin-left:auto">${layoutSwitch(true)}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>` : ''}
       <div class="side-foot">
         <div class="foot-msg ${footAlert() ? 'on' : ''}" id="footMsg">${footAlert() ? esc(footAlert()) : ''}</div>
         <div class="foot-row one">
           ${starCount() ? `<button class="fpill ${S.view === 'star' ? 'on' : ''}" data-action="open-star" title="Important — ${starCount()} marked" aria-label="Important: ${starCount()}"><span class="fp-ic" style="color:#E8B94A">★</span>${starCount()}</button>` : ''}
           <button class="fpill ${S.view === 'untagged' ? 'on' : ''}" data-action="open-untagged" title="Untagged — pictures and videos without a theme" aria-label="Untagged: ${untaggedCount()}"><span class="fp-ic">◌</span>${untaggedCount()}</button>
           <button class="fbtn tools-btn ${S.toolsOpen ? 'on' : ''}" data-action="toggle-tools" aria-expanded="${!!S.toolsOpen}" title="${tagsLocked() ? 'Tags are LOCKED — ' : ''}Lock, theme layout, new / edit themes" aria-label="Lock, theme layout, new and edit themes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l9 9a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg>${tagsLocked() ? '<span class="tools-lock" aria-hidden="true">🔒</span>' : ''}</button>
+          <button class="fbtn ${themesFolded() ? 'on' : ''}" data-action="fold-themes" title="${themesFolded() ? 'Show the themes again' : 'Fold the themes away'}" aria-label="Fold the themes away" aria-pressed="${themesFolded()}">${foldSvg()}</button>
           <span class="fdot ${footState()}" id="footDot" title="${esc(footFull())}" aria-label="${esc(footFull())}" role="img"></span>
           <button class="fbtn" data-action="refresh" ${S.progress ? 'disabled' : ''} title="Refresh — check kDrive for new sessions and pictures" aria-label="Refresh"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
           <button class="fbtn ${S.view === 'settings' ? 'on' : ''}" data-action="open-settings" title="Settings" aria-label="Settings"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -1066,7 +1105,10 @@
     ]],
     ['Video', [
       ['Space', 'Play / pause'],
-      ['← →', '5 seconds back / forward'],
+      ['← →', '10 seconds back / forward'],
+      ['↑ ↓', 'Volume up / down'],
+      ['Click the video', 'Play / pause'],
+      ['Wheel · pinch · double-click', 'Zoom the video (drag to move it)'],
       ['Shift + ← →', 'Previous / next item'],
       ['Shift + 0', 'Normal speed 1×'],
       ['Shift + 2', 'Speed 1.5×'],
@@ -1232,19 +1274,22 @@
     }
   }
 
-  function layoutSwitch() {
+  function foldSvg() {
+    return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 18h14"/><path d="M12 14V5"/><path d="M8 9l4 4 4-4"/></svg>';
+  }
+  function layoutSwitch(noFold) {
     const cur = themeLayout();
     const icons = {
       chips: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="3"/><rect x="13" y="4" width="8" height="6" rx="3"/><rect x="3" y="14" width="11" height="6" rx="3"/><rect x="16" y="14" width="5" height="6" rx="2.5"/></svg>',
       cols: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>',
-      fold: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 18h14"/><path d="M12 14V5"/><path d="M8 9l4 4 4-4"/></svg>',
+      fold: foldSvg(),
       list: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
     };
     const labels = { chips: 'Small chips', cols: 'Two columns', list: 'List' };
     const folded = themesFolded();
     return `<span class="seg" role="group" aria-label="Theme layout">${['chips', 'cols', 'list']
       .map((k) => `<button class="seg-b ${cur === k && !folded ? 'on' : ''}" data-action="set-layout" data-layout="${k}" title="${labels[k]}" aria-label="${labels[k]}" aria-pressed="${cur === k && !folded}">${icons[k]}</button>`)
-      .join('')}<button class="seg-b ${folded ? 'on' : ''}" data-action="fold-themes" title="${folded ? 'Show the themes again' : 'Fold the themes away'}" aria-label="Fold the themes away" aria-pressed="${folded}">${icons.fold}</button></span>`;
+      .join('')}${noFold ? '' : `<button class="seg-b ${folded ? 'on' : ''}" data-action="fold-themes" title="${folded ? 'Show the themes again' : 'Fold the themes away'}" aria-label="Fold the themes away" aria-pressed="${folded}">${icons.fold}</button>`}</span>`;
   }
 
   function tagsLocked() {
@@ -1617,6 +1662,7 @@
         <button class="open" data-action="view" data-id="${f.id}" aria-label="Open large"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
       </div>
       <div class="fname">${esc(f.name)}${f.sub ? ` <small>· ${esc(f.sub)}</small>` : ''}</div>
+      ${isVid(f) && vidPosGet(f.id) ? `<div class="stopped">⏸ stopped at <b>${fmtTime(vidPosGet(f.id).t)}</b> / ${fmtTime(vidPosGet(f.id).d)}</div>` : ''}
       <div class="chips">${chips || '<span class="chip none">No theme</span>'}</div>
       ${f.note ? `<div class="note-line" title="${esc(f.note)}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>${esc(f.note.split('\n')[0].slice(0, 60))}</div>` : ''}
     </div>`;
@@ -2550,6 +2596,55 @@
     z.y = Math.min(0, Math.max(h - h * z.s, z.y));
   }
 
+  // ----- video: where you stopped (this Mac only), custom player bar, volume badge -----
+  let vidPosMemo = null; // parsed once; every video card asks for it on each redraw
+  function vidPosAll() {
+    if (!vidPosMemo) {
+      try { vidPosMemo = JSON.parse(localStorage.getItem('vidPos') || '{}') || {}; } catch (e) { vidPosMemo = {}; }
+    }
+    return vidPosMemo;
+  }
+  function vidPosGet(id) {
+    const r = vidPosAll()[id];
+    return r && r[0] > 5 && r[1] > 0 && r[0] < r[1] - 10 ? { t: r[0], d: r[1] } : null;
+  }
+  function vidPosSet(id, t, d) {
+    try {
+      const all = vidPosAll();
+      all[id] = [Math.floor(t), Math.floor(d || 0)];
+      localStorage.setItem('vidPos', JSON.stringify(all));
+    } catch (e) { /* ignore */ }
+  }
+  function vidPosClear(id) {
+    try {
+      const all = vidPosAll();
+      delete all[id];
+      localStorage.setItem('vidPos', JSON.stringify(all));
+    } catch (e) { /* ignore */ }
+  }
+  function vbarHtml() {
+    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><input id="vseek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek"><button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
+  }
+  function syncVbar() {
+    const p = document.getElementById('player');
+    if (!p) return;
+    const set = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
+    set('vbPlay', (el) => { el.textContent = p.paused ? '▶' : '❚❚'; });
+    set('vbTime', (el) => { el.textContent = fmtTime(p.currentTime || 0) + ' / ' + fmtTime(p.duration || 0); });
+    set('vseek', (el) => { if (Date.now() - (S.seekAt || 0) > 400 && p.duration) el.value = String(Math.round((p.currentTime / p.duration) * 1000)); });
+    set('vbMute', (el) => { el.textContent = p.muted || p.volume === 0 ? '🔇' : '🔊'; });
+    set('vbVol', (el) => { el.textContent = p.muted ? 'muted' : Math.round(p.volume * 100) + '%'; });
+  }
+  let volTimer = null;
+  function showVol(p) {
+    const b = document.getElementById('volBadge');
+    if (!b) return;
+    b.textContent = p.muted || p.volume === 0 ? '🔇 0%' : '🔊 ' + Math.round(p.volume * 100) + '%';
+    b.classList.add('on');
+    clearTimeout(volTimer);
+    volTimer = setTimeout(() => b.classList.remove('on'), 1100);
+    syncVbar();
+  }
   const RATES = [1, 1.5, 2];
   function speedButtons() {
     return `<span class="seg speed" role="group" aria-label="Playback speed">${RATES.map(
@@ -2614,10 +2709,10 @@
           <span class="t">${esc(f.name)}</span><span class="s">${esc(s ? s.name : '')}${f.sub ? ' / ' + esc(f.sub) : ''} · ${v.i + 1} of ${v.ids.length}</span>
           <span class="spacer"></span>
           ${undoControl()}
-          ${isVid(f) ? speedButtons() : zoomButtons()}
+          ${isVid(f) ? speedButtons() + zoomButtons() : zoomButtons()}
           <button class="btn small" data-action="viewer-close">Close (Esc)</button>
         </div>
-        ${isVid(f) ? `<div class="v-stage video"><div id="vidslot" data-id="${f.id}" data-src="kvid://v/${f.id}?t=${encodeURIComponent(videoType(f.name))}"></div><div id="vidmsg" class="hint"></div>
+        ${isVid(f) ? `<div class="v-stage video"><div id="vidslot" data-id="${f.id}" data-src="kvid://v/${f.id}?t=${encodeURIComponent(videoType(f.name))}"><div class="zoombox vidbox ${S.zoom.s > 1 ? 'zoomed' : ''}" id="zoombox"><div class="zoomwrap" id="zoomwrap" style="transform:translate(${S.zoom.x}px,${S.zoom.y}px) scale(${S.zoom.s})"></div></div>${vbarHtml()}</div><div id="vidmsg" class="hint"></div>
           ${v.i > 0 ? '<button class="v-nav l" data-action="viewer-prev" aria-label="Previous">‹</button>' : ''}
           ${v.i < v.ids.length - 1 ? '<button class="v-nav r" data-action="viewer-next" aria-label="Next">›</button>' : ''}
         </div>` : `<div class="v-stage">
@@ -3274,7 +3369,7 @@
       const player = document.getElementById('player');
       if (player && !e.shiftKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
         e.preventDefault();
-        player.currentTime = Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? 5 : -5));
+        player.currentTime = Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? 10 : -10));
         return;
       }
       if (player && e.shiftKey && /^Digit[023]$/.test(e.code)) {
@@ -3418,7 +3513,59 @@
     render();
   }
 
+  // Video keys, handled before the player's own (it would add its own jump on top): ← → = 10 s, ↑ ↓ = volume
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      const player = S.viewer && document.getElementById('player');
+      if (!player || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const tg = e.target;
+      if (tg && (/^(TEXTAREA|SELECT)$/.test(tg.tagName) || (tg.tagName === 'INPUT' && tg.type !== 'range'))) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const d = player.duration || Infinity;
+        player.currentTime = Math.min(d, Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? 10 : -10)));
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const up = e.key === 'ArrowUp';
+        if (up && player.muted) player.muted = false;
+        player.volume = Math.min(1, Math.max(0, Math.round((player.volume + (up ? 0.1 : -0.1)) * 10) / 10));
+        try { localStorage.setItem('vidVolume', String(player.volume)); } catch (err) {}
+        showVol(player);
+      }
+    },
+    true
+  );
+
+  let vpd = null;
+  let playTap = null;
+  document.addEventListener('pointerdown', (e) => { vpd = { x: e.clientX, y: e.clientY }; }, true);
+  document.addEventListener('input', (e) => {
+    if (!e.target || e.target.id !== 'vseek') return;
+    const pl = document.getElementById('player');
+    if (pl && pl.duration) {
+      S.seekAt = Date.now();
+      pl.currentTime = (Number(e.target.value) / 1000) * pl.duration;
+      syncVbar();
+    }
+  });
+  document.addEventListener('change', (e) => { if (e.target && e.target.id === 'vseek') e.target.blur(); });
   document.addEventListener('click', async (e) => {
+    const zb = e.target.closest && e.target.closest('#zoombox');
+    const vp = zb && document.getElementById('player');
+    if (vp && (!vpd || Math.hypot(e.clientX - vpd.x, e.clientY - vpd.y) < 5)) {
+      // wait a moment: a second click means "zoom", not "play, pause"
+      clearTimeout(playTap);
+      playTap = setTimeout(() => {
+        const pl = document.getElementById('player');
+        if (!pl) return;
+        if (pl.paused) pl.play().catch(() => {});
+        else pl.pause();
+      }, 220);
+      return;
+    }
     if (S.toolsOpen && !e.target.closest('.tools-pop, .tools-btn')) {
       S.toolsOpen = false; // click away closes the toolbar card
       if (!e.target.closest('[data-action]')) return render();
@@ -4157,6 +4304,16 @@
           toast('Export failed: ' + err.message, true);
         }
         return;
+      case 'vid-toggle': {
+        const pl = document.getElementById('player');
+        if (pl) { if (pl.paused) pl.play(); else pl.pause(); }
+        return;
+      }
+      case 'vid-mute': {
+        const pl = document.getElementById('player');
+        if (pl) { pl.muted = !pl.muted; showVol(pl); }
+        return;
+      }
       case 'toggle-topics':
         try { localStorage.setItem('topicsShut', topicsShut() ? '0' : '1'); } catch (e) {}
         return render();
@@ -4658,6 +4815,7 @@
   document.addEventListener('dblclick', (e) => {
     const box = e.target.closest && e.target.closest('#zoombox');
     if (!box) return;
+    clearTimeout(playTap);
     const r = box.getBoundingClientRect();
     zoomTo(S.zoom.s > 1 ? 1 : 2.5, e.clientX - r.left, e.clientY - r.top);
   });
