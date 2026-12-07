@@ -1,5 +1,9 @@
 # SmarTag — changes
 
+## 0.30.0
+- The Persian help (click SmarTag, top left) is rewritten in plain language: what the app is for, what each part of the screen does, the bottom row button by button, tagging, the star, pictures, videos, notes, search, arranging the library, and why your files stay untouched.
+- The help window reads better: gold headings, roomier lines, and the English shortcuts no longer squeezed into narrow columns.
+
 ## 0.29.0
 - Code check-up: no undefined names, no broken buttons, no unhandled calls between the window and the app; the kDrive and Google Drive write locks are proven by tests.
 - Fix: double-clicking a video to zoom no longer starts and stops it on the way (a single click still plays / pauses).
