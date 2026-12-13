@@ -36,9 +36,10 @@ function normalize(d) {
   for (const [fid, p] of Object.entries(pictures)) {
     const list = (Array.isArray(p.themes) ? p.themes : []).map(Number).filter((x) => ids.has(x));
     const note = typeof p.note === 'string' ? p.note : '';
-    if (list.length || note.trim() || p.star) {
+    if (list.length || note.trim() || p.star || p.ask) {
       clean[fid] = { themes: list, name: p.name || '', session: p.session || '' };
       if (p.star) clean[fid].star = true; // you marked this one important
+      if (p.ask) clean[fid].ask = true; // you marked this one as a question to clear up later
       if (Number(p.size) > 0) clean[fid].size = Number(p.size);
       if (p.path) clean[fid].path = String(p.path); // where the file lives: how it is found again on another drive
       if (p.prev) clean[fid].prev = String(p.prev); // the folder it was in before you renamed something
@@ -195,6 +196,29 @@ class ThemeStore {
     return !!(p && p.star);
   }
 
+  askOf(fileId) {
+    const p = this.data.pictures[fileId];
+    return !!(p && p.ask);
+  }
+
+  // files: [{ id, name, session, size }] — a question is a mark of your own, like important
+  setAsk(files, on) {
+    let changed = false;
+    for (const file of files) {
+      const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
+      if (!!cur.ask === !!on) continue;
+      cur.name = file.name || cur.name;
+      cur.session = file.session || cur.session;
+      if (file.size > 0) cur.size = file.size;
+      if (on) cur.ask = true;
+      else delete cur.ask;
+      this._keepOrDrop(file.id, cur);
+      changed = true;
+    }
+    if (changed) this.save();
+    return changed;
+  }
+
   // files: [{ id, name, session, size }] — important is a mark of your own, not a theme
   setStar(files, on) {
     let changed = false;
@@ -232,7 +256,7 @@ class ThemeStore {
   }
 
   _keepOrDrop(id, p) {
-    if (p.themes.length || (p.note && p.note.trim()) || p.star) this.data.pictures[id] = p;
+    if (p.themes.length || (p.note && p.note.trim()) || p.star || p.ask) this.data.pictures[id] = p;
     else delete this.data.pictures[id];
   }
 

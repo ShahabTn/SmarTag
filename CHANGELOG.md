@@ -1,5 +1,38 @@
 # SmarTag — changes
 
+## 0.34.1
+- The search button now shows its shortcut, ⌘K, to the left of the magnifier. The name and the button are a little tighter so both fit in the normal left column; on a very narrow column the name shortens with “…” instead of overlapping.
+
+## 0.34.0
+- The search is now a small button beside the SmarTag name (⌘K still works). The row at the top of every page is gone, so pictures and titles start higher.
+- The line under the name (the folder path) is gone, and the logo is one step smaller (60 → 52 px). The logo itself is unchanged.
+- In the bottom row of the left column, the ▦ filter symbol was replaced by Notes (with the note count on it). The ★ Important, ? Questions and ◌ Untagged pages, and the start page, are one ⌘K away, with their counts shown in the pop-up.
+- When the left column is folded away, the thin strip now has a search button and a Notes button above the » button.
+
+## 0.33.0
+- New search pop-up. The wide search bar at the top is now one small "Search ⌘K" button, which gives the page more room. Press ⌘K (or click the button) and type: themes, sessions, the ★ / ? / ◌ views, All notes and the start page are found as you type.
+- Everything the old bar did still works: "psp" or "psp + smt" gives a first row "Pictures with PSP + SMT"; a word that is no theme searches your notes and file names. Enter opens the highlighted row, ⇧Enter always searches the notes, Esc or ⌘K closes it.
+- The pop-up only finds and opens things: it never changes a tag, a note or a file.
+
+## 0.32.1
+- The logo dot is red while SmarTag is reading or saving, instead of blue: wait for green before you trust what is on screen. A failure now turns the tag itself red as well, so it can never be mistaken for loading.
+- The fold button is twice the width of the plain ones beside it.
+
+## 0.32.0
+- The bottom row of the left column went from nine things to six. The three counts (★ important, ? questions, ◌ untagged) are now one symbol: press it and a small card lets you pick one, with the count beside each. The symbol then wears that mark and colour, so you can see at a glance that the list is filtered.
+- The status light moved into the gold dot of the SmarTag logo: green saved · blue working · gold waiting · red something failed. Hovering it still tells the whole story.
+- The fold button is wider and easier to hit, and the gear is bigger inside the same box.
+- Chips layout only: a small "Find a tag…" box above the tags. Type a few letters or a number. Esc empties it, a second Esc closes the picture.
+
+## 0.31.0
+- The chips layout now lists the themes A to Z, and every theme keeps the number it already had. Typing a number still hits the same theme it always did, in every layout. The other three layouts keep your own order.
+- New: Q marks a picture or video as a question — something still unclear that you want to come back to. It works like ★ important and the two are independent.
+  - Q on a selection, or the small ? under the star on the picture.
+  - A blue ? chip on the picture and in its tag row.
+  - ? Questions in the topics row shows only the questions of that session.
+  - A ? count at the bottom left opens every question in the whole library.
+  - Both the English shortcuts and the Persian help list it.
+
 ## 0.30.0
 - The Persian help (click SmarTag, top left) is rewritten in plain language: what the app is for, what each part of the screen does, the bottom row button by button, tagging, the star, pictures, videos, notes, search, arranging the library, and why your files stay untouched.
 - The help window reads better: gold headings, roomier lines, and the English shortcuts no longer squeezed into narrow columns.

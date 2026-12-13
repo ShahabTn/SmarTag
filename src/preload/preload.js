@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('api', {
   setTheme: (categoryId, fileIds, on) => call('theme:set', { categoryId, fileIds, on }),
   setStar: (fileIds, on) => call('star:set', { fileIds, on }),
   setSessionStar: (id, on) => call('star:session', { id, on }),
+  setAsk: (fileIds, on) => call('ask:set', { fileIds, on }),
   setNote: (fileId, text) => call('note:set', { fileId, text }),
   setNoteNow: (fileId, text) => ipcRenderer.sendSync('note:setNow', { fileId, text }),
   setSessionNote: (id, text) => call('session:note', { id, text }),

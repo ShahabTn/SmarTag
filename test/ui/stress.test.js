@@ -20,6 +20,33 @@ const assert = require('assert');
   await page.click('[data-action=setup-save]');
   await page.waitForSelector('.home .stile');
   console.log('start page shown'.padEnd(36), Date.now() - t0, 'ms');
+  // the ★ / ? / ◌ views and the start page are reached through the search pop-up
+  const JUMP = { 'open-star': 'Important', 'open-ask': 'Questions', 'open-untagged': 'Untagged', 'filt-all': 'Start page' };
+  const jumpRow = (action) => `.jp-row:not(.is-q):has(.jp-t:text-is("${JUMP[action]}"))`;
+  const openJump = async (text) => {
+    if (!(await page.locator('#jumpInput').count())) await page.keyboard.press('Control+k');
+    await page.waitForSelector('#jumpInput');
+    await page.fill('#jumpInput', text);
+  };
+  const filt = async (action) => {
+    await openJump(JUMP[action]);
+    await page.click(jumpRow(action));
+    await page.waitForSelector('#jumpInput', { state: 'detached' });
+  };
+  const filtText = async (action) => {
+    await openJump(JUMP[action]);
+    const s = await page.textContent(jumpRow(action));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(80);
+    return s;
+  };
+  const search = async (text) => {
+    if (!(await page.locator('#jumpInput').count())) await page.keyboard.press('Control+k');
+    await page.waitForSelector('#jumpInput');
+    await page.fill('#jumpInput', text);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#jumpInput', { state: 'detached' });
+  };
   const time = async (label, fn, limit) => {
     const t = await page.evaluate(() => performance.now());
     await fn();
@@ -32,21 +59,21 @@ const assert = require('assert');
   await time('select a picture', () => page.click('.card .thumb >> nth=0', { position: { x: 20, y: 20 } }), 500);
   await time('tag (key 2)', () => page.keyboard.press('2'), 800);
   await page.waitForTimeout(700);
-  await time('open Untagged (~10,000)', () => page.click('.side [data-action=open-untagged]'), 1500);
+  await time('open Untagged (~10,000)', () => filt('open-untagged'), 1500);
   const total = await page.textContent('#moreSentinel');
   await time('select all (⌘A)', () => page.keyboard.press('Control+a'), 1500);
   const selText = (await page.textContent('.toolbar')).replace(/\s+/g, ' ');
   console.log('   ', total.trim(), '|', (selText.match(/\d+ items selected/) || ['?'])[0]);
   await time('tag ALL with key 3', () => page.keyboard.press('3'), 3000);
   await page.waitForTimeout(1500);
-  const nowUntagged = ((await page.textContent('.side [data-action=open-untagged]').catch(() => '?')) || '?').replace(/[^\d?]/g, '');
+  const nowUntagged = ((await filtText('open-untagged').catch(() => '?')) || '?').replace(/[^\d?]/g, '');
   console.log('    Untagged count after tagging all:', nowUntagged);
   await time('undo (⌘Z + Enter)', async () => { await page.keyboard.press('Control+z'); await page.keyboard.press('Enter'); }, 3000);
   await page.waitForTimeout(1500);
-  const backCount = (await page.textContent('.side [data-action=open-untagged]')).replace(/\D/g, '');
+  const backCount = (await filtText('open-untagged')).replace(/\D/g, '');
   console.log('    Untagged after undo:', backCount);
   assert.strictEqual(backCount, total.match(/of (\d+)/)[1], 'undo brings every picture back to Untagged');
-  await time('open theme view (search)', async () => { await page.fill('#search', 'psp'); await page.keyboard.press('Enter'); }, 2000);
+  await time('open theme view (search)', async () => { await search('psp'); }, 2000);
   for (let i = 0; i < 8; i++) { await page.evaluate(() => (document.getElementById('content').scrollTop = 1e9)); await page.waitForTimeout(120); }
   console.log('    cards after scrolling theme view:', await page.locator('.card').count());
   await time('open large view', () => page.click('.card .fname >> nth=0'), 800);
@@ -58,7 +85,7 @@ const assert = require('assert');
   await time('all notes view', () => page.click('[data-action=open-notes]'), 1500);
 
   // closing the large view returns to the same place in a long list
-  await page.click('.side [data-action=open-untagged]');
+  await filt('open-untagged');
   await page.waitForSelector('.card');
   for (let i = 0; i < 3; i++) { await page.evaluate(() => (document.getElementById('content').scrollTop = 1e9)); await page.waitForTimeout(150); }
   await page.evaluate(() => (document.getElementById('content').scrollTop = 5000));

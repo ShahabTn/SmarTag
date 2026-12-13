@@ -49,13 +49,14 @@
   const sessNotes = {};
   const snap = () => ({
     roots: [{ id: 100, name: '01_Pictures (1-30)' }, { id: 500, name: '02_Videos' }],
-    sessions: sessions.map((s) => Object.assign({}, s, { count: files[s.id].length, videos: files[s.id].filter((f) => f.kind === 'video').length, note: sessNotes[s.id] || '', stars: files[s.id].filter((f) => stars.has(f.id)).length })),
-    files: JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(files).map(([k, l]) => [k, l.map((f) => Object.assign({}, f, { note: notes[f.id] || '', star: stars.has(f.id) }))])))),
+    sessions: sessions.map((s) => Object.assign({}, s, { count: files[s.id].length, videos: files[s.id].filter((f) => f.kind === 'video').length, note: sessNotes[s.id] || '', stars: files[s.id].filter((f) => stars.has(f.id)).length, asks: files[s.id].filter((f) => asks.has(f.id)).length })),
+    files: JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(files).map(([k, l]) => [k, l.map((f) => Object.assign({}, f, { note: notes[f.id] || '', star: stars.has(f.id), ask: asks.has(f.id) }))])))),
     categories: JSON.parse(JSON.stringify(cats)),
     palette: JSON.parse(JSON.stringify(palette)),
     updatedAt: Date.now(),
   });
   const stars = new Set();
+  const asks = new Set();
   const each = (ids, fn) => Object.values(files).forEach((l) => l.forEach((f) => ids.includes(f.id) && fn(f)));
   let progressCb = () => {};
   let cmpCb = () => {};
@@ -130,6 +131,12 @@
       window.__calls.push(['setStar', ids.slice(), on]);
       await wait(20);
       ids.forEach((id) => (on ? stars.add(id) : stars.delete(id)));
+      return snap();
+    },
+    setAsk: async (ids, on) => {
+      window.__calls.push(['setAsk', ids.slice(), on]);
+      await wait(20);
+      ids.forEach((id) => (on ? asks.add(id) : asks.delete(id)));
       return snap();
     },
     setSessionStar: async (id, on) => (window.__calls.push(['setSessionStar', id, on]), snap()),

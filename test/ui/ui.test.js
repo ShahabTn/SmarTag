@@ -18,6 +18,34 @@ const assert = require('assert');
   };
   // open a session the way a person does: unfold its group if needed, then click it
   // the lock, the layout buttons and + New / Edit sit in a card that the tag symbol opens
+  // the three filters sit behind one symbol in the bottom row
+  // the ★ / ? / ◌ views and the start page are reached through the search pop-up
+  const JUMP = { 'open-star': 'Important', 'open-ask': 'Questions', 'open-untagged': 'Untagged', 'filt-all': 'Start page' };
+  const jumpRow = (action) => `.jp-row:not(.is-q):has(.jp-t:text-is("${JUMP[action]}"))`;
+  const openJump = async (text) => {
+    if (!(await page.locator('#jumpInput').count())) await page.keyboard.press('Control+k');
+    await page.waitForSelector('#jumpInput');
+    await page.fill('#jumpInput', text);
+  };
+  const filt = async (action) => {
+    await openJump(JUMP[action]);
+    await page.click(jumpRow(action));
+    await page.waitForSelector('#jumpInput', { state: 'detached' });
+  };
+  const filtText = async (action) => {
+    await openJump(JUMP[action]);
+    const s = await page.textContent(jumpRow(action));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(80);
+    return s;
+  };
+  const search = async (text) => {
+    if (!(await page.locator('#jumpInput').count())) await page.keyboard.press('Control+k');
+    await page.waitForSelector('#jumpInput');
+    await page.fill('#jumpInput', text);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#jumpInput', { state: 'detached' });
+  };
   const tools = async () => {
     if (!(await page.locator('.tools-pop').count())) await page.click('.tools-btn');
     await page.waitForSelector('.tools-pop');
@@ -134,14 +162,14 @@ const assert = require('assert');
   await page.keyboard.press('i');
   await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setStar'));
   await page.waitForSelector('.card .starb.on');
-  await page.waitForSelector('.side .fpill:has(.fp-ic)[data-action=open-star]');
+  assert.notStrictEqual((await filtText('open-star')).replace(/\D/g, ''), '0', 'the search pop-up counts the important ones');
   assert.ok(await page.locator('.side .nav.sess .st-star').count(), 'the folder shows how many are important');
-  await page.click('[data-action=open-star]');
+  await filt('open-star');
   await page.waitForSelector('h1:has-text("Important")');
   assert.strictEqual(await page.locator('.card').count(), 1, 'only the important one is listed');
   await page.click('.card .starb.on');
   await page.waitForTimeout(400);
-  assert.strictEqual(await page.locator('.side [data-action=open-star]').count(), 0, 'unmarking empties the list');
+  assert.strictEqual((await filtText('open-star')).replace(/\D/g, ''), '0', 'unmarking brings the count back to 0');
   // inside a session: a yellow ★ chip before the tags, and ★ Important in the topics row filters
   await openSession('07_260530');
   await page.locator('.card .thumb').nth(1).click();
@@ -163,6 +191,31 @@ const assert = require('assert');
   await page.click('[data-action=only-star]');
   await page.waitForTimeout(200);
   assert.strictEqual(await page.locator('.card').count(), all9, 'and all again');
+  // ? question: the q key, its own blue mark, its own row on the left and its own filter
+  await page.keyboard.press('Escape'); // a click adds to the selection, so start empty
+  await page.waitForTimeout(250);
+  await page.locator('.card .thumb').nth(2).click();
+  await page.keyboard.press('q');
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setAsk'));
+  await page.waitForSelector('.card .askb.on');
+  await page.waitForSelector('.card .chip-ask-on');
+  assert.notStrictEqual((await filtText('open-ask')).replace(/\D/g, ''), '0', 'the search pop-up counts the questions');
+  assert.ok(await page.locator('.chips .chip-ask').count(), 'the topics row offers ? Questions');
+  await page.screenshot({ path: shots + '/45-question.png', clip: { x: 0, y: 0, width: 1440, height: 560 } });
+  await page.click('[data-action=only-ask]');
+  await page.waitForTimeout(200);
+  assert.strictEqual(await page.locator('.card').count(), 1, 'only the question is shown');
+  await page.click('[data-action=only-ask]');
+  await page.waitForTimeout(200);
+  assert.strictEqual(await page.locator('.card').count(), all9, 'and all again');
+  await filt('open-ask');
+  await page.waitForSelector('h1:has-text("Questions")');
+  assert.strictEqual(await page.locator('.card').count(), 1, 'the ? page lists it');
+  assert.ok(await page.locator('.card .starb').count(), 'a picture can be important and a question at the same time');
+  await page.click('.card .askb.on');
+  await page.waitForTimeout(400);
+  assert.strictEqual((await filtText('open-ask')).replace(/\D/g, ''), '0', 'unmarking brings the ? count back to 0');
+  await openSession('07_260530');
   // unmark them so the rest of the run is as before
   await page.locator('.card .starb.on').nth(0).click();
   await page.waitForTimeout(300);
@@ -198,7 +251,7 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.card.sel').count(), 4);
   await page.keyboard.press('2'); // PSP
   await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setTheme'));
-  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
+  await page.waitForFunction(() => !document.getElementById('brandLogo') || !document.getElementById('brandLogo').classList.contains('st-busy'));
   const call = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').pop());
   assert.strictEqual(call[1], 3);
   assert.strictEqual(call[3], true);
@@ -210,29 +263,30 @@ const assert = require('assert');
   const call2 = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').pop());
   assert.strictEqual(call2[3], false);
   assert.strictEqual(call2[2].length, 4);
-  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
+  await page.waitForFunction(() => !document.getElementById('brandLogo') || !document.getElementById('brandLogo').classList.contains('st-busy'));
   await page.keyboard.press('2');
   await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'setTheme').length === 3);
-  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
+  await page.waitForFunction(() => !document.getElementById('brandLogo') || !document.getElementById('brandLogo').classList.contains('st-busy'));
   await page.keyboard.press('Escape');
   assert.strictEqual(await page.locator('.card.sel').count(), 0);
 
   // --- search by theme across sessions ---
-  await page.fill('#search', 'psp');
+  assert.strictEqual(await page.locator('#search').count(), 0, 'the old search bar is gone');
+  await search('psp');
   await page.waitForSelector('.group-head');
   assert.match(await page.textContent('h1'), /PSP/);
   const groups = await page.locator('.group-head').count();
   assert.ok(groups >= 2, 'PSP pictures from several sessions');
-  assert.strictEqual(await page.inputValue('#search'), 'psp', 'search text kept while typing');
+  assert.strictEqual(await page.locator('#jumpInput').count(), 0, 'pop-up closes after Enter');
   await page.screenshot({ path: shots + '/3-search-psp.png' });
 
   // combine themes
-  await page.fill('#search', 'psp + smt');
+  await search('psp + smt');
   await page.waitForTimeout(50);
   assert.match(await page.textContent('h1'), /PSP.*SMT/);
 
   // --- viewer ---
-  await page.fill('#search', 'psp');
+  await search('psp');
   await page.locator('.card .fname').first().click();
   await page.waitForSelector('.viewer');
   assert.match(await page.textContent('.v-top'), /1 of/);
@@ -241,6 +295,30 @@ const assert = require('assert');
   await page.keyboard.press('1'); // SMT on this picture
   await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'setTheme').length === 4);
   await page.waitForSelector('.v-side .tb:not([disabled])');
+  // in the viewer the chips read A-Z, and each badge still shows that theme's own number
+  // chips layout only: a box to find a tag among all of them
+  assert.ok(await page.locator('.v-side .tbfind').count(), 'the find box is there in the chips layout');
+  const allTb = await page.locator('.v-themes .tb').count();
+  await page.fill('.v-side .tbfind', 'smt');
+  await page.waitForTimeout(150);
+  const someTb = await page.locator('.v-themes .tb').count();
+  assert.ok(someTb > 0 && someTb < allTb, 'typing narrows the tags down');
+  assert.ok((await page.textContent('.v-themes')).toLowerCase().includes('smt'), 'and keeps the ones that match');
+  await page.click('.tbfind-x');
+  await page.waitForTimeout(150);
+  assert.strictEqual(await page.locator('.v-themes .tb').count(), allTb, 'the x brings them all back');
+  await page.fill('.v-side .tbfind', 'fvg');
+  await page.waitForTimeout(120);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  assert.strictEqual(await page.inputValue('.v-side .tbfind'), '', 'Escape empties the box');
+  assert.ok(await page.locator('.viewer').count(), 'and leaves the picture open');
+  const tbs = await page.evaluate(() => [...document.querySelectorAll('.v-themes.tb-chips .tb')].map((b) => [b.querySelector('.k').textContent.trim(), b.textContent.replace(/^\s*\d+\s*/, '').trim()]));
+  if (tbs.length) {
+    const vNames = tbs.map((x) => x[1]);
+    assert.deepStrictEqual(vNames, vNames.slice().sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })), 'viewer chips are A to Z');
+    assert.notDeepStrictEqual(tbs.map((x) => x[0]), tbs.map((_, i) => String(i + 1)), 'the badges are the real numbers, not 1,2,3 down the list');
+  }
   await page.screenshot({ path: shots + '/4-viewer.png' });
   await page.keyboard.press('Escape');
   assert.strictEqual(await page.locator('.viewer').count(), 0);
@@ -325,6 +403,17 @@ const assert = require('assert');
   assert.ok(pos[half][0] > pos[0][0] && pos[half][1] === pos[0][1], 'next column starts at the top');
   await tools();
   await page.click('.side [data-action=set-layout][data-layout=chips]');
+  // chips read A-Z, and every theme keeps the number it already had
+  assert.strictEqual(await page.locator('.tbfind').count(), 0, 'no find box in the left column');
+  const names = await page.evaluate(() => [...document.querySelectorAll('.side-themes .nav .grow')].map((e) => e.textContent.trim()));
+  const sorted = names.slice().sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+  assert.deepStrictEqual(names, sorted, 'the chips layout lists the themes A to Z');
+  await tools();
+  await page.click('.side [data-action=set-layout][data-layout=cols]');
+  const colNames = await page.evaluate(() => [...document.querySelectorAll('.side-themes .nav .grow')].map((e) => e.textContent.trim()));
+  assert.notDeepStrictEqual(colNames, sorted, 'the other layouts keep your own order');
+  await tools();
+  await page.click('.side [data-action=set-layout][data-layout=chips]');
   const lastCall = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').pop());
   const nCalls = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'setTheme').length);
   let before = await nCalls();
@@ -332,7 +421,7 @@ const assert = require('assert');
   await page.keyboard.press('2');
   await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
   assert.strictEqual((await lastCall())[1], ids['Theme 12'], '1 then 2 = theme 12');
-  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
+  await page.waitForFunction(() => !document.getElementById('brandLogo') || !document.getElementById('brandLogo').classList.contains('st-busy'));
   // "1" alone waits, then applies theme 1
   before = await nCalls();
   await page.keyboard.press('1');
@@ -341,13 +430,13 @@ const assert = require('assert');
   await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before);
   assert.strictEqual((await lastCall())[1], ids['SMT divergence'], '1 alone = theme 1 after a short wait');
   assert.strictEqual(await page.locator('#keybox').count(), 0);
-  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
+  await page.waitForFunction(() => !document.getElementById('brandLogo') || !document.getElementById('brandLogo').classList.contains('st-busy'));
   // "5" cannot start a two-digit number with 13 themes -> applied at once
   before = await nCalls();
   await page.keyboard.press('5');
   await page.waitForFunction((b) => window.__calls.filter((c) => c[0] === 'setTheme').length > b, before, { timeout: 300 });
   assert.strictEqual((await lastCall())[1], ids['Theme 5']);
-  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
+  await page.waitForFunction(() => !document.getElementById('brandLogo') || !document.getElementById('brandLogo').classList.contains('st-busy'));
   // T = find by name
   await page.keyboard.press('t');
   await page.waitForSelector('#pickerInput');
@@ -374,7 +463,7 @@ const assert = require('assert');
   const undoCall = await lastCall();
   assert.strictEqual(undoCall[1], ids['Daily profile']);
   assert.strictEqual(undoCall[3], false, 'undo removes what was just added');
-  await page.waitForFunction(() => !document.getElementById('footDot') || !document.getElementById('footDot').classList.contains('busy'));
+  await page.waitForFunction(() => !document.getElementById('brandLogo') || !document.getElementById('brandLogo').classList.contains('st-busy'));
 
   // --- hidden tag bar still allows keys, and shows Undo ---
 
@@ -507,10 +596,9 @@ const assert = require('assert');
   await page.screenshot({ path: shots + '/15-all-notes.png' });
 
   // --- search in notes ---
-  await page.fill('#search', 'explained');
+  await search('explained');
   await page.waitForSelector('h1:has-text("in notes")');
   assert.strictEqual(await page.locator('.card').count(), 1);
-  await page.fill('#search', '');
 
   // --- the left column keeps its scroll position when the window is redrawn ---
   await page.setViewportSize({ width: 1440, height: 520 });
@@ -531,18 +619,18 @@ const assert = require('assert');
   await page.evaluate(async () => { for (let i = 0; i < 40; i++) { window.__emitProgress && window.__emitProgress({ step: 'pictures', name: 'x' + i, done: i, total: 40 }); await new Promise((r) => setTimeout(r, 10)); } });
   assert.ok((await page.evaluate(() => window.__renders)) < 8, 'progress does not redraw 40 times');
   // while it reads, the dot is blue and a line says what it reads
-  assert.ok(await page.locator('#footDot.busy').count(), 'a busy dot while reading');
+  assert.ok(await page.locator('#brandLogo.st-busy').count(), 'a busy dot while reading');
   assert.match(await page.textContent('#footMsg'), /Reading/, 'with the line that says what');
   await page.evaluate(() => window.__emitProgress({ step: 'done' }));
-  await page.waitForFunction(() => document.getElementById('footDot').classList.contains('ok'));
+  await page.waitForFunction(() => document.getElementById('brandLogo').classList.contains('st-ok'));
   // a problem is never hidden in a tooltip: red dot and the words above the row
   await page.evaluate(() => window.__emitSync({ state: 'error', text: 'Could not reach kDrive — will try again' }));
-  await page.waitForFunction(() => document.getElementById('footDot').classList.contains('err'));
+  await page.waitForFunction(() => document.getElementById('brandLogo').classList.contains('st-err'));
   assert.match(await page.textContent('#footMsg'), /Could not reach kDrive/);
   assert.ok(await page.locator('#footMsg.on').count(), 'the line is shown');
   await page.locator('.side-foot').screenshot({ path: shots + '/42-foot-error.png' });
   await page.evaluate(() => window.__emitSync({ state: 'ok', text: 'Themes saved in kDrive' }));
-  await page.waitForFunction(() => document.getElementById('footDot').classList.contains('ok'));
+  await page.waitForFunction(() => document.getElementById('brandLogo').classList.contains('st-ok'));
   assert.strictEqual(await page.locator('#footMsg.on').count(), 0, 'gone again when all is saved');
   await page.screenshot({ path: shots + '/34-scrollbar.png', clip: { x: 0, y: 0, width: 300, height: 520 } });
   assert.strictEqual(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
@@ -593,16 +681,89 @@ const assert = require('assert');
   // start page tile shows the first line; search finds it; All notes lists it
   await page.click('.side .brand', { position: { x: 30, y: 30 } });
   await page.waitForSelector('.stile:has-text("03_260216") .st-note:has-text("London liquidity sweeps")');
-  await page.fill('#search', 'homework');
+  await search('homework');
   await page.waitForSelector('.snote-hit:has-text("03_260216")');
-  await page.fill('#search', '');
   await page.click('[data-action=open-notes]');
   await page.waitForSelector('.snote-hit:has-text("London liquidity sweeps")');
   await openSession('03_260216');
 
   // the themes and Untagged stay at the bottom, out of the scrolling list
-  assert.ok(await page.locator('.side .side-foot [data-action=open-untagged]').count(), 'Untagged sits in the bottom row');
+  assert.ok(await page.locator('.side .side-foot .notes-fbtn').count(), 'Notes sits in the bottom row');
+  assert.strictEqual(await page.locator('.filt-btn, .filt-pop').count(), 0, 'the old filter symbol is gone');
+  assert.strictEqual(await page.locator('.search-row, #search').count(), 0, 'and so is the top row with the wide search bar');
+  assert.ok(await page.locator('.brand .brand-search').count(), 'a small search button sits beside the name');
+  assert.strictEqual(await page.locator('.brand-txt > span').count(), 0, 'no line under the name');
+  assert.strictEqual((await page.textContent('.brand .brand-search')).trim(), '⌘K', 'the shortcut is written beside the magnifier');
+  assert.ok(await page.evaluate(() => { const b = document.querySelector('.brand'); return b.scrollWidth <= b.clientWidth + 1 && document.querySelector('.brand-txt b').getBoundingClientRect().right <= document.querySelector('.brand-search').getBoundingClientRect().left; }), 'name and search button fit in one row without overlapping');
+  assert.strictEqual(await page.evaluate(() => Math.round(document.querySelector('.brand .brand-logo').getBoundingClientRect().width)), 52, 'the logo is one step smaller');
+  await page.locator('.side-foot').screenshot({ path: shots + '/46-foot.png' });
+  await page.locator('.brand').screenshot({ path: shots + '/48-brand.png' });
+  assert.ok(await page.evaluate(() => { const r = document.querySelector('.foot-row.one'); return r.scrollWidth <= r.clientWidth + 1; }), 'the bottom row still fits with no squeezing');
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll('.foot-row.one > *')].every((e) => e.getBoundingClientRect().width > 20)), 'and nothing got squashed to nothing');
+  // reading or saving paints the logo dot red, a failure paints the tag red too
+  await page.evaluate(() => document.getElementById('brandLogo').setAttribute('class', 'logo brand-logo st-busy'));
+  await page.locator('.brand').screenshot({ path: shots + '/49-brand-busy.png' });
+  await page.evaluate(() => document.getElementById('brandLogo').setAttribute('class', 'logo brand-logo st-err'));
+  await page.locator('.brand').screenshot({ path: shots + '/50-brand-err.png' });
+  assert.ok(await page.evaluate(() => getComputedStyle(document.querySelector('#brandLogo .logo-tag')).stroke !== 'rgb(244, 238, 223)'), 'a failure also reddens the tag');
+  await page.evaluate(() => document.getElementById('brandLogo').setAttribute('class', 'logo brand-logo st-ok'));
+
+  // --- search pop-up (⌘K) ---
+  await page.click('[data-action=open-jump]');
+  await page.waitForSelector('.jump #jumpInput');
+  assert.ok(await page.evaluate(() => document.activeElement && document.activeElement.id === 'jumpInput'), 'the box is ready to type');
+  assert.ok((await page.locator('.jp-gh').allTextContents()).join(',').match(/THEMES.*SESSIONS.*VIEWS/i), 'themes, sessions and views, in that order');
+  await page.locator('.jump').screenshot({ path: shots + '/51-jump-empty.png' });
+  await page.fill('#jumpInput', 'psp + smt');
+  await page.waitForSelector('.jp-row.is-q');
+  assert.match(await page.textContent('.jp-row.is-q'), /Pictures with PSP \+ SMT/, 'a combined theme search is the first row');
+  assert.ok((await page.locator('.jp-row.is-q').count()) === 2, 'and a notes search row comes last');
+  assert.match(await page.locator('.jp-row').last().textContent(), /Notes containing/, 'the notes row is the last one');
+  await page.locator('.jump').screenshot({ path: shots + '/52-jump-psp-smt.png' });
+  await page.fill('#jumpInput', 'london');
+  assert.match(await page.textContent('.jp-row.sel'), /Notes containing/, 'a word that is no theme goes to notes');
+  await page.fill('#jumpInput', 'zzzzqq');
+  assert.match(await page.textContent('.jp-list'), /Nothing found|Notes containing/);
+  await page.fill('#jumpInput', '03_');
+  assert.ok(await page.locator('.jp-row:has-text("03_260216")').count(), 'sessions are found by name');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  assert.ok(await page.locator('.jp-row.sel').count() === 1, 'arrow keys keep exactly one row selected');
+  await page.keyboard.press('Escape');
+  assert.strictEqual(await page.locator('.jump').count(), 0, 'Esc closes the pop-up');
+  await page.keyboard.press('Control+k');
+  await page.waitForSelector('.jump');
+  await page.keyboard.press('Control+k');
+  assert.strictEqual(await page.locator('.jump').count(), 0, 'the shortcut also closes it');
+  await page.keyboard.press('Control+k');
+  await page.fill('#jumpInput', 'important');
+  assert.match(await page.textContent('.jp-row.sel'), /Important/, 'Enter would open the view, not a notes search');
+  await page.click('.jp-row:not(.is-q):has-text("Important")');
+  await page.waitForSelector('.jump', { state: 'detached' });
+  assert.match(await page.textContent('h1'), /Important|★/, 'a view row opens that view');
+  await page.keyboard.press('Control+k');
+  await page.fill('#jumpInput', '03_26');
+  await page.click('.jp-row:has-text("03_260216")');
+  await page.waitForSelector('h1:has-text("03_260216")');
+  await page.keyboard.press('Control+k');
+  await page.fill('#jumpInput', 'start');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.home');
+  await page.click('.jump-back', { force: true }).catch(() => {});
   assert.strictEqual(await page.locator('.side-scroll [data-action=open-untagged]').count(), 0, 'and not in the scrolling part');
+  // Notes in the bottom row opens the notes page and wears the gold border while you are there
+  await page.click('.notes-fbtn');
+  await page.waitForSelector('.notes-fbtn.on');
+  await page.click('.notes-fbtn');
+  assert.strictEqual(await page.locator('.notes-fbtn.on').count(), 0, 'pressing it again leaves the notes page');
+  await filt('open-untagged');
+  await filt('filt-all');
+  // the light is the gold dot of the logo
+  assert.strictEqual(await page.locator('#footDot').count(), 0, 'no separate dot in the row any more');
+  assert.ok(await page.locator('#brandLogo .logo-dot').count(), 'the logo carries it');
+  // easier to hit
+  assert.ok(await page.evaluate(() => { const w = (s) => document.querySelector(s).getBoundingClientRect().width; return Math.abs(w('[data-action=fold-themes]') - 2 * w('[data-action=refresh]')) < 2; }), 'the fold button is twice the width of a plain one');
+  assert.ok(await page.evaluate(() => +document.querySelector('[data-action=open-settings] svg').getAttribute('width') >= 17), 'a bigger gear in the same box');
   // the toolbar is a card that the tag symbol opens: closed it takes no room
   assert.strictEqual(await page.locator('.side .tools-pop').count(), 0, 'closed by default');
   assert.strictEqual(await page.locator('.side .sec-head [data-action=open-manage]').count(), 0, 'no toolbar row in the column any more');
@@ -612,7 +773,7 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.tools-pop [data-action=set-layout]').count(), 3, 'the layouts too');
   assert.strictEqual(await page.locator('.tools-pop [data-action=fold-themes]').count(), 0, 'the fold button lives in the bottom row now');
   assert.ok(await page.locator('.side-foot .foot-row [data-action=fold-themes]').count(), 'between the tag symbol and the dot');
-  assert.ok(await page.evaluate(() => { const r = document.querySelector('.foot-row'); const k = [...r.children].map((e) => e.className + e.dataset.action); const i = k.findIndex((x) => x.includes('toggle-tools')); return k[i + 1].includes('fold-themes') && k[i + 2].includes('fdot'); }), 'order: tag symbol, fold, dot');
+  assert.ok(await page.evaluate(() => { const r = document.querySelector('.foot-row'); const k = [...r.children].map((e) => e.className + e.dataset.action); const i = k.findIndex((x) => x.includes('open-notes')); return k[i + 1].includes('toggle-tools') && k[i + 2].includes('fold-themes'); }), 'order: notes, tag symbol, fold');
   assert.ok(await page.locator('.tools-pop [data-action=open-manage]').count(), 'and + New / Edit');
   await page.locator('.tools-pop').screenshot({ path: shots + '/43-tools-card.png' });
   await page.click('.tools-pop .lock-btn');
@@ -642,8 +803,8 @@ const assert = require('assert');
   // the whole bottom is ONE row: pills, dot, refresh, gear, fold
   const rowTops = await page.$$eval('.side-foot .foot-row.one > *', (els) => els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
   assert.ok(rowTops.length >= 5 && rowTops.every((y) => Math.abs(y - rowTops[0]) <= 4), `one row (${rowTops})`);
-  assert.ok(await page.locator('#footDot').count(), 'the status is a dot');
-  assert.match(await page.getAttribute('#footDot', 'title'), /Themes saved in kDrive/, 'the dot tells the whole story on hover');
+  assert.ok(await page.locator('#brandLogo .logo-dot').count(), 'the status is the dot in the logo');
+  assert.match(await page.textContent('#brandLogo title'), /Themes saved in kDrive/, 'the dot tells the whole story on hover');
   assert.ok(await page.locator('.side-foot [data-action=open-settings] svg').count(), 'Settings is a gear');
   // the shortcut page knows the new key
   await page.keyboard.press('?');
@@ -865,7 +1026,7 @@ const assert = require('assert');
   await page.waitForSelector('aside.side');
 
   // --- untagged + settings ---
-  await page.click('[data-action=open-untagged]');
+  await filt('open-untagged');
   await page.waitForSelector('.group-head');
   await page.click('[data-action=open-settings]');
   await page.waitForSelector('text=Your folders');

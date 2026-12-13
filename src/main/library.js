@@ -64,7 +64,7 @@ class Library {
     for (const [sid, list] of Object.entries(this.data.files)) {
       files[sid] = list.map((f) => {
         const id = this.matchByName ? this.store.resolveId(this._key(f, names.get(sid) || '')) : f.id;
-        return Object.assign({}, f, { kind: f.kind || 'image', categories: this.store.tagsOf(id), note: this.store.noteOf(id), star: this.store.starOf(id) });
+        return Object.assign({}, f, { kind: f.kind || 'image', categories: this.store.tagsOf(id), note: this.store.noteOf(id), star: this.store.starOf(id), ask: this.store.askOf(id) });
       });
     }
     return {
@@ -77,6 +77,7 @@ class Library {
           note: this.store.sessionNote(s),
           star: this.store.sessionStar(s),
           stars: list.filter((f) => this.store.starOf(this.matchByName ? this.store.resolveId(this._key(f, s.name)) : f.id)).length,
+          asks: list.filter((f) => this.store.askOf(this.matchByName ? this.store.resolveId(this._key(f, s.name)) : f.id)).length,
         });
       }),
       files,
@@ -215,6 +216,13 @@ class Library {
     const files = this._files(fileIds);
     if (!files.length) throw new Error('File not found');
     this.store.setStar(files, on);
+    return this.snapshot();
+  }
+
+  setAsk(fileIds, on) {
+    const files = this._files(fileIds);
+    if (!files.length) throw new Error('File not found');
+    this.store.setAsk(files, on);
     return this.snapshot();
   }
 

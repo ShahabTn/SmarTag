@@ -205,3 +205,25 @@ const { RemoteSync } = require('../src/main/sync');
   assert.strictEqual(mkStore().sessionStar({ id: 3, name: '01_260103' }), true, 'a whole folder can be important too');
   console.log('important mark — ok');
 }
+
+// ? question: a second mark of your own, side by side with ★ important
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartag-ask-'));
+  const mkStore = () => new ThemeStore({ file: path.join(dir, 'themes.json'), backupDir: path.join(dir, 'Backups') }).load();
+  const st = mkStore();
+  st.create('PSP', '#f5b942');
+  const f = { id: 9, name: '0102.png', session: '01_260103' };
+  assert.strictEqual(st.askOf(9), false);
+  st.setAsk([f], true);
+  assert.strictEqual(st.askOf(9), true);
+  assert.deepStrictEqual(st.tagsOf(9), [], 'a question is not a theme');
+  assert.strictEqual(st.starOf(9), false, 'and not the star either');
+  assert.strictEqual(mkStore().askOf(9), true, 'it survives a restart');
+  st.setStar([f], true);
+  assert.ok(mkStore().askOf(9) && mkStore().starOf(9), 'one picture can be both');
+  st.setStar([f], false);
+  assert.strictEqual(mkStore().askOf(9), true, 'removing the star keeps the question');
+  st.setAsk([f], false);
+  assert.strictEqual(mkStore().data.pictures[9], undefined, 'unmarking leaves nothing behind');
+  console.log('question mark — ok');
+}

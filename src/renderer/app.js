@@ -11,7 +11,9 @@
     mode: 'loading', // loading | setup | app
     status: null,
     snap: { sessions: [], files: {}, categories: [] },
-    view: 'home', // home | session | theme | untagged | star | manage | settings
+    view: 'home', // home | session | theme | untagged | star | ask | manage | settings
+    onlyStar: false, // inside a session: show only the important ones
+    onlyAsk: false, //  "     "      "  : show only the questions
     sid: null,
     tids: [],
     sel: new Set(),
@@ -130,6 +132,16 @@
   };
   const cats = () => S.snap.categories || [];
   const visCats = () => cats().filter(isVisible);
+  // the number of a theme is its place in the list, and it never moves.
+  // the chips layout puts the names in A-Z order so the eye finds them, the number rides along.
+  const byName = (a, b) => String(a.c.name).localeCompare(String(b.c.name), undefined, { sensitivity: 'base', numeric: true });
+  function catsInView(find) {
+    const list = visCats().map((c, i) => ({ c, n: i + 1 }));
+    if (themeLayout() !== 'chips') return list;
+    const q = String(find || '').trim().toLowerCase();
+    const out = q ? list.filter((x) => String(x.c.name).toLowerCase().includes(q) || String(x.n) === q) : list;
+    return out.slice().sort(byName);
+  }
   const cat = (id) => cats().find((c) => c.id === id);
   const session = (id) => S.snap.sessions.find((s) => s.id === id);
   const chipStyle = (c) => `background:${c.color}24;color:${c.color};border:1px solid ${c.color}55`;
@@ -210,6 +222,14 @@
     let n = 0;
     byId.forEach(({ f }) => {
       if (f.star) n++;
+    });
+    return n;
+  }
+  // one symbol in place of the three counts: it wears whatever you are looking at
+  function askCount() {
+    let n = 0;
+    byId.forEach(({ f }) => {
+      if (f.ask) n++;
     });
     return n;
   }
@@ -643,9 +663,9 @@
 
   function renderApp() {
     if (sideHidden()) {
-      return `<div class="app"><div class="side-rail"><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
+      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
   }
 
   function statusText() {
@@ -661,6 +681,10 @@
   }
 
   // the status dot: green all saved, blue busy, amber waiting, red a problem
+  // the gold dot of the logo is the light: green saved, blue working, gold waiting, red failed
+  function brandLogo() {
+    return `<svg class="logo brand-logo st-${footState()}" id="brandLogo" viewBox="0 0 120 120" role="img" aria-label="${esc(footFull())}"><title>${esc(footFull())}</title><rect x="1" y="1" width="118" height="118" rx="26" fill="#0C0E12" stroke="#3a3f49" stroke-width="2"/><g transform="translate(60 60) scale(1.42) translate(-60 -58)"><path class="logo-tag" d="M62 28H90V56L58 88L30 60Z" fill="none" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle class="logo-dot" cx="74" cy="44" r="8"/></g></svg>`;
+  }
   function footState() {
     if ((S.sync && S.sync.state === 'error') || (S.gsync && S.gsync.state === 'error')) return 'err';
     if (S.progress || S.busy || S.queue > 0) return 'busy';
@@ -682,11 +706,12 @@
     return String(bad || '').replace(/^[✓↑↻!]\s*/, '');
   }
   function updateFoot() {
-    const dot = document.getElementById('footDot');
+    const dot = document.getElementById('brandLogo');
     const msg = document.getElementById('footMsg');
     if (!dot || !msg) return;
-    dot.className = 'fdot ' + footState();
-    dot.title = footFull();
+    dot.setAttribute('class', 'logo brand-logo st-' + footState());
+    const ttl = dot.querySelector('title');
+    if (ttl) ttl.textContent = footFull();
     dot.setAttribute('aria-label', footFull());
     const a = footAlert();
     msg.textContent = a;
@@ -737,15 +762,15 @@
   }
 
   function sideShellWith(sessionsBlock) {
-    const themes = visCats()
-      .map((c) => `<button class="nav ${S.view === 'theme' && S.tids.length === 1 && S.tids[0] === c.id ? 'on' : ''}" data-action="open-theme" data-id="${c.id}"><span class="dot" style="background:${esc(c.color)}"></span><span class="grow">${esc(c.name)}</span><span class="cnt" title="${plural(countTheme(c.id), 'item')} with this theme">${countTheme(c.id)}</span></button>`)
+    const themes = catsInView()
+      .map(({ c }) => `<button class="nav ${S.view === 'theme' && S.tids.length === 1 && S.tids[0] === c.id ? 'on' : ''}" data-action="open-theme" data-id="${c.id}"><span class="dot" style="background:${esc(c.color)}"></span><span class="grow">${esc(c.name)}</span><span class="cnt" title="${plural(countTheme(c.id), 'item')} with this theme">${countTheme(c.id)}</span></button>`)
       .join('');
     const st = statusText();
     return `
     <aside class="side" style="width:${sideWidth()}px">
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
       <div class="side-scroll">
-        <div class="brand" title="Logo or free space: start page · SmarTag: your shortcuts"><img src="logo.svg" alt="" class="logo brand-logo"><div class="brand-txt"><b data-action="keys-open" title="Your shortcuts (or press ?)">SmarTag</b><span title="${esc(S.status && S.status.rootPath)}">${esc((S.snap.roots || []).length > 1 ? (S.snap.roots || []).length + ' folders' : S.status && S.status.rootPath ? S.status.rootPath.split(' / ').slice(-2).join(' / ') : 'kDrive')}</span>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}</div></div>
+        <div class="brand" title="Logo or free space: start page · SmarTag: your shortcuts">${brandLogo()}<div class="brand-txt"><b data-action="keys-open" title="Your shortcuts (or press ?)">SmarTag</b>${(S.status || {}).source === 'google' ? '<em class="src-badge" title="Showing the Google Drive copy. Switch back in Settings → Library source.">Google Drive copy</em>' : ''}</div><button class="brand-search" data-action="open-jump" title="Search (⌘K)" aria-label="Search (⌘K)"><kbd>⌘K</kbd><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button></div>
         ${sessionsBlock}
       </div>
       ${themesFolded() ? '' : `<div class="side-fixed"><div class="sec">${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}</div></div>`}
@@ -753,13 +778,11 @@
       <div class="side-foot">
         <div class="foot-msg ${footAlert() ? 'on' : ''}" id="footMsg">${footAlert() ? esc(footAlert()) : ''}</div>
         <div class="foot-row one">
-          ${starCount() ? `<button class="fpill ${S.view === 'star' ? 'on' : ''}" data-action="open-star" title="Important — ${starCount()} marked" aria-label="Important: ${starCount()}"><span class="fp-ic" style="color:#E8B94A">★</span>${starCount()}</button>` : ''}
-          <button class="fpill ${S.view === 'untagged' ? 'on' : ''}" data-action="open-untagged" title="Untagged — pictures and videos without a theme" aria-label="Untagged: ${untaggedCount()}"><span class="fp-ic">◌</span>${untaggedCount()}</button>
+          <button class="fbtn notes-fbtn ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All your notes (videos and pictures)" aria-label="All notes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>${noteCount() ? `<span class="fb-n">${noteCount() > 99 ? '99+' : noteCount()}</span>` : ''}</button>
           <button class="fbtn tools-btn ${S.toolsOpen ? 'on' : ''}" data-action="toggle-tools" aria-expanded="${!!S.toolsOpen}" title="${tagsLocked() ? 'Tags are LOCKED — ' : ''}Lock, theme layout, new / edit themes" aria-label="Lock, theme layout, new and edit themes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l9 9a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg>${tagsLocked() ? '<span class="tools-lock" aria-hidden="true">🔒</span>' : ''}</button>
-          <button class="fbtn ${themesFolded() ? 'on' : ''}" data-action="fold-themes" title="${themesFolded() ? 'Show the themes again' : 'Fold the themes away'}" aria-label="Fold the themes away" aria-pressed="${themesFolded()}">${foldSvg()}</button>
-          <span class="fdot ${footState()}" id="footDot" title="${esc(footFull())}" aria-label="${esc(footFull())}" role="img"></span>
+          <button class="fbtn wide ${themesFolded() ? 'on' : ''}" data-action="fold-themes" title="${themesFolded() ? 'Show the themes again' : 'Fold the themes away'}" aria-label="Fold the themes away" aria-pressed="${themesFolded()}">${foldSvg()}</button>
           <button class="fbtn" data-action="refresh" ${S.progress ? 'disabled' : ''} title="Refresh — check kDrive for new sessions and pictures" aria-label="Refresh"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
-          <button class="fbtn ${S.view === 'settings' ? 'on' : ''}" data-action="open-settings" title="Settings" aria-label="Settings"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+          <button class="fbtn ${S.view === 'settings' ? 'on' : ''}" data-action="open-settings" title="Settings" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
           <button class="fbtn hide-side" data-action="toggle-side" title="Hide the left column" aria-label="Hide the left column"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17l-5-5 5-5"/><path d="M18 17l-5-5 5-5"/></svg></button>
         </div>
       </div>
@@ -867,14 +890,24 @@
       const s = session(S.sid);
       if (!s) return [];
       const all = S.snap.files[s.id] || [];
-      const starred = all.filter((f) => f.star);
-      return [{ head: null, files: S.onlyStar && starred.length ? starred : all }]; // no important ones left: show everything again
+      let list = all;
+      if (S.onlyStar) {
+        const starred = list.filter((f) => f.star);
+        if (starred.length) list = starred; // no important ones left: show everything again
+      }
+      if (S.onlyAsk) {
+        const asked = list.filter((f) => f.ask);
+        if (asked.length) list = asked;
+      }
+      return [{ head: null, files: list }];
     }
     const vis = new Set(visCats().map((c) => c.id));
     const nq = S.noteQ.toLowerCase();
     const match =
       S.view === 'star'
         ? (f) => f.star
+        : S.view === 'ask'
+        ? (f) => f.ask
         : S.view === 'untagged'
         ? (f) => !f.categories.some((c) => vis.has(c))
         : S.view === 'notes'
@@ -923,6 +956,10 @@
       const starChip = starsHere
         ? `<button class="chip chip-btn chip-star ${S.onlyStar ? 'on' : ''}" data-action="only-star" aria-pressed="${!!S.onlyStar}" title="${S.onlyStar ? 'Showing only the important ones — click to show all' : 'Show only the important ones of this session'}">★ Important <span class="ccnt">${starsHere}</span></button><span class="chip-sep" aria-hidden="true"></span>`
         : '';
+      const asksHere = (s ? S.snap.files[s.id] || [] : []).filter((f) => f.ask).length;
+      const askChip = asksHere
+        ? `<button class="chip chip-btn chip-ask ${S.onlyAsk ? 'on' : ''}" data-action="only-ask" aria-pressed="${!!S.onlyAsk}" title="${S.onlyAsk ? 'Showing only the questions — click to show all' : 'Show only the questions of this session'}">? Questions <b>${asksHere}</b></button>`
+        : '';
       const chips = [...used.keys()]
         .map(cat)
         .filter((c) => c && isVisible(c))
@@ -931,12 +968,15 @@
             `<button class="chip chip-btn" style="${chipStyle(c)}" data-action="chip-theme" data-id="${c.id}" title="${sel ? 'Tag the ' + plural(sel, 'selected item') + ' as ' + esc(c.name) : 'Show everything tagged ' + esc(c.name)}">${esc(c.name)} <span class="ccnt">${used.get(c.id)}</span></button>`
         )
         .join('');
-      right = chips || starChip
-        ? (subPre = `<button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><span class="hc-tri ${topicsShut() && !sel ? 'shut' : ''}">▾</span></button><span>${sel ? plural(sel, 'item') + ' selected · click a theme to tag:' : 'Topics in this session:'}</span><span class="sep">|</span>`, topicsShut() && !sel ? '' : `<div class="row topics-row"><div class="chips">${starChip}${chips}</div></div>`)
+      right = chips || starChip || askChip
+        ? (subPre = `<button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><span class="hc-tri ${topicsShut() && !sel ? 'shut' : ''}">▾</span></button><span>${sel ? plural(sel, 'item') + ' selected · click a theme to tag:' : 'Topics in this session:'}</span><span class="sep">|</span>`, topicsShut() && !sel ? '' : `<div class="row topics-row"><div class="chips">${starChip}${askChip}${chips}</div></div>`)
         : '';
     } else if (S.view === 'star') {
       title = '★ Important';
       sub = `${plural(total, 'item')} in ${plural(groups.length, 'session')} · press i on a picture to mark or unmark it`;
+    } else if (S.view === 'ask') {
+      title = '? Questions';
+      sub = `${plural(total, 'item')} in ${plural(groups.length, 'session')} · press q on a picture to mark or unmark it`;
     } else if (S.view === 'untagged') {
       title = 'Untagged';
       sub = `${plural(total, 'item')} in ${plural(groups.length, 'session')} · no theme yet`;
@@ -983,7 +1023,7 @@
         body = `<section><div class="group-head"><b>Session notes</b><span>${plural(hits.length, 'session')}</span></div>${list}</section>` + (total ? body : '');
       }
     }
-    const withBack = S.view === 'notes' || S.view === 'untagged' || S.view === 'star' ? `<button class="btn" data-action="go-home">← Back (Esc)</button>${right || ''}` : right;
+    const withBack = S.view === 'notes' || S.view === 'untagged' || S.view === 'star' || S.view === 'ask' ? `<button class="btn" data-action="go-home">← Back (Esc)</button>${right || ''}` : right;
     return renderTop(title, sub, withBack, subPre) + renderToolbar() + `<div class="content" id="content">${body}</div>`;
   }
 
@@ -1075,9 +1115,12 @@
   const KEYS = [
     ['Everywhere', [
       ['? · click SmarTag (top left)', 'Show / hide this list'],
+      ['⌘K', 'Search: a theme (psp · psp + smt), a session, a view, or words in your notes. ↵ opens, ⇧↵ searches the notes, Esc closes'],
       ['⌘Z', 'Undo the last tagging'],
       ['Esc', 'Close / clear the selection'],
-      ['★ N · ◌ N (bottom left)', 'All important · all untagged'],
+      ['Notes (bottom left)', 'All your notes, videos and pictures. Press again to go back'],
+      ['⌘K, then “important”, “questions” or “untagged”', 'Show only the ★, ? or ◌ pictures (the count is next to each)'],
+      ['The dot in the logo', 'Green all saved · red reading or saving · gold waiting · red tag as well: something failed'],
       ['Click free space on the left', 'Start page'],
       ['Right-click a session (left)', 'Its note — opens locked, click the lock to edit, Esc closes'],
     ]],
@@ -1090,6 +1133,7 @@
       ['1 then 2 quickly', 'Theme 12 (two digits)'],
       ['T', 'Find a theme by name, Enter = apply'],
       ['I', 'Mark / unmark important ★ (the star on the picture does the same)'],
+      ['Q', 'Mark / unmark as a question ? (something to clear up later)'],
     ]],
     ['Large picture', [
       ['← →', 'Previous / next item'],
@@ -1102,6 +1146,7 @@
       ['T', 'Find a theme by name'],
       ['R', 'Copy themes from the previous picture'],
       ['I', 'Mark / unmark this one important ★'],
+      ['Q', 'Mark / unmark this one as a question ?'],
     ]],
     ['Video', [
       ['Space', 'Play / pause'],
@@ -1147,27 +1192,41 @@
       'عکس‌ها و ویدیوهای شما همان‌جا که هستند می‌مانند. SmarTag فقط روی آن‌ها برچسب می‌گذارد.',
       'بعداً به جای گشتن در صدها پوشه، می‌پرسید «کدام عکس‌ها FVG دارند؟» و همان لحظه جواب می‌گیرید.',
     ]],
+    ['جستجو (⌘K)', [
+      'کادر جستجوی بالای صفحه حالا یک دکمهٔ کوچک است. روی «Search» بزنید یا کلیدهای ⌘ و K را با هم بزنید.',
+      'چند حرف بنویسید: برچسب‌ها، جلسه‌ها و صفحه‌های ★ و ؟ همان لحظه پیدا می‌شوند. Enter اولین مورد را باز می‌کند.',
+      'برای دو برچسب با هم بنویسید psp + smt. برای گشتن در یادداشت‌ها یک کلمه بنویسید و Shift + Enter بزنید.',
+      'Esc پنجره را می‌بندد.',
+    ]],
+    ['چراغ کوچک روی نشان برنامه', [
+      'آن نقطهٔ کوچک روی لوگوی SmarTag بالای ستون چپ، حالِ کار را می‌گوید.',
+      'سبز: همه‌چیز ذخیره شده · قرمز: در حال خواندن یا ذخیره کردن · طلایی: در صف ذخیره.',
+      'اگر خودِ نشانِ برچسب هم قرمز شود، یعنی کاری ناموفق بوده.',
+      'ماوس را رویش نگه دارید تا شرح کامل را ببینید.',
+    ]],
     ['صفحه از چه چیزهایی ساخته شده', [
       'ستون چپ: پوشه‌ها و جلسه‌های شما. روی نام هر کدام کلیک کنید تا باز یا بسته شود.',
       'وسط: عکس‌ها و ویدیوهای همان جلسه.',
-      'بالای صفحه: کادر جست‌وجو، و دکمهٔ Notes که همهٔ یادداشت‌های شما را نشان می‌دهد.',
+      'بالای ستون چپ، کنار نام برنامه: دکمهٔ جستجو. بالای صفحهٔ اصلی دیگر ردیفی نیست.',
     ]],
     ['ردیف پایین ستون چپ', [
-      '★ و شمارهٔ کنارش: چند چیز را مهم کرده‌اید. کلیک کنید تا فقط همان‌ها را ببینید.',
-      '◌ و شمارهٔ کنارش: چند عکس هنوز هیچ برچسبی ندارد. کلیک کنید تا فقط آن‌ها را ببینید.',
+      'نشان اول (برگه با عدد): همهٔ یادداشت‌های ویدیوها و عکس‌ها. عدد روی آن تعداد یادداشت‌هاست. دوباره بزنید تا برگردید.',
       'نشان برچسب: قفل، شکل چیدمان تم‌ها و دکمهٔ New / Edit را باز می‌کند.',
       'نشان بعدی: فهرست تم‌ها را جمع می‌کند تا جای بیشتری برای پوشه‌ها باز شود.',
-      'چراغ رنگی: سبز یعنی همه‌چیز ذخیره شده. کنارش تازه‌سازی، تنظیمات (چرخ‌دنده) و « برای بستن ستون.',
+      'کنارش: نشان برچسب، دکمهٔ جمع‌کردن تم‌ها، تازه‌سازی، تنظیمات (چرخ‌دنده) و « برای بستن ستون.',
     ]],
     ['برچسب زدن', [
       'روی عکس کلیک کنید تا انتخاب شود. بعد شمارهٔ تم را بزنید؛ مثلاً ۱ و ۲ یعنی تم ۱۲.',
       'اگر شماره یادتان نیست، T را بزنید و بخشی از نام تم را بنویسید.',
+      'در چیدمان «تکه‌ای» (نشان اول از چهار نشان چیدمان)، بالای تم‌ها یک کادر کوچک هست: چند حرف بنویسید تا تم پیدا شود.',
       'Shift و کلیک: از اینجا تا آنجا. ⌘A: همه. R: همان تم‌هایی که به عکس قبلی دادید.',
       'وقتی قفل بسته باشد، برچسب‌ها با یک کلیک اشتباهی عوض نمی‌شوند. قفل در کارت نشان برچسب است.',
     ]],
-    ['ستاره: چیزهای مهم', [
+    ['ستاره و علامت سؤال', [
       'کلید I یک عکس یا ویدیو را مهم می‌کند. دوباره I بزنید تا برداشته شود.',
-      'ستاره جدا از تم‌هاست؛ یک عکس هم می‌تواند تم داشته باشد و هم مهم باشد.',
+      'کلید Q آن را «سؤال» می‌کند؛ یعنی هنوز برایتان روشن نیست و بعداً باید سراغش بروید.',
+      'این دو جدا از تم‌ها هستند؛ یک عکس می‌تواند هم تم داشته باشد، هم مهم باشد و هم سؤال.',
+      'برای دیدن همهٔ مهم‌ها یا همهٔ سؤال‌ها: ⌘K را بزنید و «important» یا «questions» بنویسید. تعداد هرکدام کنار آن نوشته شده.',
     ]],
     ['دیدن عکس', [
       'روی فضای خاکستری کارت کلیک کنید تا باز شود.',
@@ -1294,14 +1353,6 @@
   function renderTop(title, sub, right, subPre) {
     return `
     <div class="top">
-      <div class="search-row">
-      <label class="search">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9a9ca3" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-        <span class="sr">Search themes</span>
-        <input id="search" data-focus="search" value="${esc(S.q)}" placeholder="Search a theme (psp · psp + smt) or words in your notes" autocomplete="off">
-      </label>
-      <button class="notes-btn ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All your notes (videos and pictures)" aria-label="All notes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Notes</span>${noteCount() ? `<span class="nb">${noteCount()}</span>` : ''}</button>
-      </div>
       <div class="head"><div><h1>${title}</h1>${sub ? `<div class="sub ${subPre ? 'subline' : ''}">${subPre || ''}${esc(sub)}</div>` : ''}</div>${right}</div>
     </div>`;
   }
@@ -1696,7 +1747,7 @@
 
   function card(f) {
     const sel = S.sel.has(f.id);
-    const chips = (f.star ? '<span class="chip chip-star-on" title="Important" aria-label="Important">★</span>' : '') + f.categories
+    const chips = (f.star ? '<span class="chip chip-star-on" title="Important" aria-label="Important">★</span>' : '') + (f.ask ? '<span class="chip chip-ask-on" title="Question — to clear up later" aria-label="Question">?</span>' : '') + f.categories
       .map(cat)
       .filter((c) => c && isVisible(c))
       .map((c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)}</span>`)
@@ -1708,6 +1759,7 @@
         <img loading="lazy" decoding="async" draggable="false" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}">
         ${suggFor(f).length ? `<span class="sgb" title="Suggested themes from the text in this picture">✦${suggFor(f).length}</span>` : ''}
         <button class="starb ${f.star ? 'on' : ''}" data-action="star-toggle" data-id="${f.id}" title="${f.star ? 'Important — click to unmark (i)' : 'Mark important (i)'}" aria-pressed="${!!f.star}">★</button>
+        <button class="askb ${f.ask ? 'on' : ''}" data-action="ask-toggle" data-id="${f.id}" title="${f.ask ? 'Question — click to unmark (q)' : 'Mark as a question to clear up later (q)'}" aria-pressed="${!!f.ask}">?</button>
         ${isVid(f) ? '<span class="vbadge" aria-label="Video"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>VIDEO</span>' : ''}
         ${'<span class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#131416" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>'}
         <button class="open" data-action="view" data-id="${f.id}" aria-label="Open large"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
@@ -2745,11 +2797,11 @@
     if (!e) return '';
     const f = e.f;
     const s = session(e.sid);
-    const btns = visCats()
-      .map((c, i) => {
+    const btns = catsInView(S.tbFind)
+      .map(({ c, n }) => {
         const on = f.categories.indexOf(c.id) >= 0;
         const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${c.color};border:1px solid ${c.color}66`;
-        return `<button class="tb" style="${style}" data-action="viewer-apply" data-id="${c.id}" ${S.busy ? 'disabled' : ''}><span class="k">${i + 1}</span>${esc(c.name)}</button>`;
+        return `<button class="tb" style="${style}" data-action="viewer-apply" data-id="${c.id}" ${S.busy ? 'disabled' : ''}><span class="k">${n}</span>${esc(c.name)}</button>`;
       })
       .join('');
     const v_ = encodeURIComponent(f.modified || 0);
@@ -2779,7 +2831,7 @@
       </div>
       ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show themes and notes" aria-label="Show themes and notes">«</button></div>' : `<div class="v-side">
         ${(() => {
-          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${isVid(f) ? '' : scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div>${themesFolded() ? '' : `<div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || '<span class="hint">No themes yet.</span>'}</div>`}${isVid(f) ? '' : ocrBlock(f)}`;
+          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${isVid(f) ? '' : scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div>${themesFolded() || themeLayout() !== 'chips' ? '' : `<div class="tbfind-wrap"><input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Find a tag…" aria-label="Find a tag by name or number" autocomplete="off" spellcheck="false">${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}</div>`}${themesFolded() ? '' : `<div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || `<span class="hint">${S.tbFind ? 'No tag matches “' + esc(S.tbFind) + '”.' : 'No themes yet.'}</span>`}</div>`}${isVid(f) ? '' : ocrBlock(f)}`;
           const notesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
         <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="${isVid(f) ? 'e.g.\n01:28:00 SMT explained\n02:12:30 PSP example' : 'Your notes about this picture…'}">${esc(noteText(f))}</textarea>
         <div id="marks">${renderMarks(f)}</div>`;
@@ -2806,6 +2858,26 @@
       S.snap = await api.setStar(list, on);
       reindex();
       toast(`${on ? 'Marked' : 'Unmarked'} ${plural(list.length, 'item')} important`);
+    } catch (e) {
+      toast('Could not save: ' + e.message, true);
+    }
+    S.busy = false;
+    render();
+  }
+
+  // ? question: your own mark too, for a slide you want to come back to
+  async function toggleAsk(ids) {
+    if (tagsLocked()) return lockedToast();
+    const list = (ids && ids.length ? ids : keyTargets()).filter((id) => byId.has(id));
+    if (!list.length) return toast('Select pictures first');
+    if (S.busy) return;
+    const on = !list.every((id) => byId.get(id).f.ask);
+    S.busy = true;
+    render();
+    try {
+      S.snap = await api.setAsk(list, on);
+      reindex();
+      toast(`${on ? 'Marked' : 'Unmarked'} ${plural(list.length, 'item')} as a question`);
     } catch (e) {
       toast('Could not save: ' + e.message, true);
     }
@@ -2913,7 +2985,7 @@
   }
 
   function openView(view, extra) {
-    if (view !== 'session' || (extra && extra.sid !== undefined && extra.sid !== S.sid)) S.onlyStar = false; // another place starts unfiltered
+    if (view !== 'session' || (extra && extra.sid !== undefined && extra.sid !== S.sid)) S.onlyStar = S.onlyAsk = false; // another place starts unfiltered
     S.view = view;
     Object.assign(S, extra || {});
     S.sel = new Set();
@@ -2935,21 +3007,7 @@
         const c = list.find((x) => x.name.toLowerCase() === t) || list.find((x) => x.name.toLowerCase().startsWith(t)) || list.find((x) => x.name.toLowerCase().includes(t));
         if (!c) {
           // no theme with this name: search notes and file names instead
-          if (terms.length === 1 && terms[0].length >= 2) {
-            S.view = 'notes';
-            S.noteQ = q.trim();
-            S.sel = new Set();
-            S.ocrHits = new Set();
-            const qq = S.noteQ;
-            if (qq.length < 2) return render();
-            api.ocrSearch(qq).then((ids) => {
-              if (S.noteQ === qq && ids.length) {
-                S.ocrHits = new Set(ids);
-                render();
-              }
-            }).catch(() => {});
-          }
-          render();
+          runNotesSearch(q);
           return;
         }
         if (found.indexOf(c.id) < 0) found.push(c.id);
@@ -2959,6 +3017,130 @@
       S.sel = new Set();
     }
     render();
+  }
+
+  function runNotesSearch(q, force) {
+    const terms = q.split('+').map((t) => t.trim()).filter(Boolean);
+    if (force || (terms.length === 1 && terms[0].length >= 2)) {
+      S.view = 'notes';
+      S.noteQ = q.trim();
+      S.sel = new Set();
+      S.ocrHits = new Set();
+      const qq = S.noteQ;
+      if (qq.length < 2) return render();
+      api.ocrSearch(qq).then((ids) => {
+        if (S.noteQ === qq && ids.length) {
+          S.ocrHits = new Set(ids);
+          render();
+        }
+      }).catch(() => {});
+    }
+    render();
+  }
+
+  // the search pop-up (⌘K): themes, sessions and views in one box
+  function themeIdsFor(q) {
+    const terms = q.split('+').map((t) => t.trim().toLowerCase()).filter(Boolean);
+    if (!terms.length) return null;
+    const list = visCats();
+    const found = [];
+    for (const t of terms) {
+      const c = list.find((x) => x.name.toLowerCase() === t) || list.find((x) => x.name.toLowerCase().startsWith(t)) || list.find((x) => x.name.toLowerCase().includes(t));
+      if (!c) return null;
+      if (found.indexOf(c.id) < 0) found.push(c.id);
+    }
+    return found;
+  }
+
+  function jumpItems() {
+    const q = (S.jump ? S.jump.q : '').trim();
+    const lq = q.toLowerCase();
+    const out = [];
+    if (q) {
+      const ids = themeIdsFor(q);
+      if (ids) {
+        const names = ids.map((id) => (visCats().find((c) => c.id === id) || { name: '?' }).name);
+        out.push({ g: 'Search', ic: '▦', label: 'Pictures with ' + names.join(' + '), hint: 'themes', q: true, run: () => onSearch(q) });
+      }
+    }
+    const themes = [];
+    visCats().forEach((c, i) => {
+      if (!lq || String(i + 1) === lq || c.name.toLowerCase().includes(lq)) themes.push({ g: 'Themes', ic: String(i + 1), dot: c.color, label: c.name, hint: 'show its pictures', run: () => openView('theme', { tids: [c.id] }) });
+    });
+    themes.slice(0, 10).forEach((x) => out.push(x));
+    const sess = [];
+    S.snap.sessions.forEach((x) => {
+      if (!lq || x.name.toLowerCase().includes(lq)) sess.push({ g: 'Sessions', ic: '▤', label: x.name, hint: plural((S.snap.files[x.id] || []).length, 'picture'), run: () => { lockNotes(); S.sessNote = null; openView('session', { sid: x.id }); } });
+    });
+    sess.slice(0, 8).forEach((x) => out.push(x));
+    const views = [
+      { ic: '★', label: 'Important', words: 'important star', hint: String(starCount()), run: () => openView('star') },
+      { ic: '?', label: 'Questions', words: 'questions question', hint: String(askCount()), run: () => openView('ask') },
+      { ic: '◌', label: 'Untagged', words: 'untagged', hint: String(untaggedCount()), run: () => openView('untagged') },
+      { ic: '✎', label: 'All notes', words: 'notes', hint: plural(noteCount(), 'note'), run: () => { if (S.view && S.view !== 'allnotes') S.back = { view: S.view, sid: S.sid, tids: (S.tids || []).slice() }; openView('allnotes'); } },
+      { ic: '⌂', label: 'Start page', words: 'start home page', hint: '', run: () => goHome() },
+    ];
+    views.forEach((v) => {
+      if (!lq || (v.label + ' ' + v.words).toLowerCase().includes(lq)) out.push({ g: 'Views', ic: v.ic, label: v.label, hint: v.hint, run: v.run });
+    });
+    // a words-in-notes search always comes last, so Enter picks the best direct match first (⇧↵ goes straight to notes)
+    if (q.length >= 2) out.push({ g: 'Notes', ic: '✎', label: 'Notes containing “' + q + '”', hint: 'notes and file names · ⇧↵', q: true, run: () => runNotesSearch(q, true) });
+    S.jump.items = out;
+    if (S.jump.sel >= out.length) S.jump.sel = Math.max(0, out.length - 1);
+    return out;
+  }
+
+  function jumpListHtml() {
+    const items = jumpItems();
+    if (!items.length) return '<div class="jp-none">Nothing found. Try a shorter word.</div>';
+    let last = '';
+    return items
+      .map((x, i) => {
+        const head = x.g !== last ? `<div class="jp-gh">${x.g}</div>` : '';
+        last = x.g;
+        return `${head}<button class="jp-row ${i === S.jump.sel ? 'sel' : ''} ${x.q ? 'is-q' : ''}" data-action="jump-pick" data-id="${i}" role="option"><span class="jp-ic" ${x.dot ? `style="color:${esc(x.dot)}"` : ''}>${esc(x.ic)}</span><span class="jp-t">${esc(x.label)}</span><span class="jp-h">${esc(x.hint)}</span><span class="jp-e">${i === S.jump.sel ? '↵' : ''}</span></button>`;
+      })
+      .join('');
+  }
+
+  function renderJump() {
+    return `
+    <div class="jump-back" data-action="jump-close"></div>
+    <div class="jump" role="dialog" aria-label="Search">
+      <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jumpInput" data-focus="jump" value="${esc(S.jump.q)}" placeholder="Theme (psp · psp + smt), session, or words in your notes" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
+      <div class="jp-list" id="jumpList" role="listbox">${jumpListHtml()}</div>
+      <div class="jp-ft">↑ ↓ move · ↵ open · ⇧↵ search in notes · Esc close</div>
+    </div>`;
+  }
+
+  function refreshJump() {
+    const l = document.getElementById('jumpList');
+    if (!l) return;
+    l.innerHTML = jumpListHtml();
+    const s = l.querySelector('.jp-row.sel');
+    if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openJump() {
+    if (S.mode !== 'app' || S.viewer) return;
+    S.toolsOpen = false;
+    S.jump = { q: '', sel: 0, items: [] };
+    render();
+    const el = document.getElementById('jumpInput');
+    if (el) el.focus();
+  }
+
+  function closeJump() {
+    S.jump = null;
+    render();
+  }
+
+  function pickJump(i) {
+    const items = jumpItems();
+    const x = items[i];
+    S.jump = null;
+    if (x) x.run();
+    else render();
   }
 
   async function setupConnect() {
@@ -3242,8 +3424,11 @@
     } else if (t.id === 'pickerInput') {
       S.picker.q = t.value;
       render();
-    } else if (t.id === 'search') onSearch(t.value);
-    else if (t.id === 'newName') {
+    } else if (t.id === 'jumpInput') {
+      S.jump.q = t.value;
+      S.jump.sel = 0;
+      refreshJump();
+    } else if (t.id === 'newName') {
       S.newName = t.value;
       if (S.formError) {
         S.formError = '';
@@ -3333,9 +3518,44 @@
   }, true);
 
   document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (S.mode === 'app' && !S.viewer) {
+        if (S.jump) closeJump();
+        else openJump();
+      }
+      return;
+    }
+    if (S.jump) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeJump();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const n = (S.jump.items || []).length;
+        if (n) {
+          S.jump.sel = (S.jump.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+          refreshJump();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const items = S.jump.items || [];
+        const notesRow = items.findIndex((x) => x.g === 'Notes');
+        pickJump(e.shiftKey && notesRow >= 0 ? notesRow : S.jump.sel);
+      }
+      return;
+    }
     if (e.key === 'Escape' && S.view === 'notes' && !S.viewer && !S.keys && !S.ask && !S.picker) {
       goHome();
       return;
+    }
+    if (e.key === 'Escape' && e.target && e.target.id === 'tbFind') {
+      // first Escape empties the find box, a second one closes the picture
+      e.stopPropagation();
+      e.target.blur();
+      if (!S.tbFind) return;
+      S.tbFind = '';
+      return render();
     }
     if (e.key === 'Escape' && S.toolsOpen) {
       S.toolsOpen = false;
@@ -3466,6 +3686,8 @@
         onDigit(e.key);
       } else if (e.key === 'i' || e.key === 'I') {
         toggleStar([v.ids[v.i]]);
+      } else if (e.key === 'q' || e.key === 'Q') {
+        toggleAsk([v.ids[v.i]]);
       } else if (e.key === 't' || e.key === 'T') {
         e.preventDefault();
         openPicker();
@@ -3490,6 +3712,9 @@
     } else if ((e.key === 'i' || e.key === 'I') && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       toggleStar();
+    } else if ((e.key === 'q' || e.key === 'Q') && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      toggleAsk();
     } else if ((e.key === 't' || e.key === 'T') && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       openPicker();
@@ -3594,6 +3819,10 @@
   let playTap = null;
   document.addEventListener('pointerdown', (e) => { vpd = { x: e.clientX, y: e.clientY }; }, true);
   document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'tbFind') {
+      S.tbFind = e.target.value;
+      return render();
+    }
     if (!e.target || e.target.id !== 'vseek') return;
     const pl = document.getElementById('player');
     if (pl && pl.duration) {
@@ -3717,6 +3946,8 @@
         return openView('untagged');
       case 'open-star':
         return openView('star');
+      case 'open-ask':
+        return openView('ask');
       case 'toggle-look':
         try {
           localStorage.setItem('look', lookNow() === 'light' ? 'dark' : 'light');
@@ -3725,12 +3956,22 @@
         }
         applyLook();
         return render();
+      case 'tbfind-clear':
+        S.tbFind = '';
+        render();
+        { const b = document.getElementById('tbFind'); if (b) b.focus(); }
+        return;
       case 'toggle-tools':
         S.toolsOpen = !S.toolsOpen;
         return render();
       case 'only-star':
         S.onlyStar = !S.onlyStar;
         return render();
+      case 'only-ask':
+        S.onlyAsk = !S.onlyAsk;
+        return render();
+      case 'ask-toggle':
+        return toggleAsk(el.dataset.id ? [Number(el.dataset.id)] : undefined);
       case 'star-toggle':
         return toggleStar(el.dataset.id ? [Number(el.dataset.id)] : undefined);
       case 'open-manage': {
@@ -4571,6 +4812,12 @@
       case 'picker-close':
         S.picker = null;
         return render();
+      case 'open-jump':
+        return openJump();
+      case 'jump-close':
+        return closeJump();
+      case 'jump-pick':
+        return pickJump(id);
       case 'viewer-close':
         S.viewer = null;
         return render();

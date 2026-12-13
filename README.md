@@ -115,7 +115,7 @@ SmarTag uses the same folder in kDrive, so tags stay intact), *Choose in kDrive�
 | Colours of themes | Settings-style page **+ New / Edit**: click a theme's dot to change its colour · *Theme colours* hides colours you don't want or adds your own |
 | Lost kDrive / new drive | **Settings → Backup & copies → Reconnect tags** (finds files again by folder + name or name + size) · *Automatic copy outside kDrive* keeps your tags safe in a folder you choose |
 | Wider left column | Drag its right edge |
-| See one theme everywhere | Click it on the left, or type it in the search box |
+| See one theme everywhere | Click it on the left, or press ⌘K and type it |
 | Combine themes | Search `psp + smt` |
 | Pictures with no theme | **Untagged** on the left |
 | Manage themes | **+ New / Edit** next to THEMES |
