@@ -837,9 +837,9 @@
         ${sessionsBlock}
       </div>
       ${themesFolded() ? '' : `<div class="side-fixed"><div class="sec">${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}</div></div>`}
-      ${S.toolsOpen ? `<div class="tools-pop" role="dialog" aria-label="Lock, theme layout and new themes"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap;margin-left:auto">${layoutSwitch(true)}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>` : ''}
       <div class="side-foot">
         <div class="foot-msg ${footAlert() ? 'on' : ''}" id="footMsg">${footAlert() ? esc(footAlert()) : ''}</div>
+        ${S.toolsOpen ? `<div class="tools-pop" role="dialog" aria-label="Lock, theme layout and new themes"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap;margin-left:auto">${layoutSwitch(true)}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>` : ''}
         <div class="foot-row one">
           <button class="fbtn notes-fbtn ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All your notes (videos and pictures)" aria-label="All notes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>${noteCount() ? `<span class="fb-n">${noteCount() > 99 ? '99+' : noteCount()}</span>` : ''}</button>
           <button class="fbtn tools-btn ${S.toolsOpen ? 'on' : ''}" data-action="toggle-tools" aria-expanded="${!!S.toolsOpen}" title="${tagsLocked() ? 'Tags are LOCKED — ' : ''}Lock, theme layout, new / edit themes" aria-label="Lock, theme layout, new and edit themes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l9 9a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg>${tagsLocked() ? '<span class="tools-lock" aria-hidden="true">🔒</span>' : ''}</button>
@@ -1541,7 +1541,9 @@
   }
 
   function foldSvg() {
-    return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 18h14"/><path d="M12 14V5"/><path d="M8 9l4 4 4-4"/></svg>';
+    return themesFolded()
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6"/></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   }
   function layoutSwitch(noFold, noList) {
     const cur = noList && themeLayout() === 'list' ? 'cols' : themeLayout();

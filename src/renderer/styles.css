@@ -1391,3 +1391,17 @@ html[data-look="paper"] {
 .side .nav.sess .sicon { width: 19px; height: 19px; border-radius: 5px; }
 .side .nav.sess .sicon svg { width: 12px; height: 12px; }
 .side .nav.sess .snmark { margin-right: 3px; }
+
+/* ---------- Option 3: Unified Recessed Segmented Sidebar Bar ---------- */
+.side-foot { padding: 6px 8px 8px; gap: 6px; }
+.side-foot .tools-pop { position: static; left: auto; right: auto; bottom: auto; padding: 6px 8px; border-radius: 9px; background: var(--card); border: 1px solid var(--line2); box-shadow: none; gap: 6px; }
+.side-foot .foot-row.one { display: grid; grid-template-columns: 1.35fr repeat(5, 1fr); gap: 0; height: 32px; background: var(--card); border: 1px solid var(--line2); border-radius: 9px; overflow: hidden; }
+.side-foot .foot-row.one .fbtn,
+.side-foot .foot-row.one .fbtn.wide,
+.side-foot .foot-row.one .hide-side { width: 100%; height: 100%; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--muted); }
+.side-foot .foot-row.one .fbtn:last-child { border-right: 0; }
+.side-foot .foot-row.one .fbtn:hover { background: var(--line); color: var(--text); }
+.side-foot .foot-row.one .fbtn.on { color: var(--accent); background: rgba(232,185,74,.10); }
+.side-foot .foot-row.one .notes-fbtn { color: var(--accent); gap: 4px; }
+.side-foot .foot-row.one .notes-fbtn .fb-n { position: static; right: auto; top: auto; background: transparent; color: var(--accent); font-size: 11px; font-weight: 700; padding: 0; line-height: 1; font-variant-numeric: tabular-nums; }
+.side-foot .foot-row.one .tools-lock { right: 2px; top: 2px; font-size: 9px; }
