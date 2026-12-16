@@ -1039,7 +1039,7 @@
         )
         .join('');
       right = chips || starChip || askChip
-        ? (subPre = `<button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><span class="hc-tri ${topicsShut() && !sel ? 'shut' : ''}">▾</span></button><span>${sel ? plural(sel, 'item') + ' selected · click a theme to tag:' : 'Topics in this session:'}</span><span class="sep">|</span>`, topicsShut() && !sel ? '' : `<div class="row topics-row"><div class="chips">${starChip}${askChip}${chips}</div></div>`)
+        ? (subPre = `<button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><span class="hc-tri ${topicsShut() && !sel ? 'shut' : ''}">▾</span><span>${sel ? plural(sel, 'item') + ' selected:' : 'Topics'}</span></button><span class="sep">|</span>`, topicsShut() && !sel ? '' : `<div class="row topics-row"><div class="chips">${starChip}${askChip}${chips}</div></div>`)
         : '';
     } else if (S.view === 'star') {
       title = '★ Important';
@@ -1199,11 +1199,11 @@
     }
     const inspTarget = showPicInsp ? (S.inspId && byId.get(S.inspId) ? byId.get(S.inspId).f : (shown[0] && shown[0].files[0]) || null) : null;
     const inspHtml = showPicInsp && inspTarget ? renderPicInspector(inspTarget) : '';
-    const withBack = S.view === 'notes' || S.view === 'untagged' || S.view === 'star' || S.view === 'ask' ? `<button class="btn" data-action="go-home">← Back (Esc)</button>${right || ''}` : right;
+    const backBtn = S.view === 'notes' || S.view === 'untagged' || S.view === 'star' || S.view === 'ask' ? `<button class="btn small" data-action="go-home">← Back (Esc)</button>` : '';
     const mainArea = showPicInsp
       ? `<div class="main-with-insp"><div class="content" id="content">${body}</div>${inspHtml}</div>`
       : `<div class="content" id="content">${body}</div>`;
-    return renderTop(title, sub, withBack, subPre) + renderToolbar() + mainArea;
+    return renderTop(title, sub, `<div class="rh-right">${backBtn}${renderToolbar()}</div>`, subPre, right) + mainArea;
   }
 
   // the start page: nothing open, an overview of every session (and how much of it is tagged)
@@ -1531,10 +1531,14 @@
     openView('home', { tids: [] });
   }
 
-  function renderTop(title, sub, right, subPre) {
+  function renderTop(title, sub, right, subPre, below = '') {
     return `
-    <div class="top">
-      <div class="head"><div><h1>${title}</h1>${sub ? `<div class="sub ${subPre ? 'subline' : ''}">${subPre || ''}${esc(sub)}</div>` : ''}</div>${right}</div>
+    <div class="top top-ribbon">
+      <div class="head ribbon-head">
+        <div class="rh-left"><h1>${title}</h1>${sub ? `<div class="sub ${subPre ? 'subline' : ''}">${subPre || ''}${esc(sub)}</div>` : ''}</div>
+        ${right || ''}
+      </div>
+      ${below || ''}
     </div>`;
   }
 
@@ -1917,15 +1921,12 @@
 
   function renderToolbar() {
     const n = S.sel.size;
-    return `
-    <div class="top" id="tbwrap" style="padding-top:10px"><div class="toolbar slim ${tagsLocked() ? 'is-locked' : ''}">
-      ${lockBtn()}${keysToggle()}
-      <span class="lbl ${n ? 'on' : ''}">${tagsLocked() ? '🔒 Tags are locked — click the lock to tag or untag' : n ? plural(n, 'item') + ' selected — ' + (keysOn() ? 'type a theme number, press T, or click a theme above' : 'press T or click a theme above') : 'Click pictures to select them, then ' + (keysOn() ? 'type a theme number or press T' : 'press T')}</span>
-      <span class="spacer"></span>
-      ${undoControl()}
+    return `<div class="tr-tools ${tagsLocked() ? 'is-locked' : ''}" id="tbwrap">
+      ${tagsLocked() ? '<span class="tr-lbl on">🔒 Locked</span>' : n ? `<span class="tr-lbl on">${plural(n, 'selected')} · T</span>` : ''}
+      ${lockBtn()}${keysToggle()}${undoControl()}
       <button class="btn small" data-action="select-all">Select all</button>
       ${n ? '<button class="btn small" data-action="clear-sel">Clear</button>' : ''}
-    </div></div>`;
+    </div>`;
   }
 
   function card(f) {
