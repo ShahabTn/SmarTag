@@ -4680,6 +4680,14 @@
 
 
 
+  function updateVideoNote(fid, nextText) {
+    if (!fid) return;
+    S.noteDraft[fid] = nextText;
+    const box = document.getElementById('noteBox');
+    if (box && Number(box.dataset.id) === fid) box.value = nextText;
+    saveNote(fid);
+  }
+
   function toggleSkipMark(player) {
     if (!player) return;
     const t = Math.floor(player.currentTime || 0);
@@ -4695,12 +4703,11 @@
       toast('Skip Zone cancelled (start and end are the same)');
       return render();
     }
-    const box = document.getElementById('noteBox');
     const fid = Number(player.dataset.id);
-    if (box && window.SmarVideo) {
-      box.value = window.SmarVideo.appendSkipLine(box.value, start, t, 'off-topic');
-      onNoteInput(box);
-      saveNote(fid);
+    const entry = byId.get(fid);
+    if (entry && window.SmarVideo) {
+      const next = window.SmarVideo.appendSkipLine(noteText(entry.f), start, t, 'off-topic');
+      updateVideoNote(fid, next);
     }
     toast(`Added Skip Zone ${fmtTime(Math.min(start, t))}–${fmtTime(Math.max(start, t))}`);
     render();
@@ -5791,18 +5798,23 @@
         return render();
       }
       case 'skip-add-form': {
-        const box = document.getElementById('noteBox');
-        const fid = box ? Number(box.dataset.id) : null;
-        if (!box || !fid || !window.SmarVideo) return;
-        const a = window.SmarVideo.parseClock(S.skipDraft.from);
-        const b = window.SmarVideo.parseClock(S.skipDraft.to);
+        const fid = S.viewer ? S.viewer.ids[S.viewer.i] : null;
+        const entry = fid ? byId.get(fid) : null;
+        if (!entry || !window.SmarVideo) return;
+        const fromEl = document.getElementById('skipFrom');
+        const toEl = document.getElementById('skipTo');
+        const lblEl = document.getElementById('skipLabel');
+        const fromStr = fromEl ? fromEl.value : S.skipDraft.from;
+        const toStr = toEl ? toEl.value : S.skipDraft.to;
+        const lblStr = lblEl ? lblEl.value : S.skipDraft.label;
+        const a = window.SmarVideo.parseClock(fromStr);
+        const b = window.SmarVideo.parseClock(toStr);
         if (a === null || b === null || b <= a) {
           return toast('Enter valid From and To times (To must be after From)', true);
         }
-        box.value = window.SmarVideo.appendSkipLine(box.value, a, b, S.skipDraft.label || 'off-topic');
+        const next = window.SmarVideo.appendSkipLine(noteText(entry.f), a, b, lblStr || 'off-topic');
         S.skipDraft = { from: '', to: '', label: '' };
-        onNoteInput(box);
-        saveNote(fid);
+        updateVideoNote(fid, next);
         toast(`Added Skip Zone ${fmtTime(a)}–${fmtTime(b)}`);
         return render();
       }
@@ -5871,22 +5883,24 @@
       case 'del-mark':
       case 'del-mark-no': {
         const box = document.getElementById('noteBox');
-        if (!box) return;
-        const fid = Number(box.dataset.id);
+        const fid = box ? Number(box.dataset.id) : (S.viewer ? S.viewer.ids[S.viewer.i] : null);
+        if (!fid) return;
         S.confirmMark = a === 'del-mark' ? { id: fid, line: Number(el.dataset.line) } : null;
         const m = document.getElementById('marks');
         if (m && byId.get(fid)) m.innerHTML = renderMarks(byId.get(fid).f);
+        else render();
         return;
       }
       case 'del-mark-yes': {
         const box = document.getElementById('noteBox');
-        if (!box) return;
+        const fid = box ? Number(box.dataset.id) : (S.viewer ? S.viewer.ids[S.viewer.i] : null);
+        const entry = fid ? byId.get(fid) : null;
+        if (!entry) return;
         S.confirmMark = null;
-        const lines = box.value.split('\n');
+        const lines = noteText(entry.f).split('\n');
         lines.splice(Number(el.dataset.line), 1);
-        box.value = lines.join('\n');
-        onNoteInput(box);
-        return;
+        updateVideoNote(fid, lines.join('\n'));
+        return render();
       }
       case 'add-time': {
         const pl = document.getElementById('player');
