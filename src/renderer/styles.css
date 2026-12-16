@@ -1457,6 +1457,7 @@ html[data-look="paper"] {
 .vt-seg-b:first-child { border-right: 1px solid var(--line); }
 .vt-seg-b:hover { color: var(--text); }
 .vt-seg-b.on { background: rgba(232,185,74,.16); color: var(--accent); }
+.vt-seg.vt-arrows .vt-seg-b { padding: 1px 8px; font-size: 13px; line-height: 1.2; }
 
 .vi-charts-top { display: flex; flex-direction: row; align-items: center; gap: 6px; }
 .vi-charts-top .vi-skip-add { flex: 1; }

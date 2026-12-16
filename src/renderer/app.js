@@ -58,6 +58,7 @@
     chartGrid: false, // All Linked Charts Grid Gallery overlay over Video Studio
     chartPin: null, // { id } chart pinned in right Video Studio Inspector parallel to video
     stripMode: 'near', // 'near' (5-chart window around playhead) | 'all'
+    stripOffset: 0, // manual left/right step offset from playhead anchor in Near Now mode
     stripIcons: false, // true = compact 54x34 picture icons in Study Strip
     chartFilter: { cat: null, q: '' }, // filter for Video Studio Charts tab & Grid Gallery
     skipMode: true, // Focus mode: auto-skip non-trading Skip Zones
@@ -3190,7 +3191,8 @@
           const ct = el.dataset.t !== undefined ? Number(el.dataset.t) : NaN;
           if (!Number.isNaN(ct) && ct <= t + 2) anchorIdx = i;
         });
-        const win = nearChartWindow(stripCharts.length, anchorIdx, 5);
+        const shifted = Math.max(0, Math.min(stripCharts.length - 1, anchorIdx + (S.stripOffset || 0)));
+        const win = nearChartWindow(stripCharts.length, shifted, 5);
         stripCharts.forEach((el, i) => el.classList.toggle('vt-far', i < win.start || i > win.end));
       }
     }
@@ -3482,7 +3484,8 @@
       if (parsed && parsed.t <= curT + 2) anchorChartIdx = idx;
     });
     const useNear = S.stripMode === 'near' && linkedList.length > 6;
-    const nearWin = useNear ? nearChartWindow(linkedList.length, anchorChartIdx, 5) : { start: 0, end: linkedList.length - 1 };
+    const shiftedAnchor = linkedList.length ? Math.max(0, Math.min(linkedList.length - 1, anchorChartIdx + (S.stripOffset || 0))) : 0;
+    const nearWin = useNear ? nearChartWindow(linkedList.length, shiftedAnchor, 5) : { start: 0, end: linkedList.length - 1 };
 
     const linkedCharts = linkedList.map(({ l, en, parsed }, idx) => {
       const cf = en.f;
@@ -3630,6 +3633,7 @@
           <span class="vt-now" id="vtPlayTime">${fmtTime(curT)}</span>
           <span class="vt-stat">${plural(marks.length, 'jump-note')} · ${plural(mergedSkips.length, 'skip zone')}${linkedList.length ? ` · ${plural(linkedList.length, 'chart')}` : ''}</span>
           <span class="spacer"></span>
+          ${linkedList.length > 0 ? `<div class="vt-seg vt-arrows" role="group" aria-label="Scroll linked charts"><button class="vt-seg-b" data-action="strip-step" data-dir="-1" title="Previous charts">‹</button><button class="vt-seg-b" data-action="strip-step" data-dir="1" title="Next charts">›</button></div>` : ''}
           ${linkedList.length > 6 ? `<div class="vt-seg" role="group" aria-label="Study strip range"><button class="vt-seg-b ${S.stripMode === 'near' ? 'on' : ''}" data-action="strip-mode-set" data-mode="near" title="Show 5 charts nearest to current playhead">Near Now</button><button class="vt-seg-b ${S.stripMode === 'all' ? 'on' : ''}" data-action="strip-mode-set" data-mode="all" title="Show all ${linkedList.length} linked charts as compact icons">All (${linkedList.length})</button></div>` : ''}
           ${linkedList.length ? `<button class="vt-pill" data-action="chart-grid-open" title="Browse all linked charts in a grid">⊞ Grid (${linkedList.length})</button>` : ''}
           <button class="link" data-action="link-open">+ Link chart</button>
@@ -5245,6 +5249,7 @@
     S.chartPeek = null;
     S.chartGrid = false;
     S.chartPin = null;
+    S.stripOffset = 0;
     S.chartFilter = { cat: null, q: '' };
     S.skipStart = null;
     S.skipIgnoreEnd = null;
@@ -6599,7 +6604,30 @@
         return jumpToFile(id);
       case 'strip-mode-set':
         S.stripMode = el.dataset.mode === 'all' ? 'all' : 'near';
+        S.stripOffset = 0;
         return render();
+      case 'strip-step': {
+        const dir = Number(el.dataset.dir || 1);
+        if (S.stripMode === 'near') {
+          const stripCharts = document.querySelectorAll('.vt-strip .vt-lchart');
+          if (stripCharts.length > 6) {
+            const pl = document.getElementById('player');
+            const t = pl ? pl.currentTime || 0 : 0;
+            let anchorIdx = 0;
+            stripCharts.forEach((c, i) => {
+              const ct = c.dataset.t !== undefined ? Number(c.dataset.t) : NaN;
+              if (!Number.isNaN(ct) && ct <= t + 2) anchorIdx = i;
+            });
+            const cur = Math.max(0, Math.min(stripCharts.length - 1, anchorIdx + (S.stripOffset || 0)));
+            const next = Math.max(0, Math.min(stripCharts.length - 1, cur + dir * 3));
+            S.stripOffset = next - anchorIdx;
+            return render();
+          }
+        }
+        const strip = document.querySelector('.vt-strip');
+        if (strip) strip.scrollBy({ left: dir * 260, behavior: 'smooth' });
+        return;
+      }
       case 'strip-icons-toggle':
         S.stripIcons = !S.stripIcons;
         return render();
@@ -6706,6 +6734,7 @@
         S.chartPeek = null;
         S.chartGrid = false;
         S.chartPin = null;
+        S.stripOffset = 0;
         S.chartFilter = { cat: null, q: '' };
         S.viewer = null;
         return render();
