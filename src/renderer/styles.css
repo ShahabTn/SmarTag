@@ -1559,7 +1559,9 @@ html[data-look="paper"] {
 .top.top-ribbon .rh-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
 .top.top-ribbon .rh-right,
 .top.top-ribbon .home-right { display: flex; align-items: center; gap: 6px; flex: none; margin-left: 0; }
-.top.top-ribbon .ribbon-search { height: 28px; margin-left: 0; padding: 0 9px; border: 1px solid var(--line2); border-radius: 7px; background: var(--card); color: var(--muted); gap: 6px; }
+.top.top-ribbon .home-right .seg-b { width: 28px; height: 24px; }
+.top.top-ribbon .ribbon-search { height: 30px; margin-left: 0; padding: 2px 10px 2px 3px; border: 1px solid var(--line2); border-radius: 999px; background: var(--c-26282c); color: var(--muted); gap: 7px; }
+.top.top-ribbon .ribbon-search kbd { height: 24px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--c-3a3c41); color: var(--on-strong); display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; }
 .top.top-ribbon .ribbon-search:hover { border-color: var(--accent); color: var(--accent); }
 .top.top-ribbon .tr-tools { display: flex; align-items: center; gap: 6px; flex: none; }
 .top.top-ribbon .tr-tools .btn.small,
