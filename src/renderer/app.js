@@ -55,6 +55,9 @@
     busy: false,
     viewer: null,
     chartPeek: null, // { id } overlay when inspecting a linked chart from Video Studio
+    chartGrid: false, // All Linked Charts Grid Gallery overlay over Video Studio
+    stripMode: 'near', // 'near' (5-chart window around playhead) | 'all'
+    chartFilter: { cat: null, q: '' }, // filter for Video Studio Charts tab & Grid Gallery
     skipMode: true, // Focus mode: auto-skip non-trading Skip Zones
     skipStart: null, // pending start timestamp when marking a Skip Zone (X)
     skipIgnoreEnd: null, // temporary bypass end-time after clicking "Watch anyway"
@@ -728,9 +731,9 @@
   function renderApp() {
     const mini = renderMiniPlayer();
     if (sideHidden()) {
-      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
+      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.chartGrid ? renderChartGrid() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.chartGrid ? renderChartGrid() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
   }
 
   function statusText() {
@@ -3164,6 +3167,18 @@
       if (ct <= t + 2 && (activeChartT === null || ct >= activeChartT)) activeChartT = ct;
     });
     lcharts.forEach((c) => c.classList.toggle('active', activeChartT !== null && Number(c.dataset.t) === activeChartT));
+    if (S.stripMode === 'near') {
+      const stripCharts = document.querySelectorAll('.vt-strip .vt-lchart');
+      if (stripCharts.length > 6) {
+        let anchorIdx = 0;
+        stripCharts.forEach((el, i) => {
+          const ct = el.dataset.t !== undefined ? Number(el.dataset.t) : NaN;
+          if (!Number.isNaN(ct) && ct <= t + 2) anchorIdx = i;
+        });
+        const win = nearChartWindow(stripCharts.length, anchorIdx, 5);
+        stripCharts.forEach((el, i) => el.classList.toggle('vt-far', i < win.start || i > win.end));
+      }
+    }
 
     const lbl = document.getElementById('vtPlayTime');
     if (lbl) lbl.textContent = fmtTime(t);
@@ -3261,7 +3276,13 @@
         const parsed = window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null;
         return { l, en, parsed };
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .sort((a, b) => {
+        const ta = a.parsed ? a.parsed.t : Infinity;
+        const tb = b.parsed ? b.parsed.t : Infinity;
+        if (ta !== tb) return ta - tb;
+        return a.en.f.name.localeCompare(b.en.f.name);
+      });
 
     // Applied topics (clean pills with × remove)
     const appliedChips = f.categories
@@ -3441,31 +3462,66 @@
     const tlMarksHtml = marks.map((m, idx) => `<button class="vt-card note ${idx === activeMarkIdx ? 'active' : ''}" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}"><b>${esc(m.label)}</b><span>${esc(m.text || 'Bookmark')}</span></button>`).join('');
     const tlSkipsHtml = mergedSkips.map((z) => `<button class="vt-card skip ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" title="Jump to Skip Zone (${fmtTime(z.start)}–${fmtTime(z.end)})"><b>✂ ${fmtTime(z.start)}–${fmtTime(z.end)}</b><span>${esc(z.label || 'Off-topic')}</span></button>`).join('');
 
-    const linkedCharts = linkedList.map(({ l, en, parsed }) => {
+    let anchorChartIdx = 0;
+    linkedList.forEach(({ parsed }, idx) => {
+      if (parsed && parsed.t <= curT + 2) anchorChartIdx = idx;
+    });
+    const useNear = S.stripMode === 'near' && linkedList.length > 6;
+    const nearWin = useNear ? nearChartWindow(linkedList.length, anchorChartIdx, 5) : { start: 0, end: linkedList.length - 1 };
+
+    const linkedCharts = linkedList.map(({ l, en, parsed }, idx) => {
       const cf = en.f;
       const tAttr = parsed ? `data-t="${parsed.t}"` : '';
-      const isAct = parsed && parsed.t <= curT + 2;
-      const cTags = cf.categories.map(cat).filter(Boolean).slice(0, 2).map((c) => `<span class="vt-ctag" style="color:${c.color}">${esc(c.name)}</span>`).join('');
-      return `<div class="vt-lchart ${isAct ? 'active' : ''}" ${tAttr}>
-        <div class="vt-lc-top">
-          ${parsed ? `<button class="vt-lc-time" data-action="seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}">▶ ${esc(parsed.timeLabel)}</button>` : `<span class="vt-lc-time muted">Chart</span>`}
-          <span class="vt-lc-tags">${cTags}</span>
-          <button class="vt-lc-x" data-action="link-del" data-id="${cf.id}" title="Unlink">×</button>
-        </div>
-        <button class="vt-lc-go" data-action="link-go" data-id="${cf.id}" title="Open ${esc(cf.name)}">
+      const isAct = parsed && parsed.t <= curT + 2 && idx === anchorChartIdx;
+      const isFar = useNear && (idx < nearWin.start || idx > nearWin.end);
+      const firstCat = cf.categories.map(cat).filter(Boolean)[0];
+      return `<div class="vt-lchart ${isAct ? 'active' : ''} ${isFar ? 'vt-far' : ''}" data-idx="${idx}" ${tAttr}>
+        <button class="vt-lc-go" data-action="link-go" data-id="${cf.id}" title="${esc(cf.take || cf.name)}">
           <img alt="" loading="lazy" src="kimg://grid/${cf.id}?v=${encodeURIComponent(cf.modified || 0)}">
-          <span>${esc(cf.take || cf.name)}</span>
         </button>
+        ${firstCat ? `<span class="vt-lc-tag" style="color:${firstCat.color}">${esc(firstCat.name)}</span>` : ''}
+        ${parsed ? `<button class="vt-lc-time" data-action="seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}">▶ ${esc(parsed.timeLabel)}</button>` : `<span class="vt-lc-time muted">Chart</span>`}
+        <button class="vt-lc-x" data-action="link-del" data-id="${cf.id}" title="Unlink" aria-label="Unlink">×</button>
       </div>`;
     }).join('');
 
+    const catCounts = new Map();
+    linkedList.forEach(({ en }) => {
+      (en.f.categories || []).forEach((cid) => {
+        if (cat(cid)) catCounts.set(cid, (catCounts.get(cid) || 0) + 1);
+      });
+    });
+    const cq = (S.chartFilter.q || '').trim().toLowerCase();
+    const filteredCharts = linkedList.filter(({ en }) => {
+      const cf = en.f;
+      if (S.chartFilter.cat !== null && !(cf.categories || []).includes(S.chartFilter.cat)) return false;
+      if (!cq) return true;
+      const hay = `${cf.name} ${cf.take || ''} ${(cf.categories || []).map((cid) => (cat(cid) || {}).name || '').join(' ')}`.toLowerCase();
+      return hay.includes(cq);
+    });
+    const chartFilterPills = catCounts.size
+      ? `<div class="vi-cf-pills">
+          <button class="vi-cf-pill ${S.chartFilter.cat === null ? 'on' : ''}" data-action="chart-filter-cat" data-id="">All (${linkedList.length})</button>
+          ${Array.from(catCounts.entries()).map(([cid, cnt]) => {
+            const c = cat(cid);
+            const on = S.chartFilter.cat === cid;
+            return `<button class="vi-cf-pill ${on ? 'on' : ''}" data-action="chart-filter-cat" data-id="${cid}" style="--pc:${c.color}"><span class="dot" style="background:${c.color}"></span>${esc(c.name)} (${cnt})</button>`;
+          }).join('')}
+        </div>`
+      : '';
+
     const chartsTabHtml = `
-      <div class="vi-sec">
+      <div class="vi-sec vi-charts-top">
         <button class="btn primary small vi-skip-add" data-action="link-open">+ Link chart at ${fmtTime(curT)} (L)</button>
+        ${linkedList.length ? `<button class="btn small" data-action="chart-grid-open" title="Browse all linked charts in a grid">⊞ Grid</button>` : ''}
       </div>
+      ${linkedList.length ? `<div class="vi-sec vi-chart-filters">
+        <input id="viChartSearch" data-focus="vichart-q" class="vi-qa-inp" type="search" placeholder="Filter ${linkedList.length} charts…" value="${esc(S.chartFilter.q || '')}">
+        ${chartFilterPills}
+      </div>` : ''}
       <div class="vi-sec">
-        <div class="vp-h">LINKED CHARTS (${linkedList.length})</div>
-        ${linkedList.length ? `<div class="vi-charts-list">${linkedList.map(({ l, en, parsed }) => {
+        <div class="vp-h">LINKED CHARTS (${filteredCharts.length}${filteredCharts.length !== linkedList.length ? ' / ' + linkedList.length : ''})</div>
+        ${filteredCharts.length ? `<div class="vi-charts-list">${filteredCharts.map(({ l, en, parsed }) => {
           const cf = en.f;
           const tAttr = parsed ? `data-t="${parsed.t}"` : '';
           const cTags = cf.categories.map(cat).filter(Boolean).slice(0, 3).map((c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)}</span>`).join('');
@@ -3483,7 +3539,7 @@
               </div>
             </button>
           </div>`;
-        }).join('')}</div>` : `<div class="vi-empty">No charts linked yet. Click <b>+ Link chart</b> (or press <b>L</b>) at any timestamp — it links both ways!</div>`}
+        }).join('')}</div>` : `<div class="vi-empty">${linkedList.length ? 'No linked charts match the current filter.' : 'No charts linked yet. Click <b>+ Link chart</b> (or press <b>L</b>) at any timestamp — it links both ways!'}</div>`}
       </div>`;
 
     return `
@@ -3533,8 +3589,10 @@
         <div class="vt-head">
           <button class="vt-tog" data-action="vid-timeline-toggle" aria-expanded="${tlOpen}">${tlOpen ? '▾' : '▸'} Study Strip</button>
           <span class="vt-now" id="vtPlayTime">${fmtTime(curT)}</span>
-          <span class="vt-stat">${plural(marks.length, 'jump-note')} · ${plural(mergedSkips.length, 'skip zone')}</span>
+          <span class="vt-stat">${plural(marks.length, 'jump-note')} · ${plural(mergedSkips.length, 'skip zone')}${linkedList.length ? ` · ${plural(linkedList.length, 'chart')}` : ''}</span>
           <span class="spacer"></span>
+          ${linkedList.length > 6 ? `<button class="vt-pill ${S.stripMode === 'near' ? 'on' : ''}" data-action="strip-mode-toggle" title="Toggle between nearby charts and all charts">${S.stripMode === 'near' ? `Near Now (5/${linkedList.length})` : `All (${linkedList.length})`}</button>` : ''}
+          ${linkedList.length ? `<button class="vt-pill" data-action="chart-grid-open" title="Browse all linked charts in a grid">⊞ Grid (${linkedList.length})</button>` : ''}
           <button class="link" data-action="link-open">+ Link chart</button>
         </div>
         ${tlOpen ? `
@@ -4042,6 +4100,90 @@
       toast('Link not saved: ' + err.message, true);
     }
     render();
+  }
+  function nearChartWindow(count, anchorIdx, size = 5) {
+    if (count <= size) return { start: 0, end: count - 1 };
+    let start = Math.max(0, anchorIdx - 1);
+    let end = start + size - 1;
+    if (end >= count) {
+      end = count - 1;
+      start = Math.max(0, end - size + 1);
+    }
+    return { start, end };
+  }
+  function renderChartGrid() {
+    if (!S.chartGrid || !S.viewer) return '';
+    const vEn = byId.get(S.viewer.ids[S.viewer.i]);
+    if (!vEn) return '';
+    const linkedList = (vEn.f.links || [])
+      .map((l) => {
+        const en = byId.get(l.to);
+        if (!en || isVid(en.f)) return null;
+        const parsed = window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null;
+        return { l, en, parsed };
+      })
+      .filter(Boolean)
+      .sort((a, b) => {
+        const ta = a.parsed ? a.parsed.t : Infinity;
+        const tb = b.parsed ? b.parsed.t : Infinity;
+        if (ta !== tb) return ta - tb;
+        return a.en.f.name.localeCompare(b.en.f.name);
+      });
+    const catCounts = new Map();
+    linkedList.forEach(({ en }) => {
+      (en.f.categories || []).forEach((cid) => {
+        if (cat(cid)) catCounts.set(cid, (catCounts.get(cid) || 0) + 1);
+      });
+    });
+    const cq = (S.chartFilter.q || '').trim().toLowerCase();
+    const filtered = linkedList.filter(({ en }) => {
+      const cf = en.f;
+      if (S.chartFilter.cat !== null && !(cf.categories || []).includes(S.chartFilter.cat)) return false;
+      if (!cq) return true;
+      const hay = `${cf.name} ${cf.take || ''} ${(cf.categories || []).map((cid) => (cat(cid) || {}).name || '').join(' ')}`.toLowerCase();
+      return hay.includes(cq);
+    });
+    const pillsHtml = catCounts.size
+      ? `<div class="cgrid-pills">
+          <button class="vi-cf-pill ${S.chartFilter.cat === null ? 'on' : ''}" data-action="chart-filter-cat" data-id="">All (${linkedList.length})</button>
+          ${Array.from(catCounts.entries()).map(([cid, cnt]) => {
+            const c = cat(cid);
+            const on = S.chartFilter.cat === cid;
+            return `<button class="vi-cf-pill ${on ? 'on' : ''}" data-action="chart-filter-cat" data-id="${cid}" style="--pc:${c.color}"><span class="dot" style="background:${c.color}"></span>${esc(c.name)} (${cnt})</button>`;
+          }).join('')}
+        </div>`
+      : '';
+    const cardsHtml = filtered.length
+      ? `<div class="cgrid-grid">${filtered.map(({ en, parsed }) => {
+          const cf = en.f;
+          const v_ = encodeURIComponent(cf.modified || 0);
+          const cTags = cf.categories.map(cat).filter(Boolean).slice(0, 3).map((c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)}</span>`).join('');
+          return `<div class="cgrid-card">
+            <div class="cgrid-thumb">
+              <button class="cgrid-img-btn" data-action="chart-grid-peek" data-id="${cf.id}" title="Inspect ${esc(cf.name)}">
+                <img alt="${esc(cf.name)}" loading="lazy" src="kimg://grid/${cf.id}?v=${v_}">
+              </button>
+              ${parsed ? `<button class="cgrid-time" data-action="chart-grid-seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}">▶ ${esc(parsed.timeLabel)}</button>` : ''}
+              <button class="cgrid-del" data-action="link-del" data-id="${cf.id}" title="Unlink chart" aria-label="Unlink chart">×</button>
+            </div>
+            <div class="cgrid-meta">
+              <div class="cgrid-name" title="${esc(cf.name)}">${esc(cf.take || cf.name)}</div>
+              ${cTags ? `<div class="chips">${cTags}</div>` : ''}
+            </div>
+          </div>`;
+        }).join('')}</div>`
+      : `<div class="cgrid-empty">No linked charts match your filter.</div>`;
+    return `<div class="cgrid-back" data-action="chart-grid-close"></div>
+    <div class="cgrid-box" role="dialog" aria-label="Linked Charts Gallery">
+      <div class="cgrid-head">
+        <button class="btn small" data-action="chart-grid-close">← Back to Video (Esc)</button>
+        <div class="cgrid-title">Linked Charts <span>(${filtered.length}${filtered.length !== linkedList.length ? ' / ' + linkedList.length : ''})</span></div>
+        <input id="chartGridSearch" data-focus="cgrid-q" class="vi-qa-inp cgrid-search" type="search" placeholder="Search charts or notes…" value="${esc(S.chartFilter.q || '')}">
+        <button class="btn primary small" data-action="link-open">+ Link chart</button>
+      </div>
+      ${pillsHtml}
+      <div class="cgrid-body">${cardsHtml}</div>
+    </div>`;
   }
   function stepChartPeek(dir) {
     if (!S.chartPeek || !S.viewer) return;
@@ -4823,6 +4965,14 @@
       }
       return;
     }
+    if (S.chartGrid) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        S.chartGrid = false;
+        return render();
+      }
+      return;
+    }
     if (S.viewer) {
       const v = S.viewer;
       const player = document.querySelector('#vidslot #player');
@@ -5035,6 +5185,8 @@
   function openViewer(id) {
     S.zoom = { s: 1, x: 0, y: 0 };
     S.chartPeek = null;
+    S.chartGrid = false;
+    S.chartFilter = { cat: null, q: '' };
     S.skipStart = null;
     S.skipIgnoreEnd = null;
     S.skipToast = null;
@@ -5132,6 +5284,10 @@
   let playTap = null;
   document.addEventListener('pointerdown', (e) => { vpd = { x: e.clientX, y: e.clientY }; }, true);
   document.addEventListener('input', (e) => {
+    if (e.target && (e.target.id === 'viChartSearch' || e.target.id === 'chartGridSearch')) {
+      S.chartFilter.q = e.target.value;
+      return render();
+    }
     if (e.target && e.target.id === 'tbFind') {
       S.tbFind = e.target.value;
       return render();
@@ -6382,6 +6538,30 @@
       case 'chart-peek-jump':
         S.chartPeek = null;
         return jumpToFile(id);
+      case 'strip-mode-toggle':
+        S.stripMode = S.stripMode === 'near' ? 'all' : 'near';
+        return render();
+      case 'chart-grid-open':
+        S.chartGrid = true;
+        return render();
+      case 'chart-grid-close':
+        S.chartGrid = false;
+        return render();
+      case 'chart-grid-peek':
+        S.chartGrid = false;
+        S.chartPeek = { id };
+        return render();
+      case 'chart-grid-seek': {
+        const pl = document.getElementById('player');
+        if (pl && act.dataset.t !== undefined) pl.currentTime = Number(act.dataset.t);
+        S.chartGrid = false;
+        return render();
+      }
+      case 'chart-filter-cat': {
+        const cid = act.dataset.id ? Number(act.dataset.id) : null;
+        S.chartFilter.cat = S.chartFilter.cat === cid ? null : cid;
+        return render();
+      }
       case 'link-del': {
         try {
           S.snap = await api.removeLink(S.viewer.ids[S.viewer.i], id);
@@ -6448,6 +6628,8 @@
         return render();
       case 'viewer-close':
         S.chartPeek = null;
+        S.chartGrid = false;
+        S.chartFilter = { cat: null, q: '' };
         S.viewer = null;
         return render();
       case 'viewer-prev':
