@@ -1208,3 +1208,7 @@ html[data-look="paper"] {
 .lp-cell img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 5px; background: var(--card); }
 .lp-cell span { font-size: 11px; line-height: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lp-cell:hover, .lp-cell.sel { border-color: var(--accent); }
+
+/* session boxes: white outer frame in the dark look (the blue video bar, the gold "last opened" frame and the other looks keep their own) */
+:where(html:not([data-look="light"]):not([data-look="paper"])) .stile { border-color: #fff; }
+:where(html:not([data-look="light"]):not([data-look="paper"])) .stile:hover { border-color: #fff; }

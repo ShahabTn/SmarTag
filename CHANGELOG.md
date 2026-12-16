@@ -1,5 +1,9 @@
 # SmarTag — changes
 
+## 0.37.2
+
+- Session boxes on the start page: white outer frame in the dark look.
+
 ## 0.37.1
 
 - Linking a picture: when nothing is typed, the search window lists all your folders. Click a folder to see its pictures as thumbnails and click one to link it (arrow keys and Enter work too, Backspace goes back). Typing still searches everywhere.
