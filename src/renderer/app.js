@@ -3486,11 +3486,13 @@
       const isFar = useNear && (idx < nearWin.start || idx > nearWin.end);
       const firstCat = cf.categories.map(cat).filter(Boolean)[0];
       return `<div class="vt-lchart ${isAct ? 'active' : ''} ${isFar ? 'vt-far' : ''}" data-idx="${idx}" ${tAttr}>
-        <button class="vt-lc-go" data-action="link-go" data-id="${cf.id}" title="${esc(cf.take || cf.name)}">
-          <img alt="" loading="lazy" src="kimg://grid/${cf.id}?v=${encodeURIComponent(cf.modified || 0)}">
-        </button>
+        <img class="vt-lc-img" alt="" loading="lazy" src="kimg://grid/${cf.id}?v=${encodeURIComponent(cf.modified || 0)}">
         ${firstCat ? `<span class="vt-lc-tag" style="color:${firstCat.color}">${esc(firstCat.name)}</span>` : ''}
-        ${parsed ? `<button class="vt-lc-time" data-action="seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}">▶ ${esc(parsed.timeLabel)}</button>` : `<span class="vt-lc-time muted">Chart</span>`}
+        ${parsed ? `<span class="vt-lc-badge">${esc(parsed.timeLabel)}</span>` : `<span class="vt-lc-badge muted">Chart</span>`}
+        <div class="vt-lc-split">
+          ${parsed ? `<button class="vt-lc-half vid" data-action="seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}"><b>▶</b><span>Time</span></button>
+          <button class="vt-lc-half pic" data-action="link-go" data-id="${cf.id}" title="Peek ${esc(cf.take || cf.name)}"><b>🖼</b><span>Pic</span></button>` : `<button class="vt-lc-half pic full" data-action="link-go" data-id="${cf.id}" title="Peek ${esc(cf.take || cf.name)}"><b>🖼</b><span>Pic</span></button>`}
+        </div>
         <button class="vt-lc-x" data-action="link-del" data-id="${cf.id}" title="Unlink" aria-label="Unlink">×</button>
       </div>`;
     }).join('');
