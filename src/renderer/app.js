@@ -54,6 +54,14 @@
     ocrTestOut: '',
     busy: false,
     viewer: null,
+    skipMode: true, // Focus mode: auto-skip non-trading Skip Zones
+    skipStart: null, // pending start timestamp when marking a Skip Zone (X)
+    skipIgnoreEnd: null, // temporary bypass end-time after clicking "Watch anyway"
+    skipToast: null, // { dur, label, start }
+    abLoop: { a: null, b: null },
+    mini: null, // { id, name, src } when floating mini-player is active
+    plFilter: 'all', // Course Playlist filter: all | progress | unwatched | notes | star | ask
+    plOpen: {}, // expanded chapter previews by file id
     newName: '',
     newColor: PALETTE[0],
     formError: '',
@@ -91,10 +99,12 @@
     return h ? `${pad(h)}:${pad(m)}:${pad(s2)}` : `${pad(m)}:${pad(s2)}`;
   }
   const TIME_RE = /\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b/g;
-  // time marks in a note: [{ t: seconds, label: '01:28:00', text: 'rest of the line' }]
+  // time marks in a note: [{ t: seconds, label: '01:28:00', text: 'rest of the line' }] (excludes `skip …` lines)
   function timeMarks(note) {
+    if (window.SmarVideo) return window.SmarVideo.parseNoteMarks(note);
     const out = [];
     String(note || '').split('\n').forEach((line, i) => {
+      if (/^\s*skip\s+/i.test(line)) return;
       const found = line.match(TIME_RE);
       if (!found) return;
       found.forEach((tm) => {
@@ -199,6 +209,9 @@
           const lines = f.note.split('\n').filter((l) => l.trim());
           const body = lines
             .map((line) => {
+              if (/^\s*skip\s+/i.test(line)) {
+                return `<div class="note-plain note-skip">✂ ${esc(line.replace(/^\s*skip\s+/i, ''))}</div>`;
+              }
               const tm = line.match(TIME_RE);
               if (tm && isVid(f)) {
                 const rest = line.replace(TIME_RE, '').replace(/^[\s\-–:|\]\[]+/, '').trim();
@@ -301,14 +314,13 @@
     watchMore();
     ocrWatch();
     // put the same video element back (keeps playing), or create it for a new video
-    const slot = document.getElementById('vidslot');
+    const slot = document.getElementById('vidslot') || document.getElementById('minislot');
     if (slot) {
-      const zw = document.getElementById('zoomwrap') || slot;
+      const zw = document.getElementById('zoomwrap') || slot.querySelector('.mini-vid') || slot;
       if (playing && playing.dataset.id === slot.dataset.id) {
         zw.appendChild(playing);
         syncVbar();
-      }
-      else {
+      } else {
         const v = document.createElement('video');
         v.id = 'player';
         v.dataset.id = slot.dataset.id;
@@ -322,8 +334,15 @@
         S.pendingSeek = null;
         const vid = Number(slot.dataset.id);
         let lastSaved = 0;
+        let rafId = null;
+        const stepLoop = () => {
+          if (!v.isConnected || v.paused || v.ended) { rafId = null; return; }
+          checkVideoPlayback(v, vid);
+          rafId = requestAnimationFrame(stepLoop);
+        };
         v.addEventListener('loadedmetadata', () => {
           v.playbackRate = S.rate;
+          if (v.duration) vidDurSet(vid, v.duration);
           if (seekTo !== null) v.currentTime = seekTo;
           else {
             const pos = vidPosGet(vid);
@@ -339,20 +358,32 @@
           syncVbar();
         });
         v.addEventListener('timeupdate', () => {
+          checkVideoPlayback(v, vid);
           syncVbar();
           if (v.duration && Math.abs(v.currentTime - lastSaved) >= 3) {
             lastSaved = v.currentTime;
             vidPosSet(vid, v.currentTime, v.duration);
           }
+          if (v.duration && v.currentTime / v.duration >= 0.9 && !vidWatchedGet(vid)) {
+            vidWatchedSet(vid, true);
+            syncWatchedBtn(vid);
+          }
         });
         v.addEventListener('pause', () => {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
           syncVbar();
           if (v.duration && !v.ended) vidPosSet(vid, v.currentTime, v.duration);
         });
-        v.addEventListener('play', syncVbar);
+        v.addEventListener('play', () => {
+          syncVbar();
+          if (!rafId) rafId = requestAnimationFrame(stepLoop);
+        });
         v.addEventListener('volumechange', syncVbar);
         v.addEventListener('ended', () => {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
           vidPosClear(vid);
+          vidWatchedSet(vid, true);
+          syncWatchedBtn(vid);
           syncVbar();
         });
         v.addEventListener('ratechange', () => {
@@ -674,11 +705,27 @@
     }
   }
 
+  function renderMiniPlayer() {
+    if (!S.mini) return '';
+    if (S.viewer && S.viewer.ids[S.viewer.i] === S.mini.id) return '';
+    return `<div class="mini-player" id="minislot" data-id="${S.mini.id}" data-src="kvid://v/${S.mini.id}?t=${encodeURIComponent(videoType(S.mini.name))}">
+      <div class="mini-vid"></div>
+      <div class="mini-bar">
+        <button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button>
+        <span class="mini-name" title="${esc(S.mini.name)}">${esc(S.mini.name)}</span>
+        <span class="mini-time" id="vbTime">00:00</span>
+        <button class="mini-btn" data-action="vid-mini-expand" title="Open full player" aria-label="Open full player">⤢</button>
+        <button class="mini-btn" data-action="vid-mini-close" title="Close mini-player" aria-label="Close mini-player">×</button>
+      </div>
+    </div>`;
+  }
+
   function renderApp() {
+    const mini = renderMiniPlayer();
     if (sideHidden()) {
-      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
+      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
   }
 
   function statusText() {
@@ -1020,7 +1067,106 @@
     const hidden = total - (S.renderLimit - Math.max(0, budget));
 
     let body;
-    if (!groups.length || !total) {
+    const curSess = S.view === 'session' ? session(S.sid) : null;
+    const isVideoOnly = !!(curSess && curSess.videos === curSess.count && curSess.count > 0);
+    if (isVideoOnly) {
+      const mode = vidLayout();
+      const allVids = (S.snap.files[curSess.id] || []).filter(isVid);
+      const counts = {
+        all: allVids.length,
+        progress: allVids.filter((f) => !!vidPosGet(f.id) && !vidWatchedGet(f.id)).length,
+        unwatched: allVids.filter((f) => !vidWatchedGet(f.id)).length,
+        notes: allVids.filter((f) => !!(f.note || '').trim()).length,
+        star: allVids.filter((f) => !!f.star).length,
+        ask: allVids.filter((f) => !!f.ask).length,
+      };
+      const plSwitch = `<span class="seg pl-switch" role="group" aria-label="Video folder layout"><button class="seg-b wide ${mode === 'playlist' ? 'on' : ''}" data-action="vid-layout" data-mode="playlist" title="Course Playlist view" aria-pressed="${mode === 'playlist'}">☰ Playlist</button><button class="seg-b wide ${mode === 'grid' ? 'on' : ''}" data-action="vid-layout" data-mode="grid" title="Thumbnail Grid view" aria-pressed="${mode === 'grid'}">▦ Grid</button></span>`;
+      const plPills = [
+        ['all', 'All'],
+        ['progress', 'In Progress'],
+        ['unwatched', 'Unwatched'],
+        ['notes', 'Has Notes'],
+        ['star', '★ Important'],
+        ['ask', '? Questions'],
+      ]
+        .map(([k, lbl]) => `<button class="kpill ${S.plFilter === k ? 'on' : ''}" data-action="pl-filter" data-filter="${k}" aria-pressed="${S.plFilter === k}">${lbl} <b>${counts[k]}</b></button>`)
+        .join('');
+      subPre = `${plSwitch}<span class="sep">|</span>` + subPre;
+
+      if (!groups.length || !total) {
+        body = `<div class="empty">Nothing in this session.</div>`;
+      } else if (mode === 'playlist') {
+        const filteredRows = [];
+        for (const g of shown) {
+          for (const f of g.files) {
+            const watched = vidWatchedGet(f.id);
+            const pos = vidPosGet(f.id);
+            const meta = {
+              inProgress: !!pos && !watched,
+              watched,
+              hasNotes: !!(f.note || '').trim(),
+              star: !!f.star,
+              ask: !!f.ask,
+            };
+            if (window.SmarVideo && !window.SmarVideo.matchPlaylistFilter(S.plFilter, meta)) continue;
+            filteredRows.push(f);
+          }
+        }
+        const rowsHtml = filteredRows.map((f, idx) => {
+          const watched = vidWatchedGet(f.id);
+          const pos = vidPosGet(f.id);
+          const rawDur = (pos && pos.d) || vidDurGet(f.id) || 0;
+          const note = f.note || '';
+          const skips = window.SmarVideo ? window.SmarVideo.parseSkipZones(note) : [];
+          const marks = timeMarks(note);
+          const effDur = rawDur && skips.length && window.SmarVideo ? window.SmarVideo.effectiveDuration(rawDur, skips) : 0;
+          const pct = pos && pos.d ? Math.min(100, Math.round((pos.t / pos.d) * 100)) : watched ? 100 : 0;
+          const tagsHtml = f.categories
+            .map(cat)
+            .filter((c) => c && isVisible(c))
+            .map((c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)}</span>`)
+            .join('');
+          const openCh = !!S.plOpen[f.id];
+          return `
+          <div class="pl-row ${watched ? 'watched' : ''} ${S.sel.has(f.id) ? 'sel' : ''}" data-id="${f.id}">
+            <div class="pl-main">
+              <button class="pl-chk ${watched ? 'on' : ''}" data-action="pl-watched" data-id="${f.id}" title="${watched ? 'Watched (click to unmark)' : 'Mark as watched'}" aria-pressed="${watched}">${watched ? '✓' : ''}</button>
+              <button class="pl-thumb" data-action="open-at" data-id="${f.id}" title="Play ${esc(f.name)}">
+                <img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}">
+                <span class="vbadge"><svg width="10" height="10" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></span>
+              </button>
+              <div class="pl-info" data-action="open-at" data-id="${f.id}">
+                <div class="pl-title-row">
+                  <span class="pl-idx">${String(idx + 1).padStart(2, '0')}</span>
+                  <span class="pl-name">${esc(f.name)}</span>
+                  ${f.star ? '<span class="pl-mark star" title="Important">★</span>' : ''}
+                  ${f.ask ? '<span class="pl-mark ask" title="Question">?</span>' : ''}
+                </div>
+                <div class="pl-meta">
+                  ${pos ? `<span class="pl-pos">⏸ ${fmtTime(pos.t)} / ${fmtTime(pos.d)}</span>` : rawDur ? `<span>${fmtTime(rawDur)}</span>` : ''}
+                  ${effDur && effDur < rawDur && window.SmarVideo ? `<span class="pl-eff" title="Excluding Skip Zones">✂ ${window.SmarVideo.formatShortDur(effDur)} trading (${window.SmarVideo.formatShortDur(rawDur)} raw)</span>` : ''}
+                  ${skips.length && !rawDur ? `<span class="pl-eff">✂ ${plural(skips.length, 'skip zone')}</span>` : ''}
+                  ${f.take ? `<span class="pl-take">· ${esc(f.take)}</span>` : ''}
+                </div>
+                ${pct > 0 ? `<div class="pl-bar"><span style="width:${pct}%"></span></div>` : ''}
+              </div>
+              <div class="pl-right">
+                <div class="pl-tags">${tagsHtml}</div>
+                ${marks.length ? `<button class="btn small pl-ch-btn ${openCh ? 'on' : ''}" data-action="pl-expand" data-id="${f.id}" aria-expanded="${openCh}" title="Show timestamp notes">${openCh ? '▾' : '▸'} ${marks.length}</button>` : ''}
+              </div>
+            </div>
+            ${openCh && marks.length ? `<div class="pl-chapters">${marks.map((m) => `<button class="mark" data-action="open-at" data-id="${f.id}" data-t="${m.t}"><b>${esc(m.label)}</b>${m.text ? ' ' + esc(m.text) : ''}</button>`).join('')}</div>` : ''}
+          </div>`;
+        }).join('');
+        body = `<div class="kpills pl-pills">${plPills}</div>` + (rowsHtml ? `<div class="pl-list">${rowsHtml}</div>` : `<div class="empty">No videos match this filter.</div>`);
+        if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
+      } else {
+        body = shown
+          .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span></div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
+          .join('');
+        if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
+      }
+    } else if (!groups.length || !total) {
       body = `<div class="empty">${S.view === 'session' ? (S.snap.sessions.length ? 'Nothing in this session.' : 'No sessions found in this folder.<br><br><button class="btn primary" data-action="change-folder">Change folder</button>') : 'Nothing here yet.'}</div>`;
     } else {
       body = shown
@@ -1162,16 +1308,18 @@
       ['Q', 'Mark / unmark this one as a question ?'],
     ]],
     ['Video', [
-      ['Space', 'Play / pause'],
+      ['Space · Click', 'Play / pause'],
       ['← →', '10 seconds back / forward'],
       ['↑ ↓', 'Volume up / down'],
-      ['Click the video', 'Play / pause'],
+      [',  .', 'Step back / forward 1 frame (when paused)'],
+      ['X', 'Mark Skip Zone start / end (auto-skips non-trading talk)'],
+      ['A · B', 'Set A–B loop start / end (press again to clear)'],
+      ['N · ⌘Enter', 'Pause & stamp timestamp in Notes · ⌘Enter resumes'],
+      ['[  ]', 'Jump to previous / next note timestamp'],
+      ['W', 'Mark / unmark video as watched ✓'],
       ['Wheel · pinch · double-click', 'Zoom the video (drag to move it)'],
       ['Shift + ← →', 'Previous / next item'],
-      ['Shift + 0', 'Normal speed 1×'],
-      ['Shift + 2', 'Speed 1.5×'],
-      ['Shift + 3', 'Speed 2×'],
-      ['S', 'Next speed (1× → 1.5× → 2×)'],
+      ['Shift + 0 / 2 / 3 · S', 'Speed 1× / 1.5× / 2× · S cycles all 5 speeds'],
       ['Time in a note (01:28:00)', 'Click = jump there'],
       ['1 – 9 · T', 'Theme on / off · find by name'],
     ]],
@@ -2768,18 +2916,157 @@
       localStorage.setItem('vidPos', JSON.stringify(all));
     } catch (e) { /* ignore */ }
   }
-  function vbarHtml() {
-    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><input id="vseek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek"><button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
+  let vidWatchedMemo = null;
+  function vidWatchedAll() {
+    if (!vidWatchedMemo) {
+      try { vidWatchedMemo = JSON.parse(localStorage.getItem('vidWatched') || '{}') || {}; } catch (e) { vidWatchedMemo = {}; }
+    }
+    return vidWatchedMemo;
+  }
+  function vidWatchedGet(id) { return !!vidWatchedAll()[id]; }
+  function vidWatchedSet(id, on) {
+    try {
+      const all = vidWatchedAll();
+      if (on) all[id] = 1; else delete all[id];
+      localStorage.setItem('vidWatched', JSON.stringify(all));
+    } catch (e) { /* ignore */ }
+  }
+  function vidWatchedToggle(id) {
+    const next = !vidWatchedGet(id);
+    vidWatchedSet(id, next);
+    return next;
+  }
+  let vidDurMemo = null;
+  function vidDurAll() {
+    if (!vidDurMemo) {
+      try { vidDurMemo = JSON.parse(localStorage.getItem('vidDur') || '{}') || {}; } catch (e) { vidDurMemo = {}; }
+    }
+    return vidDurMemo;
+  }
+  function vidDurGet(id) { return Number(vidDurAll()[id]) || 0; }
+  function vidDurSet(id, d) {
+    const sec = Math.floor(Number(d) || 0);
+    if (sec <= 0) return;
+    try {
+      const all = vidDurAll();
+      if (all[id] === sec) return;
+      all[id] = sec;
+      localStorage.setItem('vidDur', JSON.stringify(all));
+    } catch (e) { /* ignore */ }
+  }
+  function vidLayout() {
+    try { return localStorage.getItem('vidLayout') === 'grid' ? 'grid' : 'playlist'; } catch (e) { return 'playlist'; }
+  }
+  function setVidLayout(mode) {
+    try { localStorage.setItem('vidLayout', mode === 'grid' ? 'grid' : 'playlist'); } catch (e) {}
+  }
+
+  let skipToastTimer = null;
+  function showSkipToast(zone) {
+    const dur = Math.max(1, Math.round(zone.end - zone.start));
+    const lbl = zone.label ? zone.label : 'Skip zone';
+    S.skipToast = { dur, label: lbl, start: zone.start, end: zone.end };
+    const el = document.getElementById('skipToast');
+    if (el) {
+      el.innerHTML = `<span>✂ Skipped ${fmtTime(dur)} · ${esc(lbl)}</span><button class="btn small" data-action="vid-watch-anyway">Watch anyway</button>`;
+      el.classList.add('on');
+    }
+    clearTimeout(skipToastTimer);
+    skipToastTimer = setTimeout(() => {
+      S.skipToast = null;
+      const el2 = document.getElementById('skipToast');
+      if (el2) el2.classList.remove('on');
+    }, 3500);
+  }
+
+  function checkVideoPlayback(v, vid) {
+    if (!v || !v.duration) return;
+    const t = v.currentTime;
+    if (S.abLoop.a !== null && S.abLoop.b !== null && S.abLoop.b > S.abLoop.a && t >= S.abLoop.b) {
+      v.currentTime = S.abLoop.a;
+      return;
+    }
+    if (S.skipIgnoreEnd !== null && (t >= S.skipIgnoreEnd || t < S.skipIgnoreEnd - 3600)) {
+      S.skipIgnoreEnd = null;
+    }
+    if (!S.skipMode || !window.SmarVideo) return;
+    const entry = byId.get(vid);
+    if (!entry) return;
+    const zones = window.SmarVideo.parseSkipZones(noteText(entry.f));
+    if (!zones.length) return;
+    const hit = window.SmarVideo.findSkipTarget(t, zones, S.skipIgnoreEnd);
+    if (hit) {
+      v.currentTime = Math.min(v.duration - 0.1, hit.jumpTo);
+      showSkipToast(hit.zone);
+    }
+  }
+
+  function syncWatchedBtn(vid) {
+    const b = document.getElementById('vbWatched');
+    if (!b) return;
+    const on = vidWatchedGet(vid);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.textContent = on ? '✓ Watched' : 'Watched';
+  }
+
+  let lastSeekOverlayKey = '';
+  function syncSeekOverlay(p) {
+    const box = document.getElementById('vseekMarks');
+    if (!box || !p || !p.duration) return;
+    const vid = Number(p.dataset.id);
+    const entry = byId.get(vid);
+    const note = entry ? noteText(entry.f) : '';
+    const dur = p.duration;
+    const abKey = `${S.abLoop.a ?? ''}:${S.abLoop.b ?? ''}`;
+    const key = `${vid}|${Math.round(dur)}|${note}|${abKey}|${S.skipMode ? 1 : 0}`;
+    if (key === lastSeekOverlayKey) return;
+    lastSeekOverlayKey = key;
+
+    const skips = window.SmarVideo ? window.SmarVideo.parseSkipZones(note) : [];
+    const marks = timeMarks(note);
+    let html = '';
+    for (const z of skips) {
+      const l = Math.max(0, Math.min(100, (z.start / dur) * 100));
+      const r = Math.max(0, Math.min(100, (z.end / dur) * 100));
+      if (r > l) {
+        html += `<span class="vs-skip ${S.skipMode ? '' : 'off'}" style="left:${l.toFixed(2)}%;width:${(r - l).toFixed(2)}%" title="Skip ${fmtTime(z.start)}–${fmtTime(z.end)}${z.label ? ' · ' + esc(z.label) : ''}"></span>`;
+      }
+    }
+    if (S.abLoop.a !== null) {
+      const la = Math.max(0, Math.min(100, (S.abLoop.a / dur) * 100));
+      const lb = S.abLoop.b !== null && S.abLoop.b > S.abLoop.a ? Math.max(0, Math.min(100, (S.abLoop.b / dur) * 100)) : la;
+      html += `<span class="vs-loop" style="left:${la.toFixed(2)}%;width:${Math.max(0.6, lb - la).toFixed(2)}%" title="A–B Loop"></span>`;
+    }
+    for (const m of marks) {
+      const pos = Math.max(0, Math.min(100, (m.t / dur) * 100));
+      html += `<span class="vs-dot" style="left:${pos.toFixed(2)}%" title="${esc(m.label)}${m.text ? ' · ' + esc(m.text) : ''}"></span>`;
+    }
+    box.innerHTML = html;
+  }
+
+  function vbarHtml(f) {
+    const fid = f ? f.id : 0;
+    const note = f ? noteText(f) : '';
+    const hasSkips = !!(window.SmarVideo && window.SmarVideo.parseSkipZones(note).length);
+    const watched = fid ? vidWatchedGet(fid) : false;
+    const abOn = S.abLoop.a !== null;
+    const abText = S.abLoop.b !== null ? `A–B ${fmtTime(S.abLoop.a)}–${fmtTime(S.abLoop.b)} ×` : S.abLoop.a !== null ? `A ${fmtTime(S.abLoop.a)}–… ×` : '';
+    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb-pill ${S.skipStart !== null ? 'arm' : ''}" data-action="vid-skip-mark" id="vbSkip" title="Mark Skip Zone start/end (X)">${S.skipStart !== null ? `✂ End (${fmtTime(S.skipStart)})` : '✂ Skip'}</button>${hasSkips ? `<button class="vb-pill ${S.skipMode ? 'on' : ''}" data-action="vid-skip-mode" title="Toggle auto-skip of non-trading zones">${S.skipMode ? 'Focus ON' : 'Full Video'}</button>` : ''}<button class="vb-pill ${watched ? 'on' : ''}" id="vbWatched" data-action="vid-watched" aria-pressed="${watched}" title="Mark watched (W)">${watched ? '✓ Watched' : 'Watched'}</button><button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
   }
   function syncVbar() {
     const p = document.getElementById('player');
     if (!p) return;
     const set = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
     set('vbPlay', (el) => { el.textContent = p.paused ? '▶' : '❚❚'; });
-    set('vbTime', (el) => { el.textContent = fmtTime(p.currentTime || 0) + ' / ' + fmtTime(p.duration || 0); });
+    set('vbTime', (el) => {
+      const mini = !!document.getElementById('minislot');
+      el.textContent = mini ? fmtTime(p.currentTime || 0) : fmtTime(p.currentTime || 0) + ' / ' + fmtTime(p.duration || 0);
+    });
     set('vseek', (el) => { if (Date.now() - (S.seekAt || 0) > 400 && p.duration) el.value = String(Math.round((p.currentTime / p.duration) * 1000)); });
     set('vbMute', (el) => { el.textContent = p.muted || p.volume === 0 ? '🔇' : '🔊'; });
     set('vbVol', (el) => { el.textContent = p.muted ? 'muted' : Math.round(p.volume * 100) + '%'; });
+    syncSeekOverlay(p);
   }
   let volTimer = null;
   function showVol(p) {
@@ -2791,10 +3078,10 @@
     volTimer = setTimeout(() => b.classList.remove('on'), 1100);
     syncVbar();
   }
-  const RATES = [1, 1.5, 2];
+  const RATES = [1, 1.25, 1.5, 1.75, 2];
   function speedButtons() {
     return `<span class="seg speed" role="group" aria-label="Playback speed">${RATES.map(
-      (r, i) => `<button class="seg-b wide ${S.rate === r ? 'on' : ''}" data-action="speed" data-rate="${r}" title="Speed ${r}× (Shift+${r === 1 ? '0' : i + 1})" aria-pressed="${S.rate === r}">${r}×</button>`
+      (r) => `<button class="seg-b wide ${S.rate === r ? 'on' : ''}" data-action="speed" data-rate="${r}" title="Speed ${r}× (S cycles)" aria-pressed="${S.rate === r}">${r}×</button>`
     ).join('')}</span>`;
   }
   function setRate(r) {
@@ -2813,15 +3100,21 @@
 
   function renderMarks(f) {
     if (!isVid(f)) return '';
-    const marks = timeMarks(noteText(f));
-    if (!marks.length) return '';
-    return `<div class="marks">${marks
-      .map((m) =>
-        S.confirmMark && S.confirmMark.id === f.id && S.confirmMark.line === m.line
-          ? `<div class="mark-row confirm"><span class="mark-q">Delete <b>${esc(m.label)}</b>${m.text ? ' ' + esc(m.text) : ''}?</span><button class="btn small danger" data-action="del-mark-yes" data-line="${m.line}">Yes</button><button class="btn small" data-action="del-mark-no">No</button></div>`
-          : `<div class="mark-row"><button class="mark" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}"><b>${esc(m.label)}</b>${m.text ? ' ' + esc(m.text) : ''}</button><button class="mark-x" data-action="del-mark" data-line="${m.line}" aria-label="Delete this line" title="Delete this line">×</button></div>`
-      )
-      .join('')}</div>`;
+    const note = noteText(f);
+    const marks = timeMarks(note);
+    const skips = window.SmarVideo ? window.SmarVideo.parseSkipLines(note) : [];
+    if (!marks.length && !skips.length) return '';
+    const markRows = marks.map((m) =>
+      S.confirmMark && S.confirmMark.id === f.id && S.confirmMark.line === m.line
+        ? `<div class="mark-row confirm"><span class="mark-q">Delete <b>${esc(m.label)}</b>${m.text ? ' ' + esc(m.text) : ''}?</span><button class="btn small danger" data-action="del-mark-yes" data-line="${m.line}">Yes</button><button class="btn small" data-action="del-mark-no">No</button></div>`
+        : `<div class="mark-row"><button class="mark" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}"><b>${esc(m.label)}</b>${m.text ? ' ' + esc(m.text) : ''}</button><button class="mark-x" data-action="del-mark" data-line="${m.line}" aria-label="Delete this line" title="Delete this line">×</button></div>`
+    );
+    const skipRows = skips.map((z) =>
+      S.confirmMark && S.confirmMark.id === f.id && S.confirmMark.line === z.line
+        ? `<div class="mark-row confirm"><span class="mark-q">Delete skip <b>${esc(z.startLabel)}–${esc(z.endLabel)}</b>?</span><button class="btn small danger" data-action="del-mark-yes" data-line="${z.line}">Yes</button><button class="btn small" data-action="del-mark-no">No</button></div>`
+        : `<div class="mark-row"><button class="mark mark-skip" data-action="seek" data-t="${z.start}" title="Jump to start of skip zone (${esc(z.startLabel)}–${esc(z.endLabel)})"><b>✂ ${esc(z.startLabel)}–${esc(z.endLabel)}</b>${z.label ? ' ' + esc(z.label) : ''}</button><button class="mark-x" data-action="del-mark" data-line="${z.line}" aria-label="Delete this skip zone" title="Delete this skip zone">×</button></div>`
+    );
+    return `<div class="marks">${markRows.concat(skipRows).join('')}</div>`;
   }
 
   function vsideHidden() {
@@ -2864,10 +3157,10 @@
           <span class="spacer"></span>
           ${v.from && v.from.ids[v.from.i] && byId.get(v.from.ids[v.from.i]) ? `<button class="btn small" data-action="viewer-back" title="Back to the picture you came from">↩ Back to ${esc(byId.get(v.from.ids[v.from.i]).f.name)}</button>` : ''}
           ${undoControl()}
-          ${isVid(f) ? speedButtons() + zoomButtons() : zoomButtons()}
+          ${isVid(f) ? speedButtons() + zoomButtons() + `<button class="btn small" data-action="vid-mini" title="Keep playing in a floating corner window">Mini</button>` : zoomButtons()}
           <button class="btn small" data-action="viewer-close">Close (Esc)</button>
         </div>
-        ${isVid(f) ? `<div class="v-stage video"><div id="vidslot" data-id="${f.id}" data-src="kvid://v/${f.id}?t=${encodeURIComponent(videoType(f.name))}"><div class="zoombox vidbox ${S.zoom.s > 1 ? 'zoomed' : ''}" id="zoombox"><div class="zoomwrap" id="zoomwrap" style="transform:translate(${S.zoom.x}px,${S.zoom.y}px) scale(${S.zoom.s})"></div></div>${vbarHtml()}</div><div id="vidmsg" class="hint"></div>
+        ${isVid(f) ? `<div class="v-stage video"><div id="vidslot" data-id="${f.id}" data-src="kvid://v/${f.id}?t=${encodeURIComponent(videoType(f.name))}"><div class="zoombox vidbox ${S.zoom.s > 1 ? 'zoomed' : ''}" id="zoombox"><div class="zoomwrap" id="zoomwrap" style="transform:translate(${S.zoom.x}px,${S.zoom.y}px) scale(${S.zoom.s})"></div></div>${vbarHtml(f)}<div class="skip-toast ${S.skipToast ? 'on' : ''}" id="skipToast" role="status">${S.skipToast ? `<span>✂ Skipped ${fmtTime(S.skipToast.dur)} · ${esc(S.skipToast.label)}</span><button class="btn small" data-action="vid-watch-anyway">Watch anyway</button>` : ''}</div></div><div id="vidmsg" class="hint"></div>
           ${v.i > 0 ? '<button class="v-nav l" data-action="viewer-prev" aria-label="Previous">‹</button>' : ''}
           ${v.i < v.ids.length - 1 ? '<button class="v-nav r" data-action="viewer-next" aria-label="Next">›</button>' : ''}
         </div>` : `<div class="v-stage">
@@ -3925,6 +4218,14 @@
         return;
       }
       if (t.id === 'noteBox') {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          e.preventDefault();
+          t.blur();
+          saveNote(Number(t.dataset.id));
+          const pl = document.querySelector('#vidslot #player');
+          if (pl && pl.paused) pl.play().catch(() => {});
+          return;
+        }
         if (e.key === 'Escape') t.blur();
         return;
       }
@@ -3973,7 +4274,7 @@
     }
     if (S.viewer) {
       const v = S.viewer;
-      const player = document.getElementById('player');
+      const player = document.querySelector('#vidslot #player');
       if (player && !e.shiftKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
         e.preventDefault();
         player.currentTime = Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? 10 : -10));
@@ -3982,7 +4283,8 @@
       if (player && e.shiftKey && /^Digit[023]$/.test(e.code)) {
         e.preventDefault();
         const k = Number(e.code.slice(5));
-        setRate(k === 0 ? 1 : RATES[k - 1]); // Shift+0 = 1× · Shift+2 = 1.5× · Shift+3 = 2× (one key per speed)
+        const map = { 0: 1, 2: 1.5, 3: 2 };
+        setRate(map[k] || 1); // Shift+0 = 1× · Shift+2 = 1.5× · Shift+3 = 2×
         return;
       }
       if (player && (e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey) {
@@ -3992,9 +4294,25 @@
       }
       if (player && e.key === ' ') {
         e.preventDefault();
-        if (player.paused) player.play();
+        if (player.paused) player.play().catch(() => {});
         else player.pause();
         return;
+      }
+      if (player && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const kl = e.key.toLowerCase();
+        if (kl === 'x') { e.preventDefault(); return toggleSkipMark(player); }
+        if (kl === 'a') { e.preventDefault(); return toggleABLoop(player, 'a'); }
+        if (kl === 'b') { e.preventDefault(); return toggleABLoop(player, 'b'); }
+        if (kl === 'n') { e.preventDefault(); return pauseToNote(player); }
+        if (kl === 'w') { e.preventDefault(); return toggleWatchedNow(Number(player.dataset.id)); }
+        if (e.key === '[') { e.preventDefault(); return jumpNoteMark(player, -1); }
+        if (e.key === ']') { e.preventDefault(); return jumpNoteMark(player, 1); }
+        if ((e.key === ',' || e.key === '.') && player.paused) {
+          e.preventDefault();
+          player.currentTime = Math.max(0, Math.min(player.duration || Infinity, player.currentTime + (e.key === '.' ? 1 / 30 : -1 / 30)));
+          syncVbar();
+          return;
+        }
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -4063,8 +4381,98 @@
 
 
 
+  function toggleSkipMark(player) {
+    if (!player) return;
+    const t = Math.floor(player.currentTime || 0);
+    if (S.skipStart === null) {
+      S.skipStart = t;
+      toast(`Skip Zone start: ${fmtTime(t)} — press X again at the end`);
+      render();
+      return;
+    }
+    const start = S.skipStart;
+    S.skipStart = null;
+    if (Math.abs(t - start) < 1) {
+      toast('Skip Zone cancelled (start and end are the same)');
+      return render();
+    }
+    const box = document.getElementById('noteBox');
+    const fid = Number(player.dataset.id);
+    if (box && window.SmarVideo) {
+      box.value = window.SmarVideo.appendSkipLine(box.value, start, t, 'off-topic');
+      onNoteInput(box);
+      saveNote(fid);
+    }
+    toast(`Added Skip Zone ${fmtTime(Math.min(start, t))}–${fmtTime(Math.max(start, t))}`);
+    render();
+  }
+
+  function toggleABLoop(player, which) {
+    if (!player) return;
+    const t = Math.max(0, player.currentTime || 0);
+    if (which === 'a') {
+      if (S.abLoop.a !== null && S.abLoop.b !== null) {
+        S.abLoop = { a: null, b: null };
+        toast('A–B loop cleared');
+      } else {
+        S.abLoop.a = t;
+        if (S.abLoop.b !== null && S.abLoop.b <= t) S.abLoop.b = null;
+        toast(`Loop A set at ${fmtTime(t)}`);
+      }
+    } else {
+      if (S.abLoop.a === null) {
+        toast('Set A first (press A)');
+        return;
+      }
+      if (t <= S.abLoop.a + 0.5) {
+        S.abLoop = { a: null, b: null };
+        toast('A–B loop cleared');
+      } else {
+        S.abLoop.b = t;
+        player.currentTime = S.abLoop.a;
+        toast(`Looping ${fmtTime(S.abLoop.a)} – ${fmtTime(S.abLoop.b)}`);
+      }
+    }
+    render();
+  }
+
+  function pauseToNote(player) {
+    if (!player) return;
+    if (!player.paused) player.pause();
+    const box = document.getElementById('noteBox');
+    if (!box) return;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+    insertAtCursor(box, fmtTime(player.currentTime || 0) + ' ');
+  }
+
+  function jumpNoteMark(player, dir) {
+    if (!player) return;
+    const entry = byId.get(Number(player.dataset.id));
+    if (!entry || !window.SmarVideo) return;
+    const marks = timeMarks(noteText(entry.f));
+    const target = window.SmarVideo.nextPrevMark(player.currentTime || 0, marks, dir);
+    if (!target) {
+      toast(dir > 0 ? 'No next timestamp note' : 'No previous timestamp note');
+      return;
+    }
+    player.currentTime = target.t;
+    syncVbar();
+  }
+
+  function toggleWatchedNow(vid) {
+    const on = vidWatchedToggle(vid);
+    syncWatchedBtn(vid);
+    toast(on ? 'Marked watched ✓' : 'Unmarked watched');
+  }
+
   function openViewer(id) {
     S.zoom = { s: 1, x: 0, y: 0 };
+    S.skipStart = null;
+    S.skipIgnoreEnd = null;
+    S.skipToast = null;
+    S.abLoop = { a: null, b: null };
+    if (S.mini && S.mini.id !== id) S.mini = null;
     const ids = S.visibleIds.length ? S.visibleIds : [id];
     S.viewer = { ids: ids.slice(), i: Math.max(0, ids.indexOf(id)) };
     render();
@@ -4129,7 +4537,7 @@
   document.addEventListener(
     'keydown',
     (e) => {
-      const player = S.viewer && document.getElementById('player');
+      const player = S.viewer && document.querySelector('#vidslot #player');
       if (!player || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       const tg = e.target;
       if (tg && (/^(TEXTAREA|SELECT)$/.test(tg.tagName) || (tg.tagName === 'INPUT' && tg.type !== 'range'))) return;
@@ -4942,13 +5350,79 @@
         return;
       case 'vid-toggle': {
         const pl = document.getElementById('player');
-        if (pl) { if (pl.paused) pl.play(); else pl.pause(); }
+        if (pl) { if (pl.paused) pl.play().catch(() => {}); else pl.pause(); }
         return;
       }
       case 'vid-mute': {
         const pl = document.getElementById('player');
         if (pl) { pl.muted = !pl.muted; showVol(pl); }
         return;
+      }
+      case 'vid-skip-mark': {
+        const pl = document.querySelector('#vidslot #player');
+        return toggleSkipMark(pl);
+      }
+      case 'vid-skip-mode': {
+        S.skipMode = !S.skipMode;
+        if (!S.skipMode) S.skipToast = null;
+        return render();
+      }
+      case 'vid-watch-anyway': {
+        const pl = document.querySelector('#vidslot #player');
+        if (pl && S.skipToast) {
+          S.skipIgnoreEnd = S.skipToast.end;
+          pl.currentTime = S.skipToast.start;
+        }
+        S.skipToast = null;
+        return render();
+      }
+      case 'vid-ab-clear': {
+        S.abLoop = { a: null, b: null };
+        return render();
+      }
+      case 'vid-watched': {
+        const pl = document.querySelector('#vidslot #player');
+        if (pl) toggleWatchedNow(Number(pl.dataset.id));
+        return;
+      }
+      case 'vid-mini': {
+        const v = S.viewer;
+        const vidId = v ? v.ids[v.i] : null;
+        const entry = vidId ? byId.get(vidId) : null;
+        if (entry && isVid(entry.f)) {
+          S.mini = { id: entry.f.id, name: entry.f.name };
+          S.viewer = null;
+          return render();
+        }
+        return;
+      }
+      case 'vid-mini-expand': {
+        if (!S.mini) return;
+        const mid = S.mini.id;
+        S.mini = null;
+        return openViewer(mid);
+      }
+      case 'vid-mini-close': {
+        S.mini = null;
+        return render();
+      }
+      case 'vid-layout': {
+        setVidLayout(el.dataset.mode);
+        return render();
+      }
+      case 'pl-filter': {
+        S.plFilter = el.dataset.filter || 'all';
+        return render();
+      }
+      case 'pl-watched': {
+        e.stopPropagation();
+        vidWatchedToggle(id);
+        return render();
+      }
+      case 'pl-expand': {
+        e.stopPropagation();
+        S.plOpen[id] = !S.plOpen[id];
+        return render();
       }
       case 'toggle-topics':
         try { localStorage.setItem('topicsShut', topicsShut() ? '0' : '1'); } catch (e) {}

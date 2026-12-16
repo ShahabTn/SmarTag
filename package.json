@@ -6,7 +6,7 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/client.test.js && node test/google.test.js && node test/groups.test.js && node test/gsync.test.js && node test/macswitch.test.js && node test/sync.test.js && node test/reconnect.test.js && node test/textnorm.test.js && node test/ocr.test.js && node test/imgprep.test.js && node test/pathmatch.test.js && node test/tree.test.js && node test/libtree.test.js && node test/cache.test.js && node test/scale.test.js && node test/links.test.js",
+    "test": "node test/client.test.js && node test/google.test.js && node test/groups.test.js && node test/gsync.test.js && node test/macswitch.test.js && node test/sync.test.js && node test/reconnect.test.js && node test/textnorm.test.js && node test/ocr.test.js && node test/imgprep.test.js && node test/pathmatch.test.js && node test/tree.test.js && node test/libtree.test.js && node test/cache.test.js && node test/scale.test.js && node test/links.test.js && node test/video.test.js",
     "dist": "electron-builder --mac",
     "install-app": "bash scripts/install-mac.sh"
   },
