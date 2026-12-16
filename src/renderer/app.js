@@ -3626,12 +3626,12 @@
           <span class="vt-now" id="vtPlayTime">${fmtTime(curT)}</span>
           <span class="vt-stat">${plural(marks.length, 'jump-note')} · ${plural(mergedSkips.length, 'skip zone')}${linkedList.length ? ` · ${plural(linkedList.length, 'chart')}` : ''}</span>
           <span class="spacer"></span>
-          ${linkedList.length > 6 ? `<div class="vt-seg" role="group" aria-label="Study strip range"><button class="vt-seg-b ${S.stripMode === 'near' ? 'on' : ''}" data-action="strip-mode-set" data-mode="near" title="Show 5 charts nearest to current playhead">Near Now</button><button class="vt-seg-b ${S.stripMode === 'all' ? 'on' : ''}" data-action="strip-mode-set" data-mode="all" title="Show all ${linkedList.length} linked charts">All (${linkedList.length})</button></div>` : ''}
-          ${linkedList.length ? `<button class="vt-pill ${S.stripIcons ? 'on' : ''}" data-action="strip-icons-toggle" title="Switch linked charts between small icons and cards">▪ Icons</button><button class="vt-pill" data-action="chart-grid-open" title="Browse all linked charts in a grid">⊞ Grid (${linkedList.length})</button>` : ''}
+          ${linkedList.length > 6 ? `<div class="vt-seg" role="group" aria-label="Study strip range"><button class="vt-seg-b ${S.stripMode === 'near' ? 'on' : ''}" data-action="strip-mode-set" data-mode="near" title="Show 5 charts nearest to current playhead">Near Now</button><button class="vt-seg-b ${S.stripMode === 'all' ? 'on' : ''}" data-action="strip-mode-set" data-mode="all" title="Show all ${linkedList.length} linked charts as compact icons">All (${linkedList.length})</button></div>` : ''}
+          ${linkedList.length ? `<button class="vt-pill" data-action="chart-grid-open" title="Browse all linked charts in a grid">⊞ Grid (${linkedList.length})</button>` : ''}
           <button class="link" data-action="link-open">+ Link chart</button>
         </div>
         ${tlOpen ? `
-        <div class="vt-strip ${S.stripIcons ? 'vt-icons' : ''}">
+        <div class="vt-strip ${S.stripMode === 'all' && linkedList.length > 6 ? 'vt-icons' : ''}">
           ${tlMarksHtml || tlSkipsHtml || linkedCharts ? `${tlMarksHtml}${tlSkipsHtml}${linkedCharts}` : '<span class="vt-empty">No jump-notes, skip zones, or linked charts yet — press <b>N</b> to stamp a jump-note.</span>'}
         </div>` : ''}
       </div>

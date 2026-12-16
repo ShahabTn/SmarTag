@@ -1539,12 +1539,14 @@ html[data-look="paper"] {
 
 /* Seekbar picture icon markers & Study Strip mini icons mode */
 .vs-chart { position: absolute; top: -5px; width: 7px; height: 7px; border-radius: 2px; background: #4cc3ff; border: 1px solid #0b0d10; transform: translateX(-50%); pointer-events: none; box-shadow: 0 0 0 1px rgba(76,195,255,.35); }
-.vt-strip.vt-icons { gap: 5px; }
-.vt-strip.vt-icons .vt-lchart { width: 66px; height: 38px; border-radius: 6px; }
+.vt-strip.vt-icons { gap: 4px; }
+.vt-strip.vt-icons .vt-lchart { width: 58px; height: 36px; border-radius: 6px; }
 .vt-strip.vt-icons .vt-lc-tag { display: none; }
-.vt-strip.vt-icons .vt-lc-badge { font-size: 8.5px; padding: 0 4px; bottom: 2px; }
+.vt-strip.vt-icons .vt-lc-badge { font-size: 8px; padding: 0 3px; bottom: 2px; }
+.vt-strip.vt-icons .vt-lc-half { font-size: 9px; }
+.vt-strip.vt-icons .vt-lc-half.vfull { padding-right: 0; }
 .vt-strip.vt-icons .vt-lc-half span { display: none; }
-.vt-strip.vt-icons .vt-lc-x { width: 14px; height: 14px; font-size: 11px; top: 1px; right: 1px; }
+.vt-strip.vt-icons .vt-lc-x { width: 13px; height: 13px; font-size: 10px; top: 1px; right: 1px; }
 
 /* Option C: Pinned Chart in Right Video Studio Inspector (parallel to video) */
 .vi-pin-chart { flex: none; margin: 8px 10px 2px; border: 1px solid rgba(167,139,250,.65); border-radius: 9px; background: #0a0b0e; overflow: hidden; display: flex; flex-direction: column; }
