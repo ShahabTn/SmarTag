@@ -56,6 +56,7 @@
     viewer: null,
     chartPeek: null, // { id } overlay when inspecting a linked chart from Video Studio
     chartGrid: false, // All Linked Charts Grid Gallery overlay over Video Studio
+    chartPin: null, // { id } chart pinned in right Video Studio Inspector parallel to video
     stripMode: 'near', // 'near' (5-chart window around playhead) | 'all'
     stripIcons: false, // true = compact 54x34 picture icons in Study Strip
     chartFilter: { cat: null, q: '' }, // filter for Video Studio Charts tab & Grid Gallery
@@ -3491,7 +3492,9 @@
         ${parsed ? `<span class="vt-lc-badge">${esc(parsed.timeLabel)}</span>` : `<span class="vt-lc-badge muted">Chart</span>`}
         <div class="vt-lc-split">
           ${parsed ? `<button class="vt-lc-half vid" data-action="seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}"><b>▶</b><span>Time</span></button>
-          <button class="vt-lc-half pic" data-action="link-go" data-id="${cf.id}" title="Peek ${esc(cf.take || cf.name)}"><b>🖼</b><span>Pic</span></button>` : `<button class="vt-lc-half pic full" data-action="link-go" data-id="${cf.id}" title="Peek ${esc(cf.take || cf.name)}"><b>🖼</b><span>Pic</span></button>`}
+          <button class="vt-lc-half pic" data-action="link-go" data-id="${cf.id}" title="Full Peek: ${esc(cf.take || cf.name)}"><b>⛶</b><span>Full</span></button>
+          <button class="vt-lc-half side" data-action="chart-pin" data-id="${cf.id}" title="Pin in right panel parallel to video"><b>◫</b><span>Side</span></button>` : `<button class="vt-lc-half pic full-top" data-action="link-go" data-id="${cf.id}" title="Full Peek: ${esc(cf.take || cf.name)}"><b>⛶</b><span>Full</span></button>
+          <button class="vt-lc-half side full-bot" data-action="chart-pin" data-id="${cf.id}" title="Pin in right panel parallel to video"><b>◫</b><span>Side</span></button>`}
         </div>
         <button class="vt-lc-x" data-action="link-del" data-id="${cf.id}" title="Unlink" aria-label="Unlink">×</button>
       </div>`;
@@ -3590,6 +3593,26 @@
             </div>
             <button class="vi-hide-btn" data-action="toggle-vside" title="Hide Synchronized Jump-Notes & Inspector" aria-label="Hide panel">»</button>
           </div>
+          ${(() => {
+            if (!S.chartPin) return '';
+            const pEn = byId.get(S.chartPin.id);
+            if (!pEn || isVid(pEn.f)) return '';
+            const pf = pEn.f;
+            const pv = encodeURIComponent(pf.modified || 0);
+            const multiPin = linkedList.filter((x) => !isVid(x.en.f)).length > 1;
+            return `<div class="vi-pin-chart">
+              <div class="vi-pin-head">
+                <span class="vi-pin-title" title="${esc(pf.name)}">◫ ${esc(pf.name)}</span>
+                ${multiPin ? `<button class="vi-pin-btn" data-action="chart-pin-nav" data-dir="-1" title="Previous chart">‹</button><button class="vi-pin-btn" data-action="chart-pin-nav" data-dir="1" title="Next chart">›</button>` : ''}
+                <button class="vi-pin-btn" data-action="chart-pin-full" data-id="${pf.id}" title="Expand to Full Peek">⛶</button>
+                <button class="vi-pin-btn" data-action="chart-pin-close" title="Close parallel chart">×</button>
+              </div>
+              <button class="vi-pin-img" data-action="chart-pin-full" data-id="${pf.id}" title="Click to expand Full Peek">
+                <img alt="${esc(pf.name)}" src="kimg://preview/${pf.id}?v=${pv}" draggable="false">
+              </button>
+              ${pf.take ? `<div class="vi-pin-take" title="${esc(pf.take)}">${esc(pf.take)}</div>` : ''}
+            </div>`;
+          })()}
           <div class="vi-body">
             ${tab === 'skips' ? skipsTabHtml : tab === 'charts' ? chartsTabHtml : notesTabHtml}
           </div>
@@ -4196,6 +4219,25 @@
       ${pillsHtml}
       <div class="cgrid-body">${cardsHtml}</div>
     </div>`;
+  }
+  function stepChartPin(dir) {
+    if (!S.chartPin || !S.viewer) return;
+    const vEn = byId.get(S.viewer.ids[S.viewer.i]);
+    const chartIds = (vEn && Array.isArray(vEn.f.links) ? vEn.f.links : [])
+      .map((l) => {
+        const en = byId.get(l.to);
+        if (!en || isVid(en.f)) return null;
+        const parsed = window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null;
+        return { id: en.f.id, t: parsed ? parsed.t : Infinity, name: en.f.name };
+      })
+      .filter(Boolean)
+      .sort((a, b) => (a.t !== b.t ? a.t - b.t : a.name.localeCompare(b.name)))
+      .map((x) => x.id);
+    if (chartIds.length < 2) return;
+    const idx = chartIds.indexOf(S.chartPin.id);
+    if (idx < 0) return;
+    S.chartPin = { id: chartIds[(idx + dir + chartIds.length) % chartIds.length] };
+    render();
   }
   function stepChartPeek(dir) {
     if (!S.chartPeek || !S.viewer) return;
@@ -5198,6 +5240,7 @@
     S.zoom = { s: 1, x: 0, y: 0 };
     S.chartPeek = null;
     S.chartGrid = false;
+    S.chartPin = null;
     S.chartFilter = { cat: null, q: '' };
     S.skipStart = null;
     S.skipIgnoreEnd = null;
@@ -6562,6 +6605,20 @@
       case 'chart-grid-close':
         S.chartGrid = false;
         return render();
+      case 'chart-pin':
+        S.chartPin = { id };
+        if (vsideHidden()) {
+          try { localStorage.setItem('vsideHidden', '0'); } catch (e) {}
+        }
+        return render();
+      case 'chart-pin-close':
+        S.chartPin = null;
+        return render();
+      case 'chart-pin-nav':
+        return stepChartPin(Number(act.dataset.dir || 1));
+      case 'chart-pin-full':
+        S.chartPeek = { id };
+        return render();
       case 'chart-grid-peek':
         S.chartGrid = false;
         S.chartPeek = { id };
@@ -6644,6 +6701,7 @@
       case 'viewer-close':
         S.chartPeek = null;
         S.chartGrid = false;
+        S.chartPin = null;
         S.chartFilter = { cat: null, q: '' };
         S.viewer = null;
         return render();
