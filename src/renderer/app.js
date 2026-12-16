@@ -3491,10 +3491,10 @@
         ${firstCat ? `<span class="vt-lc-tag" style="color:${firstCat.color}">${esc(firstCat.name)}</span>` : ''}
         ${parsed ? `<span class="vt-lc-badge">${esc(parsed.timeLabel)}</span>` : `<span class="vt-lc-badge muted">Chart</span>`}
         <div class="vt-lc-split">
-          ${parsed ? `<button class="vt-lc-half vid" data-action="seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}"><b>▶</b><span>Time</span></button>
-          <button class="vt-lc-half pic" data-action="link-go" data-id="${cf.id}" title="Full Peek: ${esc(cf.take || cf.name)}"><b>⛶</b><span>Full</span></button>
-          <button class="vt-lc-half side" data-action="chart-pin" data-id="${cf.id}" title="Pin in right panel parallel to video"><b>◫</b><span>Side</span></button>` : `<button class="vt-lc-half pic full-top" data-action="link-go" data-id="${cf.id}" title="Full Peek: ${esc(cf.take || cf.name)}"><b>⛶</b><span>Full</span></button>
-          <button class="vt-lc-half side full-bot" data-action="chart-pin" data-id="${cf.id}" title="Pin in right panel parallel to video"><b>◫</b><span>Side</span></button>`}
+          ${parsed ? `<button class="vt-lc-half vtime" data-action="seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}"><b>▶</b><span>Time</span></button>
+          <button class="vt-lc-half vfull" data-action="link-go" data-id="${cf.id}" title="Full Peek: ${esc(cf.take || cf.name)}"><b>⛶</b><span>Full</span></button>
+          <button class="vt-lc-half vpin" data-action="chart-pin" data-id="${cf.id}" title="Pin in right panel parallel to video"><b>◫</b><span>Side</span></button>` : `<button class="vt-lc-half vfull full-top" data-action="link-go" data-id="${cf.id}" title="Full Peek: ${esc(cf.take || cf.name)}"><b>⛶</b><span>Full</span></button>
+          <button class="vt-lc-half vpin full-bot" data-action="chart-pin" data-id="${cf.id}" title="Pin in right panel parallel to video"><b>◫</b><span>Side</span></button>`}
         </div>
         <button class="vt-lc-x" data-action="link-del" data-id="${cf.id}" title="Unlink" aria-label="Unlink">×</button>
       </div>`;
