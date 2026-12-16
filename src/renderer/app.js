@@ -3384,7 +3384,7 @@
         </div>`}
       </div>
 
-      <div class="v-timeline ${tlOpen ? 'open' : 'shut'}">
+      <div class="v-timeline ${tlOpen ? 'vt-open' : 'vt-shut'}">
         <div class="vt-head">
           <button class="vt-tog" data-action="vid-timeline-toggle" aria-expanded="${tlOpen}">${tlOpen ? '▾' : '▸'} Study Strip</button>
           <span class="vt-now" id="vtPlayTime">${fmtTime(curT)}</span>

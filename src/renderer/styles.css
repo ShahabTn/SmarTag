@@ -1347,15 +1347,15 @@ html[data-look="paper"] {
 .vi-meta b { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 
 /* Bottom Study Strip (zero-overlap horizontal cards) */
-.v-timeline { flex: none; width: 100%; position: relative; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 8px; }
-.v-timeline.shut { padding: 6px 16px; }
-.vt-head { display: flex; align-items: center; gap: 10px; font-size: 12px; min-width: 0; }
+.v-timeline { flex: none; width: 100%; position: relative; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); padding: 10px 18px 12px; display: flex; flex-direction: column; gap: 10px; }
+.v-timeline.vt-shut { padding: 7px 18px; }
+.vt-head { display: flex; align-items: center; gap: 12px; font-size: 12px; min-width: 0; }
 .vt-tog { border: 0; background: transparent; color: var(--text); font-weight: 600; font-size: 12px; cursor: pointer; padding: 2px 0; white-space: nowrap; flex: none; }
 .vt-tog:hover { color: var(--accent); }
-.vt-now { background: var(--accent); color: #131416; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; font-variant-numeric: tabular-nums; flex: none; }
+.vt-now { background: var(--accent); color: #131416; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; flex: none; }
 .vt-stat { color: var(--muted); font-size: 11.5px; white-space: nowrap; flex: none; }
 .vt-head .link { white-space: nowrap; flex: none; }
-.vt-strip { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.vt-strip { display: flex; align-items: center; gap: 10px; overflow-x: auto; padding: 2px 0; }
 .vt-card { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--text); font-size: 12px; white-space: nowrap; cursor: pointer; }
 .vt-card b { color: var(--accent); font-variant-numeric: tabular-nums; }
 .vt-card span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
