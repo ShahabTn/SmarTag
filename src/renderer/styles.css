@@ -1518,3 +1518,11 @@ html[data-look="paper"] {
 .cgrid-meta { padding: 7px 9px; display: flex; flex-direction: column; gap: 5px; }
 .cgrid-name { font-size: 12px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cgrid-empty { padding: 36px; text-align: center; color: var(--muted); font-size: 13px; }
+
+/* Seekbar picture icon markers & Study Strip mini icons mode */
+.vs-chart { position: absolute; top: -5px; width: 7px; height: 7px; border-radius: 2px; background: #4cc3ff; border: 1px solid #0b0d10; transform: translateX(-50%); pointer-events: none; box-shadow: 0 0 0 1px rgba(76,195,255,.35); }
+.vt-strip.vt-icons { gap: 5px; }
+.vt-strip.vt-icons .vt-lchart { width: 54px; height: 34px; border-radius: 6px; }
+.vt-strip.vt-icons .vt-lc-tag { display: none; }
+.vt-strip.vt-icons .vt-lc-time { left: 2px; bottom: 2px; padding: 0 3px; font-size: 8.5px; opacity: .88; }
+.vt-strip.vt-icons .vt-lc-x { width: 14px; height: 14px; font-size: 11px; top: 1px; right: 1px; }

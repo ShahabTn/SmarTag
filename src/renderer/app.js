@@ -57,6 +57,7 @@
     chartPeek: null, // { id } overlay when inspecting a linked chart from Video Studio
     chartGrid: false, // All Linked Charts Grid Gallery overlay over Video Studio
     stripMode: 'near', // 'near' (5-chart window around playhead) | 'all'
+    stripIcons: false, // true = compact 54x34 picture icons in Study Strip
     chartFilter: { cat: null, q: '' }, // filter for Video Studio Charts tab & Grid Gallery
     skipMode: true, // Focus mode: auto-skip non-trading Skip Zones
     skipStart: null, // pending start timestamp when marking a Skip Zone (X)
@@ -3113,7 +3114,8 @@
     const note = entry ? noteText(entry.f) : '';
     const dur = p.duration;
     const abKey = `${S.abLoop.a ?? ''}:${S.abLoop.b ?? ''}`;
-    const key = `${vid}|${Math.round(dur)}|${note}|${abKey}|${S.skipMode ? 1 : 0}`;
+    const linksKey = (entry && entry.f.links ? entry.f.links : []).map((l) => l.to + ':' + (l.label || '')).join(',');
+    const key = `${vid}|${Math.round(dur)}|${note}|${abKey}|${S.skipMode ? 1 : 0}|${linksKey}`;
     if (key === lastSeekOverlayKey) return;
     lastSeekOverlayKey = key;
 
@@ -3135,6 +3137,14 @@
     for (const m of marks) {
       const pos = Math.max(0, Math.min(100, (m.t / dur) * 100));
       html += `<span class="vs-dot" style="left:${pos.toFixed(2)}%" title="${esc(m.label)}${m.text ? ' · ' + esc(m.text) : ''}"></span>`;
+    }
+    for (const l of (entry && entry.f.links ? entry.f.links : [])) {
+      const en = byId.get(l.to);
+      if (!en || isVid(en.f)) continue;
+      const parsed = window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null;
+      if (!parsed) continue;
+      const pos = Math.max(0, Math.min(100, (parsed.t / dur) * 100));
+      html += `<span class="vs-chart" style="left:${pos.toFixed(2)}%" title="🖼 ${esc(parsed.timeLabel)} · ${esc(en.f.take || en.f.name)}"></span>`;
     }
     box.innerHTML = html;
   }
@@ -3592,11 +3602,11 @@
           <span class="vt-stat">${plural(marks.length, 'jump-note')} · ${plural(mergedSkips.length, 'skip zone')}${linkedList.length ? ` · ${plural(linkedList.length, 'chart')}` : ''}</span>
           <span class="spacer"></span>
           ${linkedList.length > 6 ? `<button class="vt-pill ${S.stripMode === 'near' ? 'on' : ''}" data-action="strip-mode-toggle" title="Toggle between nearby charts and all charts">${S.stripMode === 'near' ? `Near Now (5/${linkedList.length})` : `All (${linkedList.length})`}</button>` : ''}
-          ${linkedList.length ? `<button class="vt-pill" data-action="chart-grid-open" title="Browse all linked charts in a grid">⊞ Grid (${linkedList.length})</button>` : ''}
+          ${linkedList.length ? `<button class="vt-pill ${S.stripIcons ? 'on' : ''}" data-action="strip-icons-toggle" title="Switch linked charts between small icons and cards">▪ Icons</button><button class="vt-pill" data-action="chart-grid-open" title="Browse all linked charts in a grid">⊞ Grid (${linkedList.length})</button>` : ''}
           <button class="link" data-action="link-open">+ Link chart</button>
         </div>
         ${tlOpen ? `
-        <div class="vt-strip">
+        <div class="vt-strip ${S.stripIcons ? 'vt-icons' : ''}">
           ${tlMarksHtml || tlSkipsHtml || linkedCharts ? `${tlMarksHtml}${tlSkipsHtml}${linkedCharts}` : '<span class="vt-empty">No jump-notes, skip zones, or linked charts yet — press <b>N</b> to stamp a jump-note.</span>'}
         </div>` : ''}
       </div>
@@ -6540,6 +6550,9 @@
         return jumpToFile(id);
       case 'strip-mode-toggle':
         S.stripMode = S.stripMode === 'near' ? 'all' : 'near';
+        return render();
+      case 'strip-icons-toggle':
+        S.stripIcons = !S.stripIcons;
         return render();
       case 'chart-grid-open':
         S.chartGrid = true;
