@@ -3276,11 +3276,21 @@
       </div>`;
 
     // Notes tab body
-    const dateStr = f.modified ? new Date(f.modified).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+    const modMs = f.modified ? (Number(f.modified) < 1e12 ? Number(f.modified) * 1000 : Number(f.modified)) : 0;
+    const dateStr = modMs ? new Date(modMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
     const sizeStr = f.size ? (f.size >= 1073741824 ? (f.size / 1073741824).toFixed(1) + ' GB' : Math.round(f.size / 1048576) + ' MB') : '—';
-    const lenStr = rawDur && window.SmarVideo
-      ? (skippedSec > 0 ? `${window.SmarVideo.formatShortDur(effDur)} trading (${window.SmarVideo.formatShortDur(rawDur)} raw)` : fmtTime(rawDur))
-      : '—';
+    let lenStr = '—';
+    if (rawDur && window.SmarVideo) {
+      if (skippedSec > 0) {
+        const effShort = window.SmarVideo.formatShortDur(effDur);
+        const rawShort = window.SmarVideo.formatShortDur(rawDur);
+        lenStr = effShort !== rawShort
+          ? `${effShort} trading (${rawShort} raw)`
+          : `${fmtTime(effDur)} trading (−${fmtTime(skippedSec)})`;
+      } else {
+        lenStr = fmtTime(rawDur);
+      }
+    }
 
     const notesTabHtml = `
       <div class="vi-sec">
@@ -3396,7 +3406,7 @@
               <span>00:00</span><span>${fmtTime(tlDur * 0.25)}</span><span>${fmtTime(tlDur * 0.5)}</span><span>${fmtTime(tlDur * 0.75)}</span><span>${fmtTime(tlDur)}</span>
             </div>
             <div class="vt-tracks">
-              <div class="vt-playhead" id="vtPlayhead" style="left:${phPct.toFixed(2)}%"><span class="vt-ph-lbl" id="vtPlayTime">${fmtTime(curT)}</span></div>
+              <div class="vt-playhead-area"><div class="vt-playhead" id="vtPlayhead" style="left:${phPct.toFixed(2)}%"><span class="vt-ph-lbl" id="vtPlayTime">${fmtTime(curT)}</span></div></div>
               <div class="vt-lane"><span class="vt-lane-lbl">Notes</span><div class="vt-lane-bar">${tlMarksHtml}</div></div>
               <div class="vt-lane"><span class="vt-lane-lbl">Skip</span><div class="vt-lane-bar">${tlSkipsHtml}</div></div>
             </div>

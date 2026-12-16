@@ -1265,13 +1265,13 @@ html[data-look="paper"] {
 .mini-btn:hover { border-color: var(--accent); color: var(--accent); }
 
 /* ---------- Video-First Timeline Studio ---------- */
-.viewer.vid-studio { flex-direction: column; }
-.vid-studio-top { flex: 1; min-height: 0; display: flex; }
-.vid-studio .v-main { flex: 1; min-width: 0; }
+.viewer.vid-studio { display: flex; flex-direction: column; overflow: hidden; }
+.vid-studio-top { flex: 1 1 0%; min-height: 0; width: 100%; display: flex; flex-direction: row; overflow: hidden; }
+.vid-studio .v-main { flex: 1; min-width: 0; min-height: 0; }
 .vid-studio #vidslot { width: calc(100% - 96px); height: calc(100% - 16px); }
 .vb.vb-sm { width: auto; padding: 0 6px; font-size: 11px; color: var(--c-c4c7cd); }
 
-.v-side.vid-insp { width: 356px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.v-side.vid-insp { width: 356px; flex: none; min-height: 0; overflow: hidden; scrollbar-gutter: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .vi-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--bg); padding: 3px; border-radius: 10px; border: 1px solid var(--line); flex: none; }
 .vi-tab { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 6px 4px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
 .vi-tab:hover { color: var(--text); }
@@ -1346,18 +1346,20 @@ html[data-look="paper"] {
 .vi-meta b { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 
 /* Bottom Visual Study Timeline */
-.v-timeline { flex: none; background: var(--panel); border-top: 1px solid var(--line); padding: 6px 14px 10px; display: flex; flex-direction: column; gap: 6px; }
-.v-timeline.shut { padding: 5px 14px; }
-.vt-head { display: flex; align-items: center; gap: 10px; font-size: 12px; }
-.vt-tog { border: 0; background: transparent; color: var(--text); font-weight: 600; font-size: 12px; cursor: pointer; padding: 2px 0; }
+.v-timeline { flex: none; width: 100%; position: relative; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); padding: 8px 16px 12px; display: flex; flex-direction: column; gap: 6px; }
+.v-timeline.shut { padding: 6px 16px; }
+.vt-head { display: flex; align-items: center; gap: 10px; font-size: 12px; min-width: 0; }
+.vt-tog { border: 0; background: transparent; color: var(--text); font-weight: 600; font-size: 12px; cursor: pointer; padding: 2px 0; white-space: nowrap; flex: none; }
 .vt-tog:hover { color: var(--accent); }
-.vt-stat { color: var(--muted); font-size: 11.5px; }
+.vt-stat { color: var(--muted); font-size: 11.5px; white-space: nowrap; flex: none; }
+.vt-head .link { white-space: nowrap; flex: none; }
 .vt-body { display: flex; flex-direction: column; gap: 8px; }
-.vt-tracks-wrap { position: relative; display: flex; flex-direction: column; gap: 3px; }
-.vt-ruler { display: flex; justify-content: space-between; padding-left: 44px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vt-tracks-wrap { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.vt-ruler { display: flex; justify-content: space-between; padding-left: 44px; margin-bottom: 12px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .vt-tracks { position: relative; display: flex; flex-direction: column; gap: 4px; }
-.vt-playhead { position: absolute; top: -4px; bottom: -2px; width: 2px; background: var(--accent); pointer-events: none; z-index: 4; margin-left: 44px; }
-.vt-ph-lbl { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #131416; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vt-playhead-area { position: absolute; left: 44px; right: 0; top: 0; bottom: 0; pointer-events: none; z-index: 4; }
+.vt-playhead { position: absolute; top: -4px; bottom: -2px; width: 2px; background: var(--accent); }
+.vt-ph-lbl { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #131416; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vt-lane { display: flex; align-items: center; gap: 6px; height: 22px; }
 .vt-lane-lbl { width: 38px; font-size: 10.5px; color: var(--muted); text-align: right; flex: none; }
 .vt-lane-bar { position: relative; flex: 1; height: 100%; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
