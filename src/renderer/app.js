@@ -62,8 +62,8 @@
     mini: null, // { id, name, src } when floating mini-player is active
     plFilter: 'all', // Course Playlist filter: all | progress | unwatched | notes | star | ask
     plOpen: {}, // expanded chapter previews by file id
-    vidTab: 'notes', // Video Studio right panel tab: notes | skips | playlist
-    vidRawNotes: false, // toggle raw textarea inside Jump-Notes tab
+    vidTab: 'notes', // Video Studio right panel tab: notes | skips
+    topicDrop: false, // searchable topics dropdown open in Video Studio
     skipDraft: { from: '', to: '', label: '' },
     newName: '',
     newColor: PALETTE[0],
@@ -3162,7 +3162,7 @@
     const effDur = rawDur && mergedSkips.length && window.SmarVideo ? window.SmarVideo.effectiveDuration(rawDur, mergedSkips) : rawDur;
     const skippedSec = rawDur && effDur ? Math.max(0, rawDur - effDur) : 0;
     const watched = vidWatchedGet(f.id);
-    const tab = S.vidTab || 'notes';
+    const tab = S.vidTab === 'skips' ? 'skips' : 'notes';
     const tlOpen = vidTimelineOpen();
 
     // Applied topics (clean pills with × remove)
@@ -3172,12 +3172,12 @@
       .map((c) => `<span class="vi-topic" style="border-color:${c.color}66"><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span><button class="vi-topic-x" data-action="viewer-apply" data-id="${c.id}" title="Remove ${esc(c.name)}" aria-label="Remove ${esc(c.name)}">×</button></span>`)
       .join('');
     const findQ = (S.tbFind || '').trim();
-    const matches = findQ ? catsInView(S.tbFind).slice(0, 6) : [];
-    const matchHtml = matches.length
-      ? `<div class="vi-matches">${matches.map(({ c }) => {
+    const dropList = S.topicDrop || findQ ? catsInView(S.tbFind || '') : [];
+    const matchHtml = S.topicDrop || findQ
+      ? `<div class="vi-dropdown" role="listbox">${dropList.length ? dropList.map(({ c, n }) => {
           const on = f.categories.indexOf(c.id) >= 0;
-          return `<button class="vi-match ${on ? 'on' : ''}" data-action="viewer-apply" data-id="${c.id}"><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span><span>${on ? '✓' : '+'}</span></button>`;
-        }).join('')}</div>`
+          return `<button class="vi-match ${on ? 'on' : ''}" data-action="viewer-apply" data-id="${c.id}"><span class="dot" style="background:${c.color}"></span><span class="vi-mk">${n}</span><span class="vi-mname">${esc(c.name)}</span><span class="vi-mchk">${on ? '✓' : '+'}</span></button>`;
+        }).join('') : `<div class="vi-empty">No tags match “${esc(findQ)}”.</div>`}</div>`
       : '';
 
     // Synchronized Jump-Notes list
@@ -3301,11 +3301,14 @@
       <div class="vi-sec">
         <div class="vp-h vp-row"><span>TOPICS</span><span class="hint">${f.categories.length} tagged</span></div>
         ${appliedChips ? `<div class="vi-topics">${appliedChips}</div>` : ''}
-        <div class="tbfind-wrap">
-          <input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Add topic or theme…" aria-label="Add topic or theme" autocomplete="off" spellcheck="false">
-          ${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}
+        <div class="vi-topic-drop-wrap">
+          <div class="tbfind-wrap vi-drop-inp">
+            <input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Search or pick a tag…" aria-label="Search or pick a tag" autocomplete="off" spellcheck="false">
+            ${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}
+            <button class="vi-drop-btn" data-action="vid-topic-drop" title="Show all tags" aria-label="Show all tags" aria-expanded="${!!S.topicDrop}">${S.topicDrop ? '▴' : '▾'}</button>
+          </div>
+          ${matchHtml}
         </div>
-        ${matchHtml}
       </div>
       <div class="vi-sec">
         <div class="vp-h">STUDY STATUS</div>
@@ -3318,14 +3321,19 @@
       <div class="vi-sec">
         <div class="vp-h vp-row">
           <span>JUMP-NOTES (${marks.length})</span>
-          <button class="link" data-action="vid-raw-notes">${S.vidRawNotes ? 'Hide raw editor' : 'Edit raw'}</button>
         </div>
         ${jumpListHtml}
         <div class="vi-quick-add">
           <span class="vi-qa-time" id="quickNoteTime">${fmtTime(curT)}</span>
           <input id="quickNoteInput" class="vi-qa-inp" type="text" placeholder="Add jump-note at current time (Enter)…" autocomplete="off">
         </div>
-        ${S.vidRawNotes ? `<textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="01:28:00 SMT explained\nskip 12:00-15:00 off-topic">${esc(note)}</textarea>` : `<textarea id="noteBox" data-id="${f.id}" class="note-box vi-hidden-box" aria-hidden="true">${esc(note)}</textarea>`}
+      </div>
+      <div class="vi-sec">
+        <div class="vp-h vp-row">
+          <span>NOTES</span>
+          <button class="link" data-action="add-time" title="Insert current video time">+ Add time</button>
+        </div>
+        <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box vi-note-box" placeholder="Write general lecture notes or timestamps (01:28:00 SMT explained)…">${esc(note)}</textarea>
       </div>
       <div class="vi-meta">
         <div><span>File</span><b>${esc(f.name)}</b></div>
@@ -3375,10 +3383,9 @@
           <div class="vi-tabs" role="tablist">
             <button class="vi-tab ${tab === 'notes' ? 'on' : ''}" data-action="vid-tab" data-tab="notes">Jump-Notes</button>
             <button class="vi-tab ${tab === 'skips' ? 'on' : ''}" data-action="vid-tab" data-tab="skips">✂ Skip (${skips.length})</button>
-            <button class="vi-tab ${tab === 'playlist' ? 'on' : ''}" data-action="vid-tab" data-tab="playlist">List (${v.ids.length})</button>
           </div>
           <div class="vi-body">
-            ${tab === 'skips' ? skipsTabHtml : tab === 'playlist' ? playlistTabHtml : notesTabHtml}
+            ${tab === 'skips' ? skipsTabHtml : notesTabHtml}
           </div>
           <div class="vside-foot"><button class="btn small" data-action="toggle-vside">» Hide panel</button></div>
         </div>`}
@@ -4778,6 +4785,7 @@
     S.skipIgnoreEnd = null;
     S.skipToast = null;
     S.abLoop = { a: null, b: null };
+    S.topicDrop = false;
     S.skipDraft = { from: '', to: '', label: '' };
     if (S.mini && S.mini.id !== id) S.mini = null;
     const ids = S.visibleIds.length ? S.visibleIds : [id];
@@ -4904,6 +4912,15 @@
       S.toolsOpen = false; // click away closes the toolbar card
       if (!e.target.closest('[data-action]')) return render();
       render();
+    }
+    if (S.topicDrop && !e.target.closest('.vi-topic-drop-wrap')) {
+      S.topicDrop = false;
+      if (!e.target.closest('[data-action]')) return render();
+      render();
+    }
+    if (e.target && e.target.id === 'tbFind' && S.viewer && !S.topicDrop) {
+      S.topicDrop = true;
+      return render();
     }
     const el = e.target.closest('[data-action]');
     if (!el && e.target.closest('aside.side') && !e.target.closest('.side-foot, .tools-pop, .side-grip, input, select, textarea, label, a')) return goHome(); // free space on the left = start page
@@ -5735,11 +5752,11 @@
         return render();
       }
       case 'vid-tab': {
-        S.vidTab = el.dataset.tab || 'notes';
+        S.vidTab = el.dataset.tab === 'skips' ? 'skips' : 'notes';
         return render();
       }
-      case 'vid-raw-notes': {
-        S.vidRawNotes = !S.vidRawNotes;
+      case 'vid-topic-drop': {
+        S.topicDrop = !S.topicDrop;
         return render();
       }
       case 'vid-timeline-toggle': {

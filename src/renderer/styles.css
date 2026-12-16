@@ -1273,7 +1273,7 @@ html[data-look="paper"] {
 .vb.vb-sm { width: auto; padding: 0 6px; font-size: 11px; color: var(--c-c4c7cd); }
 
 .v-side.vid-insp { width: 356px; flex: none; min-height: 0; overflow: hidden; scrollbar-gutter: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-.vi-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--bg); padding: 3px; border-radius: 10px; border: 1px solid var(--line); flex: none; }
+.vi-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; background: var(--bg); padding: 3px; border-radius: 10px; border: 1px solid var(--line); flex: none; }
 .vi-tab { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 6px 4px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
 .vi-tab:hover { color: var(--text); }
 .vi-tab.on { background: var(--card); color: var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
@@ -1284,10 +1284,20 @@ html[data-look="paper"] {
 .vi-topic .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .vi-topic-x { border: 0; background: transparent; color: var(--muted); font-size: 14px; line-height: 1; padding: 0 0 0 2px; cursor: pointer; }
 .vi-topic-x:hover { color: var(--danger); }
-.vi-matches { display: flex; flex-direction: column; gap: 3px; background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 4px; }
-.vi-match { display: flex; align-items: center; gap: 7px; padding: 4px 8px; border: 0; background: transparent; color: var(--text); font-size: 12px; border-radius: 6px; cursor: pointer; text-align: left; }
+.vi-topic-drop-wrap { position: relative; }
+.vi-drop-inp { position: relative; display: flex; align-items: center; }
+.vi-drop-inp .tbfind { padding-right: 48px; }
+.vi-drop-inp .tbfind-x { right: 26px; }
+.vi-drop-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.vi-drop-btn:hover { color: var(--accent); background: var(--card); }
+.vi-dropdown { margin-top: 4px; max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 4px; box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+.vi-match { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border: 0; background: transparent; color: var(--text); font-size: 12px; border-radius: 6px; cursor: pointer; text-align: left; }
 .vi-match:hover { background: var(--card); }
-.vi-match span:last-child { margin-left: auto; color: var(--accent); font-weight: 700; }
+.vi-match.on { background: rgba(232,185,74,.12); }
+.vi-mk { font-size: 10px; color: var(--muted); border: 1px solid var(--line2); border-radius: 4px; padding: 0 4px; min-width: 18px; text-align: center; flex: none; }
+.vi-mname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vi-mchk { margin-left: auto; color: var(--accent); font-weight: 700; flex: none; }
+.vi-note-box { min-height: 92px !important; }
 
 .vi-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
 .vi-seg-b { border: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; padding: 6px 4px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
