@@ -3064,18 +3064,19 @@
     const rows = document.querySelectorAll('.vi-jump-row[data-t]');
     let activeIdx = -1;
     rows.forEach((r, i) => {
-      const rt = Number(r.dataset.t);
-      if (rt <= t + 0.5) activeIdx = i;
+      if (Number(r.dataset.t) <= t + 0.5) activeIdx = i;
     });
     rows.forEach((r, i) => r.classList.toggle('active', i === activeIdx));
 
-    const ph = document.getElementById('vtPlayhead');
-    if (ph && p.duration) {
-      const pct = Math.max(0, Math.min(100, (t / p.duration) * 100));
-      ph.style.left = pct.toFixed(2) + '%';
-      const lbl = document.getElementById('vtPlayTime');
-      if (lbl) lbl.textContent = fmtTime(t);
-    }
+    const cards = document.querySelectorAll('.vt-card.note[data-t]');
+    let activeCard = -1;
+    cards.forEach((c, i) => {
+      if (Number(c.dataset.t) <= t + 0.5) activeCard = i;
+    });
+    cards.forEach((c, i) => c.classList.toggle('active', i === activeCard));
+
+    const lbl = document.getElementById('vtPlayTime');
+    if (lbl) lbl.textContent = fmtTime(t);
     const qbtn = document.getElementById('quickNoteTime');
     if (qbtn) qbtn.textContent = fmtTime(t);
   }
@@ -3333,18 +3334,9 @@
         <div><span>Size · Date</span><b>${esc(sizeStr)} · ${esc(dateStr)}</b></div>
       </div>`;
 
-    // Bottom Visual Study Timeline
-    const tlDur = rawDur || 3600;
-    const phPct = rawDur ? Math.max(0, Math.min(100, (curT / rawDur) * 100)) : 0;
-    const tlMarksHtml = marks.map((m) => {
-      const left = Math.max(0, Math.min(98, (m.t / tlDur) * 100));
-      return `<button class="vt-chip" data-action="seek" data-t="${m.t}" style="left:${left.toFixed(2)}%" title="${esc(m.label)}${m.text ? ' · ' + esc(m.text) : ''}"><b>${esc(m.label)}</b>${m.text ? ' ' + esc(m.text.slice(0, 18)) : ''}</button>`;
-    }).join('');
-    const tlSkipsHtml = mergedSkips.map((z) => {
-      const left = Math.max(0, Math.min(100, (z.start / tlDur) * 100));
-      const w = Math.max(0.8, Math.min(100 - left, ((z.end - z.start) / tlDur) * 100));
-      return `<button class="vt-skip-blk ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" style="left:${left.toFixed(2)}%;width:${w.toFixed(2)}%" title="Skip ${fmtTime(z.start)}–${fmtTime(z.end)}${z.label ? ' · ' + esc(z.label) : ''}">✂ ${esc(z.label || 'Skip')}</button>`;
-    }).join('');
+    // Bottom Study Strip (clean, zero-overlap flex cards)
+    const tlMarksHtml = marks.map((m, idx) => `<button class="vt-card note ${idx === activeMarkIdx ? 'active' : ''}" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}"><b>${esc(m.label)}</b><span>${esc(m.text || 'Bookmark')}</span></button>`).join('');
+    const tlSkipsHtml = mergedSkips.map((z) => `<button class="vt-card skip ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" title="Jump to Skip Zone (${fmtTime(z.start)}–${fmtTime(z.end)})"><b>✂ ${fmtTime(z.start)}–${fmtTime(z.end)}</b><span>${esc(z.label || 'Off-topic')}</span></button>`).join('');
 
     const linkedCharts = (f.links || []).map((l) => {
       const en = byId.get(l.to);
@@ -3394,24 +3386,15 @@
 
       <div class="v-timeline ${tlOpen ? 'open' : 'shut'}">
         <div class="vt-head">
-          <button class="vt-tog" data-action="vid-timeline-toggle" aria-expanded="${tlOpen}">${tlOpen ? '▾' : '▸'} Visual Study Timeline</button>
+          <button class="vt-tog" data-action="vid-timeline-toggle" aria-expanded="${tlOpen}">${tlOpen ? '▾' : '▸'} Study Strip</button>
+          <span class="vt-now" id="vtPlayTime">${fmtTime(curT)}</span>
           <span class="vt-stat">${plural(marks.length, 'jump-note')} · ${plural(mergedSkips.length, 'skip zone')}</span>
           <span class="spacer"></span>
           <button class="link" data-action="link-open">+ Link chart</button>
         </div>
         ${tlOpen ? `
-        <div class="vt-body">
-          <div class="vt-tracks-wrap">
-            <div class="vt-ruler">
-              <span>00:00</span><span>${fmtTime(tlDur * 0.25)}</span><span>${fmtTime(tlDur * 0.5)}</span><span>${fmtTime(tlDur * 0.75)}</span><span>${fmtTime(tlDur)}</span>
-            </div>
-            <div class="vt-tracks">
-              <div class="vt-playhead-area"><div class="vt-playhead" id="vtPlayhead" style="left:${phPct.toFixed(2)}%"><span class="vt-ph-lbl" id="vtPlayTime">${fmtTime(curT)}</span></div></div>
-              <div class="vt-lane"><span class="vt-lane-lbl">Notes</span><div class="vt-lane-bar">${tlMarksHtml}</div></div>
-              <div class="vt-lane"><span class="vt-lane-lbl">Skip</span><div class="vt-lane-bar">${tlSkipsHtml}</div></div>
-            </div>
-          </div>
-          ${linkedCharts ? `<div class="vt-charts">${linkedCharts}</div>` : ''}
+        <div class="vt-strip">
+          ${tlMarksHtml || tlSkipsHtml || linkedCharts ? `${tlMarksHtml}${tlSkipsHtml}${linkedCharts}` : '<span class="vt-empty">No jump-notes, skip zones, or linked charts yet — press <b>N</b> to stamp a jump-note.</span>'}
         </div>` : ''}
       </div>
     </div>`;
