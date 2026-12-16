@@ -54,6 +54,7 @@
     ocrTestOut: '',
     busy: false,
     viewer: null,
+    chartPeek: null, // { id } overlay when inspecting a linked chart from Video Studio
     skipMode: true, // Focus mode: auto-skip non-trading Skip Zones
     skipStart: null, // pending start timestamp when marking a Skip Zone (X)
     skipIgnoreEnd: null, // temporary bypass end-time after clicking "Watch anyway"
@@ -727,9 +728,9 @@
   function renderApp() {
     const mini = renderMiniPlayer();
     if (sideHidden()) {
-      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
+      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
   }
 
   function statusText() {
@@ -4042,6 +4043,60 @@
     }
     render();
   }
+  function stepChartPeek(dir) {
+    if (!S.chartPeek || !S.viewer) return;
+    const vEn = byId.get(S.viewer.ids[S.viewer.i]);
+    const chartIds = (vEn && Array.isArray(vEn.f.links) ? vEn.f.links : [])
+      .map((l) => byId.get(l.to))
+      .filter((x) => x && !isVid(x.f))
+      .map((x) => x.f.id);
+    if (chartIds.length < 2) return;
+    const idx = chartIds.indexOf(S.chartPeek.id);
+    if (idx < 0) return;
+    const next = (idx + dir + chartIds.length) % chartIds.length;
+    S.chartPeek = { id: chartIds[next] };
+    render();
+  }
+  function renderChartPeek() {
+    if (!S.chartPeek || !S.viewer) return '';
+    const en = byId.get(S.chartPeek.id);
+    if (!en) return '';
+    const f = en.f;
+    const s = en.s;
+    const vEn = byId.get(S.viewer.ids[S.viewer.i]);
+    const chartIds = (vEn && Array.isArray(vEn.f.links) ? vEn.f.links : [])
+      .map((l) => byId.get(l.to))
+      .filter((x) => x && !isVid(x.f))
+      .map((x) => x.f.id);
+    const idx = chartIds.indexOf(f.id);
+    const multi = chartIds.length > 1 && idx >= 0;
+    const v_ = encodeURIComponent(f.modified || 0);
+    const cats = (f.categories || []).map(cat).filter(Boolean);
+    const folder = `${s ? s.name : '—'}${f.sub ? ' / ' + f.sub : ''}`;
+    return `<div class="cpeek-back" data-action="chart-peek-close"></div>
+    <div class="cpeek-box" role="dialog" aria-label="${esc(f.name)}">
+      <div class="cpeek-head">
+        <button class="btn small" data-action="chart-peek-close">← Back to Video (Esc)</button>
+        <div class="cpeek-title">
+          <b>${esc(f.name)}</b>
+          <span>${esc(folder)}${multi ? ` · ${idx + 1} / ${chartIds.length}` : ''}</span>
+        </div>
+        <button class="btn small" data-action="chart-peek-jump" data-id="${f.id}">Open in Pictures ↗</button>
+      </div>
+      <div class="cpeek-stage">
+        ${multi ? `<button class="cpeek-nav prev" data-action="chart-peek-nav" data-dir="-1" title="Previous linked chart (←)" aria-label="Previous chart">‹</button>` : ''}
+        <div class="cpeek-img-wrap">
+          <img alt="${esc(f.name)}" src="kimg://preview/${f.id}?v=${v_}" draggable="false">
+        </div>
+        ${multi ? `<button class="cpeek-nav next" data-action="chart-peek-nav" data-dir="1" title="Next linked chart (→)" aria-label="Next chart">›</button>` : ''}
+      </div>
+      ${(f.take || cats.length || f.note) ? `<div class="cpeek-foot">
+        ${f.take ? `<div class="cpeek-take">${esc(f.take)}</div>` : ''}
+        ${cats.length ? `<div class="cpeek-cats">${cats.map((c) => `<span class="vpill" style="color:${c.color};border-color:${c.color}44">${esc(c.name)}</span>`).join('')}</div>` : ''}
+        ${f.note ? `<div class="cpeek-note">${esc(f.note)}</div>` : ''}
+      </div>` : ''}
+    </div>`;
+  }
   function jumpToFile(id, t) {
     const en = byId.get(id);
     if (!en || !S.viewer) return;
@@ -4756,6 +4811,18 @@
       e.preventDefault();
       return;
     }
+    if (S.chartPeek) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        S.chartPeek = null;
+        return render();
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        return stepChartPeek(e.key === 'ArrowRight' ? 1 : -1);
+      }
+      return;
+    }
     if (S.viewer) {
       const v = S.viewer;
       const player = document.querySelector('#vidslot #player');
@@ -4967,6 +5034,7 @@
 
   function openViewer(id) {
     S.zoom = { s: 1, x: 0, y: 0 };
+    S.chartPeek = null;
     S.skipStart = null;
     S.skipIgnoreEnd = null;
     S.skipToast = null;
@@ -6297,7 +6365,22 @@
         return render();
       case 'link-pick':
         return pickLink(id);
-      case 'link-go':
+      case 'link-go': {
+        const curV = S.viewer ? byId.get(S.viewer.ids[S.viewer.i]) : null;
+        const target = byId.get(id);
+        if (curV && isVid(curV.f) && target && !isVid(target.f)) {
+          S.chartPeek = { id };
+          return render();
+        }
+        return jumpToFile(id);
+      }
+      case 'chart-peek-close':
+        S.chartPeek = null;
+        return render();
+      case 'chart-peek-nav':
+        return stepChartPeek(Number(act.dataset.dir || 1));
+      case 'chart-peek-jump':
+        S.chartPeek = null;
         return jumpToFile(id);
       case 'link-del': {
         try {
@@ -6364,6 +6447,7 @@
         S.attView = null;
         return render();
       case 'viewer-close':
+        S.chartPeek = null;
         S.viewer = null;
         return render();
       case 'viewer-prev':
