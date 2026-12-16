@@ -3586,8 +3586,6 @@
               <div class="skip-toast ${S.skipToast ? 'on' : ''}" id="skipToast" role="status">${S.skipToast ? `<span>✂ Skipped ${fmtTime(S.skipToast.dur)} · ${esc(S.skipToast.label)}</span><button class="btn small" data-action="vid-watch-anyway">Watch anyway</button>` : ''}</div>
             </div>
             <div id="vidmsg" class="hint"></div>
-            ${v.i > 0 ? '<button class="v-nav l" data-action="viewer-prev" aria-label="Previous">‹</button>' : ''}
-            ${v.i < v.ids.length - 1 ? '<button class="v-nav r" data-action="viewer-next" aria-label="Next">›</button>' : ''}
           </div>
         </div>
         ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show Lecture Inspector" aria-label="Show Lecture Inspector">«</button></div>' : `
