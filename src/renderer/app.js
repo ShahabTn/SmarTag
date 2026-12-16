@@ -6589,12 +6589,12 @@
         S.chartPeek = null;
         return render();
       case 'chart-peek-nav':
-        return stepChartPeek(Number(act.dataset.dir || 1));
+        return stepChartPeek(Number(el.dataset.dir || 1));
       case 'chart-peek-jump':
         S.chartPeek = null;
         return jumpToFile(id);
       case 'strip-mode-set':
-        S.stripMode = act.dataset.mode === 'all' ? 'all' : 'near';
+        S.stripMode = el.dataset.mode === 'all' ? 'all' : 'near';
         return render();
       case 'strip-icons-toggle':
         S.stripIcons = !S.stripIcons;
@@ -6615,7 +6615,7 @@
         S.chartPin = null;
         return render();
       case 'chart-pin-nav':
-        return stepChartPin(Number(act.dataset.dir || 1));
+        return stepChartPin(Number(el.dataset.dir || 1));
       case 'chart-pin-full':
         S.chartPeek = { id };
         return render();
@@ -6625,12 +6625,12 @@
         return render();
       case 'chart-grid-seek': {
         const pl = document.getElementById('player');
-        if (pl && act.dataset.t !== undefined) pl.currentTime = Number(act.dataset.t);
+        if (pl && el.dataset.t !== undefined) pl.currentTime = Number(el.dataset.t);
         S.chartGrid = false;
         return render();
       }
       case 'chart-filter-cat': {
-        const cid = act.dataset.id ? Number(act.dataset.id) : null;
+        const cid = el.dataset.id ? Number(el.dataset.id) : null;
         S.chartFilter.cat = S.chartFilter.cat === cid ? null : cid;
         return render();
       }
