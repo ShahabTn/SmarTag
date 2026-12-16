@@ -1452,6 +1452,11 @@ html[data-look="paper"] {
 .vt-pill { border: 1px solid var(--line2); background: var(--bg); color: var(--muted); border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 600; cursor: pointer; }
 .vt-pill:hover { border-color: var(--accent); color: var(--text); }
 .vt-pill.on { border-color: rgba(232,185,74,.55); background: rgba(232,185,74,.14); color: var(--accent); }
+.vt-seg { display: inline-flex; align-items: center; border: 1px solid var(--line2); border-radius: 999px; background: var(--bg); overflow: hidden; }
+.vt-seg-b { border: 0; background: transparent; color: var(--muted); padding: 2px 9px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.vt-seg-b:first-child { border-right: 1px solid var(--line); }
+.vt-seg-b:hover { color: var(--text); }
+.vt-seg-b.on { background: rgba(232,185,74,.16); color: var(--accent); }
 
 .vi-charts-top { display: flex; flex-direction: row; align-items: center; gap: 6px; }
 .vi-charts-top .vi-skip-add { flex: 1; }
