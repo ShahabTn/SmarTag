@@ -201,6 +201,27 @@
     return `${prose}\n${times.join('\n')}`;
   }
 
+  /** Extract timestamp { t, timeLabel, text } from a link label like "37:43 · SMT". */
+  function parseLinkTime(label) {
+    const s = String(label || '').trim();
+    if (!s) return null;
+    const m = s.match(/\b((?:\d{1,2}:)?\d{1,2}:\d{2})\b/);
+    if (!m) return null;
+    const t = parseClock(m[1]);
+    if (t === null) return null;
+    const text = s.replace(m[0], '').replace(/^[\s·\-–:|]+|[\s·\-–:|]+$/g, '').trim();
+    return { t, timeLabel: m[1], text };
+  }
+
+  /** Match a video filename like "01_26 0103.mp4" with a picture session like "01_260103". */
+  function matchVideoSessionName(videoName, sessionName) {
+    const norm = (x) => String(x || '').replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const a = norm(videoName);
+    const b = norm(sessionName);
+    if (a.length < 4 || b.length < 4) return false;
+    return a === b || a.includes(b) || b.includes(a);
+  }
+
   const api = {
     parseClock,
     fmtClock,
@@ -217,6 +238,8 @@
     extractProse,
     extractTimeLines,
     combineProseAndTimes,
+    parseLinkTime,
+    matchVideoSessionName,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

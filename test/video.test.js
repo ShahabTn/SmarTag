@@ -105,4 +105,13 @@ assert.strictEqual(
   '01:28 SMT explained\nskip 12:00-15:00 off-topic\n25:10 PSP entry'
 );
 
+// 9. parseLinkTime & matchVideoSessionName
+assert.deepStrictEqual(V.parseLinkTime('37:43'), { t: 2263, timeLabel: '37:43', text: '' });
+assert.deepStrictEqual(V.parseLinkTime('01:24:15 · SMT Divergence'), { t: 5055, timeLabel: '01:24:15', text: 'SMT Divergence' });
+assert.strictEqual(V.parseLinkTime('same setup'), null);
+assert.strictEqual(V.parseLinkTime('12:75'), null);
+assert.strictEqual(V.matchVideoSessionName('01_26 0103.mp4', '01_260103'), true);
+assert.strictEqual(V.matchVideoSessionName('03_260216_SMT.mov', '03_260216'), true);
+assert.strictEqual(V.matchVideoSessionName('abc.mp4', '01_260103'), false);
+
 console.log('video.test.js: all assertions passed');

@@ -62,8 +62,9 @@
     mini: null, // { id, name, src } when floating mini-player is active
     plFilter: 'all', // Course Playlist filter: all | progress | unwatched | notes | star | ask
     plOpen: {}, // expanded chapter previews by file id
-    vidTab: 'notes', // Video Studio right panel tab: notes | skips
+    vidTab: 'notes', // Video Studio right panel tab: notes | skips | charts
     topicDrop: false, // searchable topics dropdown open in Video Studio
+    inspId: null, // active picture id in the hidable Picture Study Inspector
     skipDraft: { from: '', to: '', label: '' },
     newName: '',
     newColor: PALETTE[0],
@@ -1185,8 +1186,18 @@
         body = `<section><div class="group-head"><b>Session notes</b><span>${plural(hits.length, 'session')}</span></div>${list}</section>` + (total ? body : '');
       }
     }
+    const showPicInsp = S.view === 'session' && !isVideoOnly && picInspOpen();
+    if (S.view === 'session' && !isVideoOnly) {
+      const inspBtn = `<button class="btn small insp-tog ${showPicInsp ? 'on' : ''}" data-action="toggle-pic-insp" title="${showPicInsp ? 'Hide Study Inspector' : 'Show Study Inspector (linked video & notes)'}">${showPicInsp ? '» Hide Inspector' : '« Inspector'}</button>`;
+      subPre = `${inspBtn}<span class="sep">|</span>` + subPre;
+    }
+    const inspTarget = showPicInsp ? (S.inspId && byId.get(S.inspId) ? byId.get(S.inspId).f : (shown[0] && shown[0].files[0]) || null) : null;
+    const inspHtml = showPicInsp && inspTarget ? renderPicInspector(inspTarget) : '';
     const withBack = S.view === 'notes' || S.view === 'untagged' || S.view === 'star' || S.view === 'ask' ? `<button class="btn" data-action="go-home">← Back (Esc)</button>${right || ''}` : right;
-    return renderTop(title, sub, withBack, subPre) + renderToolbar() + `<div class="content" id="content">${body}</div>`;
+    const mainArea = showPicInsp
+      ? `<div class="main-with-insp"><div class="content" id="content">${body}</div>${inspHtml}</div>`
+      : `<div class="content" id="content">${body}</div>`;
+    return renderTop(title, sub, withBack, subPre) + renderToolbar() + mainArea;
   }
 
   // the start page: nothing open, an overview of every session (and how much of it is tagged)
@@ -1930,7 +1941,12 @@
         ${suggFor(f).length ? `<span class="sgb" title="Suggested themes from the text in this picture">✦${suggFor(f).length}</span>` : ''}
         <button class="starb ${f.star ? 'on' : ''}" data-action="star-toggle" data-id="${f.id}" title="${f.star ? 'Important — click to unmark (i)' : 'Mark important (i)'}" aria-pressed="${!!f.star}">★</button>
         <button class="askb ${f.ask ? 'on' : ''}" data-action="ask-toggle" data-id="${f.id}" title="${f.ask ? 'Question — click to unmark (q)' : 'Mark as a question to clear up later (q)'}" aria-pressed="${!!f.ask}">?</button>
-        ${isVid(f) ? '<span class="vbadge" aria-label="Video"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>VIDEO</span>' : ''}
+        ${isVid(f) ? '<span class="vbadge" aria-label="Video"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>VIDEO</span>' : (() => {
+          const lv = findLinkedVideo(f);
+          if (!lv) return '';
+          const lbl = lv.parsed ? `▶ ${lv.parsed.timeLabel}` : '▶ Video';
+          return `<button class="vlink-badge" data-action="open-linked-vid" data-id="${lv.f.id}" data-t="${lv.parsed ? lv.parsed.t : ''}" title="Open ${esc(lv.f.name)}${lv.parsed ? ' at ' + lv.parsed.timeLabel : ''}">${esc(lbl)}</button>`;
+        })()}
         ${'<span class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#131416" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>'}
         <button class="open" data-action="view" data-id="${f.id}" aria-label="Open large"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
       </div>
@@ -2971,6 +2987,69 @@
   function setVidTimelineOpen(on) {
     try { localStorage.setItem('vidTimelineOpen', on ? '1' : '0'); } catch (e) {}
   }
+  function picInspOpen() {
+    try { return localStorage.getItem('picInspOpen') === '1'; } catch (e) { return false; }
+  }
+  function setPicInspOpen(on) {
+    try { localStorage.setItem('picInspOpen', on ? '1' : '0'); } catch (e) {}
+  }
+  function findLinkedVideo(f) {
+    if (!f || !Array.isArray(f.links)) return null;
+    for (const l of f.links) {
+      const en = byId.get(l.to);
+      if (en && isVid(en.f)) {
+        const parsed = window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null;
+        return { f: en.f, link: l, parsed };
+      }
+    }
+    return null;
+  }
+  function renderPicInspector(f) {
+    const lv = findLinkedVideo(f);
+    const chips = f.categories
+      .map(cat)
+      .filter((c) => c && isVisible(c))
+      .map((c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)}</span>`)
+      .join('');
+    const prose = window.SmarVideo ? window.SmarVideo.extractProse(noteText(f)) : noteText(f);
+    const vidMarks = lv ? timeMarks(noteText(lv.f)) : [];
+    const targetT = lv && lv.parsed ? lv.parsed.t : null;
+    const vidPos = lv ? vidPosGet(lv.f.id) : null;
+    const playT = targetT !== null ? targetT : vidPos ? vidPos.t : 0;
+
+    return `
+    <aside class="pic-insp" aria-label="Study Inspector">
+      <div class="pi-head">
+        <span class="pi-title" title="${esc(f.name)}">${esc(f.name)}</span>
+        <button class="btn small" data-action="toggle-pic-insp" title="Hide Study Inspector">»</button>
+      </div>
+      <div class="pi-body">
+        <div class="pi-thumb-wrap">
+          <img alt="${esc(f.name)}" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}" data-action="view" data-id="${f.id}">
+          ${lv ? `<button class="pi-play-ov" data-action="open-linked-vid" data-id="${lv.f.id}" data-t="${playT}" title="Watch ${esc(lv.f.name)} at ${fmtTime(playT)}">▶ ${lv.parsed ? lv.parsed.timeLabel : 'Play'}</button>` : ''}
+        </div>
+        ${f.take ? `<div class="pi-take">${esc(f.take)}</div>` : ''}
+        <div class="pi-sec">
+          <div class="vp-h">TAGS</div>
+          <div class="chips">${chips || '<span class="chip none">No theme</span>'}</div>
+        </div>
+        ${prose ? `<div class="pi-sec"><div class="vp-h">NOTES</div><div class="pi-note">${esc(prose)}</div></div>` : ''}
+        <div class="pi-sec">
+          <div class="vp-h vp-row"><span>LINKED VIDEO</span><button class="link" data-action="link-open-pic" data-id="${f.id}">+ Link Video</button></div>
+          ${lv ? `
+            <div class="pi-vid-card">
+              <div class="pi-vid-name" title="${esc(lv.f.name)}">🎬 ${esc(lv.f.name)}</div>
+              <div class="pi-vid-acts">
+                <button class="btn primary small" data-action="open-linked-vid" data-id="${lv.f.id}" data-t="${playT}">▶ Open at ${fmtTime(playT)}</button>
+                <button class="btn small" data-action="open-linked-mini" data-id="${lv.f.id}" data-t="${playT}" title="Watch in floating corner window">📌 Mini</button>
+              </div>
+              ${vidMarks.length ? `<div class="pi-vmarks">${vidMarks.map((m) => `<button class="pi-vm ${targetT !== null && Math.abs(m.t - targetT) <= 2 ? 'on' : ''}" data-action="open-linked-vid" data-id="${lv.f.id}" data-t="${m.t}"><b>${esc(m.label)}</b><span>${esc(m.text || 'Bookmark')}</span></button>`).join('')}</div>` : ''}
+            </div>
+          ` : `<div class="vi-empty">No video linked yet. Click <b>+ Link Video</b> to connect a lecture.</div>`}
+        </div>
+      </div>
+    </aside>`;
+  }
 
   let skipToastTimer = null;
   function showSkipToast(zone) {
@@ -3077,6 +3156,14 @@
     });
     cards.forEach((c, i) => c.classList.toggle('active', i === activeCard));
 
+    const lcharts = document.querySelectorAll('.vi-lchart[data-t], .vt-lchart[data-t]');
+    let activeChartT = null;
+    lcharts.forEach((c) => {
+      const ct = Number(c.dataset.t);
+      if (ct <= t + 2 && (activeChartT === null || ct >= activeChartT)) activeChartT = ct;
+    });
+    lcharts.forEach((c) => c.classList.toggle('active', activeChartT !== null && Number(c.dataset.t) === activeChartT));
+
     const lbl = document.getElementById('vtPlayTime');
     if (lbl) lbl.textContent = fmtTime(t);
     const qbtn = document.getElementById('quickNoteTime');
@@ -3164,8 +3251,16 @@
     const effDur = rawDur && mergedSkips.length && window.SmarVideo ? window.SmarVideo.effectiveDuration(rawDur, mergedSkips) : rawDur;
     const skippedSec = rawDur && effDur ? Math.max(0, rawDur - effDur) : 0;
     const watched = vidWatchedGet(f.id);
-    const tab = S.vidTab === 'skips' ? 'skips' : 'notes';
+    const tab = S.vidTab === 'skips' ? 'skips' : S.vidTab === 'charts' ? 'charts' : 'notes';
     const tlOpen = vidTimelineOpen();
+    const linkedList = (f.links || [])
+      .map((l) => {
+        const en = byId.get(l.to);
+        if (!en) return null;
+        const parsed = window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null;
+        return { l, en, parsed };
+      })
+      .filter(Boolean);
 
     // Applied topics (clean pills with × remove)
     const appliedChips = f.categories
@@ -3345,11 +3440,50 @@
     const tlMarksHtml = marks.map((m, idx) => `<button class="vt-card note ${idx === activeMarkIdx ? 'active' : ''}" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}"><b>${esc(m.label)}</b><span>${esc(m.text || 'Bookmark')}</span></button>`).join('');
     const tlSkipsHtml = mergedSkips.map((z) => `<button class="vt-card skip ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" title="Jump to Skip Zone (${fmtTime(z.start)}–${fmtTime(z.end)})"><b>✂ ${fmtTime(z.start)}–${fmtTime(z.end)}</b><span>${esc(z.label || 'Off-topic')}</span></button>`).join('');
 
-    const linkedCharts = (f.links || []).map((l) => {
-      const en = byId.get(l.to);
-      if (!en) return '';
-      return `<button class="vt-chart" data-action="link-go" data-id="${en.f.id}" title="Open ${esc(en.f.name)}"><img alt="" loading="lazy" src="kimg://grid/${en.f.id}?v=${encodeURIComponent(en.f.modified || 0)}"><span>${esc(en.f.name)}</span></button>`;
+    const linkedCharts = linkedList.map(({ l, en, parsed }) => {
+      const cf = en.f;
+      const tAttr = parsed ? `data-t="${parsed.t}"` : '';
+      const isAct = parsed && parsed.t <= curT + 2;
+      const cTags = cf.categories.map(cat).filter(Boolean).slice(0, 2).map((c) => `<span class="vt-ctag" style="color:${c.color}">${esc(c.name)}</span>`).join('');
+      return `<div class="vt-lchart ${isAct ? 'active' : ''}" ${tAttr}>
+        <div class="vt-lc-top">
+          ${parsed ? `<button class="vt-lc-time" data-action="seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}">▶ ${esc(parsed.timeLabel)}</button>` : `<span class="vt-lc-time muted">Chart</span>`}
+          <span class="vt-lc-tags">${cTags}</span>
+          <button class="vt-lc-x" data-action="link-del" data-id="${cf.id}" title="Unlink">×</button>
+        </div>
+        <button class="vt-lc-go" data-action="link-go" data-id="${cf.id}" title="Open ${esc(cf.name)}">
+          <img alt="" loading="lazy" src="kimg://grid/${cf.id}?v=${encodeURIComponent(cf.modified || 0)}">
+          <span>${esc(cf.take || cf.name)}</span>
+        </button>
+      </div>`;
     }).join('');
+
+    const chartsTabHtml = `
+      <div class="vi-sec">
+        <button class="btn primary small vi-skip-add" data-action="link-open">+ Link chart at ${fmtTime(curT)} (L)</button>
+      </div>
+      <div class="vi-sec">
+        <div class="vp-h">LINKED CHARTS (${linkedList.length})</div>
+        ${linkedList.length ? `<div class="vi-charts-list">${linkedList.map(({ l, en, parsed }) => {
+          const cf = en.f;
+          const tAttr = parsed ? `data-t="${parsed.t}"` : '';
+          const cTags = cf.categories.map(cat).filter(Boolean).slice(0, 3).map((c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)}</span>`).join('');
+          return `<div class="vi-lchart" ${tAttr}>
+            <div class="vi-lc-head">
+              ${parsed ? `<button class="vt-lc-time" data-action="seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}">▶ ${esc(parsed.timeLabel)}</button>` : `<span class="vt-lc-time muted">Linked</span>`}
+              <span class="vi-lc-fname">${esc(cf.name)}</span>
+              <button class="vi-jdel" data-action="link-del" data-id="${cf.id}" title="Unlink chart" aria-label="Unlink chart">×</button>
+            </div>
+            <button class="vi-lc-body" data-action="link-go" data-id="${cf.id}" title="Open ${esc(cf.name)}">
+              <img alt="" loading="lazy" src="kimg://grid/${cf.id}?v=${encodeURIComponent(cf.modified || 0)}">
+              <div class="vi-lc-info">
+                ${cf.take ? `<div class="vi-lc-take">${esc(cf.take)}</div>` : ''}
+                ${cTags ? `<div class="chips">${cTags}</div>` : ''}
+              </div>
+            </button>
+          </div>`;
+        }).join('')}</div>` : `<div class="vi-empty">No charts linked yet. Click <b>+ Link chart</b> (or press <b>L</b>) at any timestamp — it links both ways!</div>`}
+      </div>`;
 
     return `
     <div class="viewer vid-studio" role="dialog" aria-label="Video Study Studio">
@@ -3379,12 +3513,16 @@
         </div>
         ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show Lecture Inspector" aria-label="Show Lecture Inspector">«</button></div>' : `
         <div class="v-side vid-insp">
-          <div class="vi-tabs" role="tablist">
-            <button class="vi-tab ${tab === 'notes' ? 'on' : ''}" data-action="vid-tab" data-tab="notes">Jump-Notes</button>
-            <button class="vi-tab ${tab === 'skips' ? 'on' : ''}" data-action="vid-tab" data-tab="skips">✂ Skip (${skips.length})</button>
+          <div class="vi-tabs-row">
+            <div class="vi-tabs" role="tablist">
+              <button class="vi-tab ${tab === 'notes' ? 'on' : ''}" data-action="vid-tab" data-tab="notes">Jump-Notes</button>
+              <button class="vi-tab ${tab === 'skips' ? 'on' : ''}" data-action="vid-tab" data-tab="skips">✂ Skip (${skips.length})</button>
+              <button class="vi-tab ${tab === 'charts' ? 'on' : ''}" data-action="vid-tab" data-tab="charts">🖼 Charts (${linkedList.length})</button>
+            </div>
+            <button class="vi-hide-btn" data-action="toggle-vside" title="Hide Synchronized Jump-Notes & Inspector" aria-label="Hide panel">»</button>
           </div>
           <div class="vi-body">
-            ${tab === 'skips' ? skipsTabHtml : notesTabHtml}
+            ${tab === 'skips' ? skipsTabHtml : tab === 'charts' ? chartsTabHtml : notesTabHtml}
           </div>
           <div class="vside-foot"><button class="btn small" data-action="toggle-vside">» Hide panel</button></div>
         </div>`}
@@ -3871,15 +4009,28 @@
     const s = l.querySelector('.lp-row.sel, .lp-cell.sel');
     if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
   }
-  function openLinkPick() {
-    if (!S.viewer) return;
-    S.lp = { q: '', label: '', sel: 0, items: [], browse: null, mode: 'folders' };
+  function openLinkPick(forId) {
+    const srcId = forId || (S.viewer ? S.viewer.ids[S.viewer.i] : null);
+    if (!srcId) return;
+    const en = byId.get(srcId);
+    const curFile = en ? en.f : null;
+    let preLabel = '';
+    let autoBrowse = null;
+    if (curFile && isVid(curFile)) {
+      const pl = document.querySelector('#vidslot #player');
+      if (pl && pl.currentTime > 0) preLabel = fmtTime(pl.currentTime);
+      if (window.SmarVideo) {
+        const match = (S.snap.sessions || []).find((s) => s.videos !== s.count && window.SmarVideo.matchVideoSessionName(curFile.name, s.name));
+        if (match) autoBrowse = match.id;
+      }
+    }
+    S.lp = { q: '', label: preLabel, sel: 0, items: [], browse: autoBrowse, mode: 'folders', sourceId: srcId };
     render();
     const el = document.getElementById('lpInput');
     if (el) el.focus();
   }
   async function pickLink(id) {
-    const cur = S.viewer ? S.viewer.ids[S.viewer.i] : null;
+    const cur = (S.lp && S.lp.sourceId) || (S.viewer ? S.viewer.ids[S.viewer.i] : null);
     if (!cur || !id) return;
     const label = S.lp ? S.lp.label : '';
     S.lp = null;
@@ -3891,9 +4042,18 @@
     }
     render();
   }
-  function jumpToFile(id) {
+  function jumpToFile(id, t) {
     const en = byId.get(id);
     if (!en || !S.viewer) return;
+    const curF = byId.get(S.viewer.ids[S.viewer.i]);
+    if (t === undefined && isVid(en.f) && curF && Array.isArray(curF.f.links)) {
+      const link = curF.f.links.find((l) => l.to === id);
+      const parsed = link && window.SmarVideo ? window.SmarVideo.parseLinkTime(link.label) : null;
+      if (parsed) t = parsed.t;
+    }
+    if (t !== undefined && t !== null && !Number.isNaN(Number(t))) {
+      S.pendingSeek = { id, t: Number(t) };
+    }
     const ids = (S.snap.files[en.sid] || []).map((x) => x.id);
     S.zoom = { s: 1, x: 0, y: 0 };
     S.viewer = { ids, i: Math.max(0, ids.indexOf(id)), from: { ids: S.viewer.ids, i: S.viewer.i, from: S.viewer.from } };
@@ -4628,6 +4788,7 @@
         if (kl === 'a') { e.preventDefault(); return toggleABLoop(player, 'a'); }
         if (kl === 'b') { e.preventDefault(); return toggleABLoop(player, 'b'); }
         if (kl === 'n') { e.preventDefault(); return pauseToNote(player); }
+        if (kl === 'l') { e.preventDefault(); return openLinkPick(); }
         if (kl === 'w') { e.preventDefault(); return toggleWatchedNow(Number(player.dataset.id)); }
         if (e.key === '[') { e.preventDefault(); return jumpNoteMark(player, -1); }
         if (e.key === ']') { e.preventDefault(); return jumpNoteMark(player, 1); }
@@ -4954,6 +5115,7 @@
     const id = el.dataset.id !== undefined ? Number(el.dataset.id) : null;
     switch (a) {
       case 'card':
+        if (picInspOpen()) S.inspId = id;
         // picture = select / unselect; grey area around it = open
         if (e.target.closest('.thumb')) return pick(id, e);
         return openViewer(id);
@@ -5777,8 +5939,36 @@
         return render();
       }
       case 'vid-tab': {
-        S.vidTab = el.dataset.tab === 'skips' ? 'skips' : 'notes';
+        S.vidTab = el.dataset.tab === 'skips' ? 'skips' : el.dataset.tab === 'charts' ? 'charts' : 'notes';
         return render();
+      }
+      case 'toggle-pic-insp': {
+        setPicInspOpen(!picInspOpen());
+        return render();
+      }
+      case 'open-linked-vid': {
+        e.stopPropagation();
+        const t = el.dataset.t !== undefined && el.dataset.t !== '' ? Number(el.dataset.t) : null;
+        if (t !== null && !Number.isNaN(t)) S.pendingSeek = { id, t };
+        const en = byId.get(id);
+        if (!en) return;
+        const ids = (S.snap.files[en.sid] || []).map((x) => x.id);
+        S.zoom = { s: 1, x: 0, y: 0 };
+        S.mini = null;
+        S.viewer = { ids, i: Math.max(0, ids.indexOf(id)) };
+        return render();
+      }
+      case 'open-linked-mini': {
+        e.stopPropagation();
+        const en = byId.get(id);
+        if (!en || !isVid(en.f)) return;
+        const t = el.dataset.t !== undefined && el.dataset.t !== '' ? Number(el.dataset.t) : null;
+        if (t !== null && !Number.isNaN(t)) S.pendingSeek = { id, t };
+        S.mini = { id: en.f.id, name: en.f.name };
+        return render();
+      }
+      case 'link-open-pic': {
+        return openLinkPick(id);
       }
       case 'vid-topic-drop': {
         S.topicDrop = !S.topicDrop;
