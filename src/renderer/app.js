@@ -62,6 +62,9 @@
     mini: null, // { id, name, src } when floating mini-player is active
     plFilter: 'all', // Course Playlist filter: all | progress | unwatched | notes | star | ask
     plOpen: {}, // expanded chapter previews by file id
+    vidTab: 'notes', // Video Studio right panel tab: notes | skips | playlist
+    vidRawNotes: false, // toggle raw textarea inside Jump-Notes tab
+    skipDraft: { from: '', to: '', label: '' },
     newName: '',
     newColor: PALETTE[0],
     formError: '',
@@ -2960,6 +2963,12 @@
   function setVidLayout(mode) {
     try { localStorage.setItem('vidLayout', mode === 'grid' ? 'grid' : 'playlist'); } catch (e) {}
   }
+  function vidTimelineOpen() {
+    try { return localStorage.getItem('vidTimelineOpen') !== '0'; } catch (e) { return true; }
+  }
+  function setVidTimelineOpen(on) {
+    try { localStorage.setItem('vidTimelineOpen', on ? '1' : '0'); } catch (e) {}
+  }
 
   let skipToastTimer = null;
   function showSkipToast(zone) {
@@ -3046,13 +3055,29 @@
   }
 
   function vbarHtml(f) {
-    const fid = f ? f.id : 0;
-    const note = f ? noteText(f) : '';
-    const hasSkips = !!(window.SmarVideo && window.SmarVideo.parseSkipZones(note).length);
-    const watched = fid ? vidWatchedGet(fid) : false;
     const abOn = S.abLoop.a !== null;
     const abText = S.abLoop.b !== null ? `A–B ${fmtTime(S.abLoop.a)}–${fmtTime(S.abLoop.b)} ×` : S.abLoop.a !== null ? `A ${fmtTime(S.abLoop.a)}–… ×` : '';
-    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb-pill ${S.skipStart !== null ? 'arm' : ''}" data-action="vid-skip-mark" id="vbSkip" title="Mark Skip Zone start/end (X)">${S.skipStart !== null ? `✂ End (${fmtTime(S.skipStart)})` : '✂ Skip'}</button>${hasSkips ? `<button class="vb-pill ${S.skipMode ? 'on' : ''}" data-action="vid-skip-mode" title="Toggle auto-skip of non-trading zones">${S.skipMode ? 'Focus ON' : 'Full Video'}</button>` : ''}<button class="vb-pill ${watched ? 'on' : ''}" id="vbWatched" data-action="vid-watched" aria-pressed="${watched}" title="Mark watched (W)">${watched ? '✓ Watched' : 'Watched'}</button><button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
+    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><button class="vb vb-sm" data-action="vid-jump-back" title="Back 10s (←)">↺10</button><button class="vb vb-sm" data-action="vid-jump-fwd" title="Forward 10s (→)">10↻</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
+  }
+  function syncActiveJumpNote(p) {
+    const t = p.currentTime || 0;
+    const rows = document.querySelectorAll('.vi-jump-row[data-t]');
+    let activeIdx = -1;
+    rows.forEach((r, i) => {
+      const rt = Number(r.dataset.t);
+      if (rt <= t + 0.5) activeIdx = i;
+    });
+    rows.forEach((r, i) => r.classList.toggle('active', i === activeIdx));
+
+    const ph = document.getElementById('vtPlayhead');
+    if (ph && p.duration) {
+      const pct = Math.max(0, Math.min(100, (t / p.duration) * 100));
+      ph.style.left = pct.toFixed(2) + '%';
+      const lbl = document.getElementById('vtPlayTime');
+      if (lbl) lbl.textContent = fmtTime(t);
+    }
+    const qbtn = document.getElementById('quickNoteTime');
+    if (qbtn) qbtn.textContent = fmtTime(t);
   }
   function syncVbar() {
     const p = document.getElementById('player');
@@ -3067,6 +3092,7 @@
     set('vbMute', (el) => { el.textContent = p.muted || p.volume === 0 ? '🔇' : '🔊'; });
     set('vbVol', (el) => { el.textContent = p.muted ? 'muted' : Math.round(p.volume * 100) + '%'; });
     syncSeekOverlay(p);
+    syncActiveJumpNote(p);
   }
   let volTimer = null;
   function showVol(p) {
@@ -3125,6 +3151,262 @@
     }
   }
 
+  function renderVideoStudio(v, f, s) {
+    const note = noteText(f);
+    const marks = timeMarks(note);
+    const skips = window.SmarVideo ? window.SmarVideo.parseSkipLines(note) : [];
+    const mergedSkips = window.SmarVideo ? window.SmarVideo.parseSkipZones(note) : [];
+    const pos = vidPosGet(f.id);
+    const rawDur = (pos && pos.d) || vidDurGet(f.id) || 0;
+    const effDur = rawDur && mergedSkips.length && window.SmarVideo ? window.SmarVideo.effectiveDuration(rawDur, mergedSkips) : rawDur;
+    const skippedSec = rawDur && effDur ? Math.max(0, rawDur - effDur) : 0;
+    const watched = vidWatchedGet(f.id);
+    const tab = S.vidTab || 'notes';
+    const tlOpen = vidTimelineOpen();
+
+    // Applied topics (clean pills with × remove)
+    const appliedChips = f.categories
+      .map(cat)
+      .filter(Boolean)
+      .map((c) => `<span class="vi-topic" style="border-color:${c.color}66"><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span><button class="vi-topic-x" data-action="viewer-apply" data-id="${c.id}" title="Remove ${esc(c.name)}" aria-label="Remove ${esc(c.name)}">×</button></span>`)
+      .join('');
+    const findQ = (S.tbFind || '').trim();
+    const matches = findQ ? catsInView(S.tbFind).slice(0, 6) : [];
+    const matchHtml = matches.length
+      ? `<div class="vi-matches">${matches.map(({ c }) => {
+          const on = f.categories.indexOf(c.id) >= 0;
+          return `<button class="vi-match ${on ? 'on' : ''}" data-action="viewer-apply" data-id="${c.id}"><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span><span>${on ? '✓' : '+'}</span></button>`;
+        }).join('')}</div>`
+      : '';
+
+    // Synchronized Jump-Notes list
+    const plEl = document.querySelector('#vidslot #player');
+    const curT = plEl ? plEl.currentTime || 0 : pos ? pos.t : 0;
+    let activeMarkIdx = -1;
+    marks.forEach((m, idx) => { if (m.t <= curT + 0.5) activeMarkIdx = idx; });
+
+    const jumpListHtml = marks.length
+      ? `<div class="vi-jump-list">${marks.map((m, idx) => {
+          if (S.confirmMark && S.confirmMark.id === f.id && S.confirmMark.line === m.line) {
+            return `<div class="mark-row confirm"><span class="mark-q">Delete <b>${esc(m.label)}</b>?</span><button class="btn small danger" data-action="del-mark-yes" data-line="${m.line}">Yes</button><button class="btn small" data-action="del-mark-no">No</button></div>`;
+          }
+          return `<div class="vi-jump-row ${idx === activeMarkIdx ? 'active' : ''}" data-t="${m.t}">
+            <button class="vi-jump-go" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}">
+              <span class="vi-jdot"></span>
+              <span class="vi-jtime">${esc(m.label)}</span>
+              <span class="vi-jtxt">${esc(m.text || 'Bookmark')}</span>
+            </button>
+            <button class="vi-jdel" data-action="del-mark" data-line="${m.line}" title="Delete line" aria-label="Delete line">×</button>
+          </div>`;
+        }).join('')}</div>`
+      : `<div class="vi-empty">No jump-notes yet. Type below or press <b>N</b> while watching.</div>`;
+
+    // Tab 2: Easy Skip Zones Editor
+    const skipRowsHtml = skips.length
+      ? `<div class="vi-skip-list">${skips.map((z) => {
+          if (S.confirmMark && S.confirmMark.id === f.id && S.confirmMark.line === z.line) {
+            return `<div class="mark-row confirm"><span class="mark-q">Delete skip <b>${esc(z.startLabel)}–${esc(z.endLabel)}</b>?</span><button class="btn small danger" data-action="del-mark-yes" data-line="${z.line}">Yes</button><button class="btn small" data-action="del-mark-no">No</button></div>`;
+          }
+          return `<div class="vi-skip-row">
+            <button class="vi-skip-go" data-action="seek" data-t="${z.start}" title="Jump to ${esc(z.startLabel)}">
+              <span class="vi-skip-ic">✂</span>
+              <span class="vi-skip-rng">${esc(z.startLabel)} – ${esc(z.endLabel)}</span>
+              <span class="vi-skip-lbl">${esc(z.label || 'Off-topic')}</span>
+            </button>
+            <button class="vi-jdel" data-action="del-mark" data-line="${z.line}" title="Remove skip zone" aria-label="Remove skip zone">×</button>
+          </div>`;
+        }).join('')}</div>`
+      : `<div class="vi-empty">No Skip Zones yet. Use <b>From / To</b> below or press <b>X</b> twice while watching.</div>`;
+
+    const skipsTabHtml = `
+      <div class="vi-sec">
+        <div class="vi-skip-mode-card">
+          <div>
+            <div class="vi-sm-title">Auto-Skip Non-Trading Parts</div>
+            <div class="vi-sm-sub">${skippedSec > 0 && window.SmarVideo ? `Skipping ${window.SmarVideo.formatShortDur(skippedSec)} · ${window.SmarVideo.formatShortDur(effDur)} trading` : skips.length ? `${plural(skips.length, 'skip zone')} active` : 'Mark intro chat or off-topic Q&A'}</div>
+          </div>
+          <button class="vi-switch ${S.skipMode ? 'on' : ''}" data-action="vid-skip-mode" aria-pressed="${S.skipMode}">${S.skipMode ? 'Focus ON' : 'Full Video'}</button>
+        </div>
+      </div>
+      <div class="vi-sec">
+        <div class="vp-h">ADD SKIP ZONE (EASY)</div>
+        <div class="vi-skip-form">
+          <div class="vi-sf-row">
+            <label>From</label>
+            <input id="skipFrom" class="inp vi-sinp" type="text" value="${esc(S.skipDraft.from || '')}" placeholder="00:00">
+            <button class="btn small" data-action="skip-set-from" title="Use current video time">Now</button>
+          </div>
+          <div class="vi-sf-row">
+            <label>To</label>
+            <input id="skipTo" class="inp vi-sinp" type="text" value="${esc(S.skipDraft.to || '')}" placeholder="05:00">
+            <button class="btn small" data-action="skip-set-to" title="Use current video time">Now</button>
+            <button class="btn small" data-action="skip-add-to" data-sec="60" title="Add 1 minute to From">+1m</button>
+            <button class="btn small" data-action="skip-add-to" data-sec="300" title="Add 5 minutes to From">+5m</button>
+          </div>
+          <div class="vi-sf-row">
+            <label>Note</label>
+            <input id="skipLabel" class="inp vi-sinp" type="text" value="${esc(S.skipDraft.label || '')}" placeholder="Off-topic, intro, break…">
+          </div>
+          <button class="btn primary small vi-skip-add" data-action="skip-add-form">✂ Add Skip Zone</button>
+        </div>
+      </div>
+      <div class="vi-sec">
+        <div class="vp-h">SKIPPED SEGMENTS (${skips.length})</div>
+        ${skipRowsHtml}
+      </div>`;
+
+    // Tab 3: Inline Lecture Playlist
+    const playlistTabHtml = `
+      <div class="vi-sec">
+        <div class="vp-h">IN THIS SESSION (${v.ids.length})</div>
+        <div class="vi-pl">
+          ${v.ids.map((vidId, idx) => {
+            const en = byId.get(vidId);
+            if (!en) return '';
+            const vf = en.f;
+            const w = vidWatchedGet(vf.id);
+            const p = vidPosGet(vf.id);
+            return `<button class="vi-pl-row ${idx === v.i ? 'on' : ''}" data-action="vid-jump-idx" data-idx="${idx}">
+              <span class="vi-pl-idx">${w ? '✓' : String(idx + 1).padStart(2, '0')}</span>
+              <span class="vi-pl-name">${esc(vf.name)}</span>
+              ${p ? `<span class="vi-pl-pos">${fmtTime(p.t)}</span>` : ''}
+            </button>`;
+          }).join('')}
+        </div>
+      </div>`;
+
+    // Notes tab body
+    const dateStr = f.modified ? new Date(f.modified).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+    const sizeStr = f.size ? (f.size >= 1073741824 ? (f.size / 1073741824).toFixed(1) + ' GB' : Math.round(f.size / 1048576) + ' MB') : '—';
+    const lenStr = rawDur && window.SmarVideo
+      ? (skippedSec > 0 ? `${window.SmarVideo.formatShortDur(effDur)} trading (${window.SmarVideo.formatShortDur(rawDur)} raw)` : fmtTime(rawDur))
+      : '—';
+
+    const notesTabHtml = `
+      <div class="vi-sec">
+        <div class="vp-h">SUMMARY</div>
+        <input class="take-box" id="takeBox" type="text" data-focus="take-${f.id}" data-id="${f.id}" maxlength="240" value="${esc(takeText(f))}" placeholder="One-line takeaway for this lecture…" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="vi-sec">
+        <div class="vp-h vp-row"><span>TOPICS</span><span class="hint">${f.categories.length} tagged</span></div>
+        ${appliedChips ? `<div class="vi-topics">${appliedChips}</div>` : ''}
+        <div class="tbfind-wrap">
+          <input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Add topic or theme…" aria-label="Add topic or theme" autocomplete="off" spellcheck="false">
+          ${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}
+        </div>
+        ${matchHtml}
+      </div>
+      <div class="vi-sec">
+        <div class="vp-h">STUDY STATUS</div>
+        <div class="vi-seg" role="group" aria-label="Study status">
+          <button class="vi-seg-b ${f.star ? 'on star' : ''}" data-action="vid-toggle-star" aria-pressed="${!!f.star}">★ Key Ref</button>
+          <button class="vi-seg-b ${watched ? 'on ok' : ''}" id="vbWatched" data-action="vid-watched" aria-pressed="${watched}">✓ Reviewed</button>
+          <button class="vi-seg-b ${f.ask ? 'on ask' : ''}" data-action="vid-toggle-ask" aria-pressed="${!!f.ask}">? Question</button>
+        </div>
+      </div>
+      <div class="vi-sec">
+        <div class="vp-h vp-row">
+          <span>JUMP-NOTES (${marks.length})</span>
+          <button class="link" data-action="vid-raw-notes">${S.vidRawNotes ? 'Hide raw editor' : 'Edit raw'}</button>
+        </div>
+        ${jumpListHtml}
+        <div class="vi-quick-add">
+          <span class="vi-qa-time" id="quickNoteTime">${fmtTime(curT)}</span>
+          <input id="quickNoteInput" class="vi-qa-inp" type="text" placeholder="Add jump-note at current time (Enter)…" autocomplete="off">
+        </div>
+        ${S.vidRawNotes ? `<textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="01:28:00 SMT explained\nskip 12:00-15:00 off-topic">${esc(note)}</textarea>` : `<textarea id="noteBox" data-id="${f.id}" class="note-box vi-hidden-box" aria-hidden="true">${esc(note)}</textarea>`}
+      </div>
+      <div class="vi-meta">
+        <div><span>File</span><b>${esc(f.name)}</b></div>
+        <div><span>Folder</span><b>${esc(s ? s.name : '—')}${f.sub ? ' / ' + esc(f.sub) : ''}</b></div>
+        <div><span>Trading Length</span><b>${esc(lenStr)}</b></div>
+        <div><span>Size · Date</span><b>${esc(sizeStr)} · ${esc(dateStr)}</b></div>
+      </div>`;
+
+    // Bottom Visual Study Timeline
+    const tlDur = rawDur || 3600;
+    const phPct = rawDur ? Math.max(0, Math.min(100, (curT / rawDur) * 100)) : 0;
+    const tlMarksHtml = marks.map((m) => {
+      const left = Math.max(0, Math.min(98, (m.t / tlDur) * 100));
+      return `<button class="vt-chip" data-action="seek" data-t="${m.t}" style="left:${left.toFixed(2)}%" title="${esc(m.label)}${m.text ? ' · ' + esc(m.text) : ''}"><b>${esc(m.label)}</b>${m.text ? ' ' + esc(m.text.slice(0, 18)) : ''}</button>`;
+    }).join('');
+    const tlSkipsHtml = mergedSkips.map((z) => {
+      const left = Math.max(0, Math.min(100, (z.start / tlDur) * 100));
+      const w = Math.max(0.8, Math.min(100 - left, ((z.end - z.start) / tlDur) * 100));
+      return `<button class="vt-skip-blk ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" style="left:${left.toFixed(2)}%;width:${w.toFixed(2)}%" title="Skip ${fmtTime(z.start)}–${fmtTime(z.end)}${z.label ? ' · ' + esc(z.label) : ''}">✂ ${esc(z.label || 'Skip')}</button>`;
+    }).join('');
+
+    const linkedCharts = (f.links || []).map((l) => {
+      const en = byId.get(l.to);
+      if (!en) return '';
+      return `<button class="vt-chart" data-action="link-go" data-id="${en.f.id}" title="Open ${esc(en.f.name)}"><img alt="" loading="lazy" src="kimg://grid/${en.f.id}?v=${encodeURIComponent(en.f.modified || 0)}"><span>${esc(en.f.name)}</span></button>`;
+    }).join('');
+
+    return `
+    <div class="viewer vid-studio" role="dialog" aria-label="Video Study Studio">
+      <div class="vid-studio-top">
+        <div class="v-main">
+          <div class="v-top">
+            <span class="t">${esc(f.name)}</span><span class="s">${esc(s ? s.name : '')}${f.sub ? ' / ' + esc(f.sub) : ''} · ${v.i + 1} of ${v.ids.length}</span>
+            <span class="spacer"></span>
+            ${v.from && v.from.ids[v.from.i] && byId.get(v.from.ids[v.from.i]) ? `<button class="btn small" data-action="viewer-back">↩ Back</button>` : ''}
+            ${undoControl()}
+            ${speedButtons() + zoomButtons()}
+            <button class="btn small" data-action="vid-mini" title="Keep playing in a floating corner window">Mini</button>
+            <button class="btn small" data-action="viewer-close">Close (Esc)</button>
+          </div>
+          <div class="v-stage video">
+            <div id="vidslot" data-id="${f.id}" data-src="kvid://v/${f.id}?t=${encodeURIComponent(videoType(f.name))}">
+              <div class="zoombox vidbox ${S.zoom.s > 1 ? 'zoomed' : ''}" id="zoombox">
+                <div class="zoomwrap" id="zoomwrap" style="transform:translate(${S.zoom.x}px,${S.zoom.y}px) scale(${S.zoom.s})"></div>
+              </div>
+              ${vbarHtml(f)}
+              <div class="skip-toast ${S.skipToast ? 'on' : ''}" id="skipToast" role="status">${S.skipToast ? `<span>✂ Skipped ${fmtTime(S.skipToast.dur)} · ${esc(S.skipToast.label)}</span><button class="btn small" data-action="vid-watch-anyway">Watch anyway</button>` : ''}</div>
+            </div>
+            <div id="vidmsg" class="hint"></div>
+            ${v.i > 0 ? '<button class="v-nav l" data-action="viewer-prev" aria-label="Previous">‹</button>' : ''}
+            ${v.i < v.ids.length - 1 ? '<button class="v-nav r" data-action="viewer-next" aria-label="Next">›</button>' : ''}
+          </div>
+        </div>
+        ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show Lecture Inspector" aria-label="Show Lecture Inspector">«</button></div>' : `
+        <div class="v-side vid-insp">
+          <div class="vi-tabs" role="tablist">
+            <button class="vi-tab ${tab === 'notes' ? 'on' : ''}" data-action="vid-tab" data-tab="notes">Jump-Notes</button>
+            <button class="vi-tab ${tab === 'skips' ? 'on' : ''}" data-action="vid-tab" data-tab="skips">✂ Skip (${skips.length})</button>
+            <button class="vi-tab ${tab === 'playlist' ? 'on' : ''}" data-action="vid-tab" data-tab="playlist">List (${v.ids.length})</button>
+          </div>
+          <div class="vi-body">
+            ${tab === 'skips' ? skipsTabHtml : tab === 'playlist' ? playlistTabHtml : notesTabHtml}
+          </div>
+          <div class="vside-foot"><button class="btn small" data-action="toggle-vside">» Hide panel</button></div>
+        </div>`}
+      </div>
+
+      <div class="v-timeline ${tlOpen ? 'open' : 'shut'}">
+        <div class="vt-head">
+          <button class="vt-tog" data-action="vid-timeline-toggle" aria-expanded="${tlOpen}">${tlOpen ? '▾' : '▸'} Visual Study Timeline</button>
+          <span class="vt-stat">${plural(marks.length, 'jump-note')} · ${plural(mergedSkips.length, 'skip zone')}</span>
+          <span class="spacer"></span>
+          <button class="link" data-action="link-open">+ Link chart</button>
+        </div>
+        ${tlOpen ? `
+        <div class="vt-body">
+          <div class="vt-tracks-wrap">
+            <div class="vt-ruler">
+              <span>00:00</span><span>${fmtTime(tlDur * 0.25)}</span><span>${fmtTime(tlDur * 0.5)}</span><span>${fmtTime(tlDur * 0.75)}</span><span>${fmtTime(tlDur)}</span>
+            </div>
+            <div class="vt-tracks">
+              <div class="vt-playhead" id="vtPlayhead" style="left:${phPct.toFixed(2)}%"><span class="vt-ph-lbl" id="vtPlayTime">${fmtTime(curT)}</span></div>
+              <div class="vt-lane"><span class="vt-lane-lbl">Notes</span><div class="vt-lane-bar">${tlMarksHtml}</div></div>
+              <div class="vt-lane"><span class="vt-lane-lbl">Skip</span><div class="vt-lane-bar">${tlSkipsHtml}</div></div>
+            </div>
+          </div>
+          ${linkedCharts ? `<div class="vt-charts">${linkedCharts}</div>` : ''}
+        </div>` : ''}
+      </div>
+    </div>`;
+  }
+
   function renderViewer() {
     const v = S.viewer;
     setTimeout(() => preloadAround(v), 300);
@@ -3133,6 +3415,7 @@
     if (!e) return '';
     const f = e.f;
     const s = session(e.sid);
+    if (isVid(f)) return renderVideoStudio(v, f, s);
     const tbBtn = ({ c, n }, big) => {
       const on = f.categories.indexOf(c.id) >= 0;
       const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${inkOf(c.color)};border:1px solid ${c.color}66`;
@@ -4203,6 +4486,29 @@
       return; // typing a note: no shortcuts
     }
     if (typing) {
+      if (t.id === 'quickNoteInput') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const txt = t.value.trim();
+          const pl = document.querySelector('#vidslot #player');
+          const box = document.getElementById('noteBox');
+          const fid = box ? Number(box.dataset.id) : null;
+          if (txt && box && fid) {
+            const stamp = fmtTime(pl ? pl.currentTime || 0 : 0);
+            const base = box.value.replace(/\s+$/, '');
+            box.value = base ? `${base}\n${stamp} ${txt}` : `${stamp} ${txt}`;
+            t.value = '';
+            onNoteInput(box);
+            saveNote(fid);
+            render();
+          }
+        } else if (e.key === 'Escape') t.blur();
+        return;
+      }
+      if (t.id === 'skipFrom' || t.id === 'skipTo' || t.id === 'skipLabel') {
+        if (e.key === 'Escape') t.blur();
+        return;
+      }
       if (t.id === 'noteBox') {
       onNoteInput(t);
     } else if (t.id === 'pickerInput') {
@@ -4472,6 +4778,7 @@
     S.skipIgnoreEnd = null;
     S.skipToast = null;
     S.abLoop = { a: null, b: null };
+    S.skipDraft = { from: '', to: '', label: '' };
     if (S.mini && S.mini.id !== id) S.mini = null;
     const ids = S.visibleIds.length ? S.visibleIds : [id];
     S.viewer = { ids: ids.slice(), i: Math.max(0, ids.indexOf(id)) };
@@ -4567,6 +4874,9 @@
       S.tbFind = e.target.value;
       return render();
     }
+    if (e.target && e.target.id === 'skipFrom') { S.skipDraft.from = e.target.value; return; }
+    if (e.target && e.target.id === 'skipTo') { S.skipDraft.to = e.target.value; return; }
+    if (e.target && e.target.id === 'skipLabel') { S.skipDraft.label = e.target.value; return; }
     if (!e.target || e.target.id !== 'vseek') return;
     const pl = document.getElementById('player');
     if (pl && pl.duration) {
@@ -5422,6 +5732,85 @@
       case 'pl-expand': {
         e.stopPropagation();
         S.plOpen[id] = !S.plOpen[id];
+        return render();
+      }
+      case 'vid-tab': {
+        S.vidTab = el.dataset.tab || 'notes';
+        return render();
+      }
+      case 'vid-raw-notes': {
+        S.vidRawNotes = !S.vidRawNotes;
+        return render();
+      }
+      case 'vid-timeline-toggle': {
+        setVidTimelineOpen(!vidTimelineOpen());
+        return render();
+      }
+      case 'vid-jump-back': {
+        const pl = document.querySelector('#vidslot #player');
+        if (pl) { pl.currentTime = Math.max(0, pl.currentTime - 10); syncVbar(); }
+        return;
+      }
+      case 'vid-jump-fwd': {
+        const pl = document.querySelector('#vidslot #player');
+        if (pl) { pl.currentTime = Math.min(pl.duration || Infinity, pl.currentTime + 10); syncVbar(); }
+        return;
+      }
+      case 'vid-toggle-star': {
+        if (S.viewer) return toggleStar([S.viewer.ids[S.viewer.i]]);
+        return;
+      }
+      case 'vid-toggle-ask': {
+        if (S.viewer) return toggleAsk([S.viewer.ids[S.viewer.i]]);
+        return;
+      }
+      case 'vid-jump-idx': {
+        if (!S.viewer) return;
+        const idx = Number(el.dataset.idx);
+        if (idx >= 0 && idx < S.viewer.ids.length) {
+          S.viewer.i = idx;
+          S.zoom = { s: 1, x: 0, y: 0 };
+          S.abLoop = { a: null, b: null };
+          S.skipStart = null;
+          S.skipToast = null;
+          S.skipDraft = { from: '', to: '', label: '' };
+          render();
+        }
+        return;
+      }
+      case 'skip-set-from': {
+        const pl = document.querySelector('#vidslot #player');
+        S.skipDraft.from = fmtTime(pl ? pl.currentTime || 0 : 0);
+        return render();
+      }
+      case 'skip-set-to': {
+        const pl = document.querySelector('#vidslot #player');
+        S.skipDraft.to = fmtTime(pl ? pl.currentTime || 0 : 0);
+        return render();
+      }
+      case 'skip-add-to': {
+        const sec = Number(el.dataset.sec) || 60;
+        const base = window.SmarVideo ? window.SmarVideo.parseClock(S.skipDraft.from) : null;
+        const pl = document.querySelector('#vidslot #player');
+        const fromSec = base !== null ? base : Math.floor(pl ? pl.currentTime || 0 : 0);
+        if (base === null) S.skipDraft.from = fmtTime(fromSec);
+        S.skipDraft.to = fmtTime(fromSec + sec);
+        return render();
+      }
+      case 'skip-add-form': {
+        const box = document.getElementById('noteBox');
+        const fid = box ? Number(box.dataset.id) : null;
+        if (!box || !fid || !window.SmarVideo) return;
+        const a = window.SmarVideo.parseClock(S.skipDraft.from);
+        const b = window.SmarVideo.parseClock(S.skipDraft.to);
+        if (a === null || b === null || b <= a) {
+          return toast('Enter valid From and To times (To must be after From)', true);
+        }
+        box.value = window.SmarVideo.appendSkipLine(box.value, a, b, S.skipDraft.label || 'off-topic');
+        S.skipDraft = { from: '', to: '', label: '' };
+        onNoteInput(box);
+        saveNote(fid);
+        toast(`Added Skip Zone ${fmtTime(a)}–${fmtTime(b)}`);
         return render();
       }
       case 'toggle-topics':
