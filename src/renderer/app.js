@@ -4276,12 +4276,12 @@
     return `<div class="cpeek-back" data-action="chart-peek-close"></div>
     <div class="cpeek-box" role="dialog" aria-label="${esc(f.name)}">
       <div class="cpeek-head">
-        <button class="btn small" data-action="chart-peek-close">← Back to Video (Esc)</button>
+        <button class="btn small" data-action="chart-peek-jump" data-id="${f.id}">Open in Pictures ↗</button>
         <div class="cpeek-title">
           <b>${esc(f.name)}</b>
           <span>${esc(folder)}${multi ? ` · ${idx + 1} / ${chartIds.length}` : ''}</span>
         </div>
-        <button class="btn small" data-action="chart-peek-jump" data-id="${f.id}">Open in Pictures ↗</button>
+        <button class="btn small" data-action="chart-peek-close">← Back to Video (Esc)</button>
       </div>
       <div class="cpeek-stage">
         ${multi ? `<button class="cpeek-nav prev" data-action="chart-peek-nav" data-dir="-1" title="Previous linked chart (←)" aria-label="Previous chart">‹</button>` : ''}
