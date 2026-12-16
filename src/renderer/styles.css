@@ -1584,3 +1584,7 @@ html[data-look="paper"] {
 .vi-pin-img { border: 0; background: #07080a; padding: 0; width: 100%; height: 165px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .vi-pin-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .vi-pin-take { padding: 5px 8px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* session boxes: white outer frame in the dark look (the blue video bar, the gold "last opened" frame and the other looks keep their own) */
+:where(html:not([data-look="light"]):not([data-look="paper"])) .stile { border-color: #fff; }
+:where(html:not([data-look="light"]):not([data-look="paper"])) .stile:hover { border-color: #fff; }
