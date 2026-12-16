@@ -232,16 +232,43 @@ const assert = require('assert');
   await openSession('07_260530');
   await page.evaluate(() => (window.__calls.length = 0));
 
-  // Light / Dark: one small button in Settings
+  // Dark / Light / Paper: three small buttons in Settings
   await page.click('[data-action=open-settings]');
-  await page.waitForSelector('[data-action=toggle-look]');
+  await page.waitForSelector('[data-action=set-look]');
+  assert.strictEqual(await page.locator('[data-action=set-look]').count(), 3, 'dark, light and paper');
   assert.strictEqual(await page.getAttribute('html', 'data-look'), 'dark');
-  await page.click('[data-action=toggle-look]');
+  await page.click('[data-action=set-look][data-look=light]');
   assert.strictEqual(await page.getAttribute('html', 'data-look'), 'light');
   await page.screenshot({ path: shots + '/41-light.png' });
   assert.strictEqual(await page.evaluate(() => localStorage.getItem('look')), 'light', 'it is remembered');
-  await page.click('[data-action=toggle-look]');
+  await page.click('[data-action=set-look][data-look=paper]');
+  assert.strictEqual(await page.getAttribute('html', 'data-look'), 'paper');
+  assert.strictEqual(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(243, 239, 230)', 'paper is the cream #F3EFE6');
+  assert.strictEqual(await page.evaluate(() => getComputedStyle(document.body).color), 'rgb(31, 27, 22)', 'with ink #1F1B16');
+  await page.screenshot({ path: shots + '/55-paper-settings.png' });
+  await page.click('[data-action=set-look][data-look=dark]');
   assert.strictEqual(await page.getAttribute('html', 'data-look'), 'dark');
+  await openSession('07_260530');
+
+  // paper look on the main pages (screenshots only, plus a contrast check on the cards)
+  await page.evaluate(() => { localStorage.setItem('look', 'paper'); document.documentElement.setAttribute('data-look', 'paper'); });
+  await page.click('.side .brand', { position: { x: 30, y: 30 } });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: shots + '/56-paper-home.png' });
+  await openSession('01_260103');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: shots + '/57-paper-session.png' });
+  await page.keyboard.press('Control+k');
+  await page.waitForSelector('.jump');
+  await page.screenshot({ path: shots + '/58-paper-search.png' });
+  await page.keyboard.press('Escape');
+  await page.locator('.card .fname').first().click();
+  await page.waitForSelector('.viewer');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: shots + '/59-paper-viewer.png' });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { localStorage.setItem('look', 'dark'); document.documentElement.setAttribute('data-look', 'dark'); });
   await openSession('07_260530');
 
   // --- select + tag with keyboard ---
@@ -274,6 +301,8 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('#search').count(), 0, 'the old search bar is gone');
   await search('psp');
   await page.waitForSelector('.group-head');
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll('.card .fname')].every((el) => el.querySelector('small') && el.querySelector('small').textContent.trim().length > 2)), 'in a theme list every card names its folder');
+  await page.locator('.card').first().screenshot({ path: shots + '/54-card-folder.png' });
   assert.match(await page.textContent('h1'), /PSP/);
   const groups = await page.locator('.group-head').count();
   assert.ok(groups >= 2, 'PSP pictures from several sessions');
@@ -296,30 +325,140 @@ const assert = require('assert');
   await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'setTheme').length === 4);
   await page.waitForSelector('.v-side .tb:not([disabled])');
   // in the viewer the chips read A-Z, and each badge still shows that theme's own number
-  // chips layout only: a box to find a tag among all of them
-  assert.ok(await page.locator('.v-side .tbfind').count(), 'the find box is there in the chips layout');
-  const allTb = await page.locator('.v-themes .tb').count();
+  // the panel: tags on this picture (big), takeaway line, find a tag, all tags (folded), notes
+  assert.ok(await page.locator('.v-side .tbfind').count(), 'the find box is there');
+  assert.ok(await page.locator('.v-side .v-applied .tb.big').count() >= 1, 'the tags on this picture are shown large at the top');
+  assert.ok(await page.locator('.v-side #takeBox').count(), 'the takeaway line is there');
+  assert.ok(await page.locator('.v-side #noteBox').count(), 'and the notes box stays');
+  assert.strictEqual(await page.locator('.v-side .v-themes:not(.v-find)').count(), 0, 'the full tag list is folded away at first');
+  assert.ok(await page.locator('.v-find .tb').count() <= 8, 'a short row of your usual tags');
+  await page.click('[data-action="toggle-alltags"]');
+  await page.waitForSelector('.v-themes:not(.v-find) .tb');
+  const allTb = await page.locator('.v-themes:not(.v-find) .tb').count();
+  assert.ok(allTb >= 3, 'All tags opens the whole list');
   await page.fill('.v-side .tbfind', 'smt');
   await page.waitForTimeout(150);
-  const someTb = await page.locator('.v-themes .tb').count();
+  const someTb = await page.locator('.v-find .tb').count();
   assert.ok(someTb > 0 && someTb < allTb, 'typing narrows the tags down');
-  assert.ok((await page.textContent('.v-themes')).toLowerCase().includes('smt'), 'and keeps the ones that match');
+  assert.ok((await page.textContent('.v-find')).toLowerCase().includes('smt'), 'and keeps the ones that match');
   await page.click('.tbfind-x');
   await page.waitForTimeout(150);
-  assert.strictEqual(await page.locator('.v-themes .tb').count(), allTb, 'the x brings them all back');
+  assert.match(await page.textContent('.v-side'), /Your usual/, 'the x brings the usual row back');
   await page.fill('.v-side .tbfind', 'fvg');
   await page.waitForTimeout(120);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
   assert.strictEqual(await page.inputValue('.v-side .tbfind'), '', 'Escape empties the box');
   assert.ok(await page.locator('.viewer').count(), 'and leaves the picture open');
-  const tbs = await page.evaluate(() => [...document.querySelectorAll('.v-themes.tb-chips .tb')].map((b) => [b.querySelector('.k').textContent.trim(), b.textContent.replace(/^\s*\d+\s*/, '').trim()]));
+  // Enter puts the tag on the picture, empties the box and keeps the cursor there for the next tag
+  const smtOn = () => page.evaluate(() => { const b = [...document.querySelectorAll('.v-applied .tb, .v-themes:not(.v-find) .tb')].find((x) => /smt/i.test(x.textContent)); return !!b && /background/.test(b.getAttribute('style') || ''); });
+  const smtBefore = await smtOn();
+  await page.focus('.v-side .tbfind');
+  await page.fill('.v-side .tbfind', 'smt');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('tbFind') && document.getElementById('tbFind').value === '');
+  await page.waitForTimeout(200);
+  assert.notStrictEqual(await smtOn(), smtBefore, 'Enter applied (or removed) the tag');
+  assert.ok(await page.evaluate(() => document.activeElement && document.activeElement.id === 'tbFind'), 'the cursor stays in the box');
+  assert.ok(await page.locator('.viewer').count(), 'and the picture stays open');
+  await page.fill('.v-side .tbfind', 'smt');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(250);
+  assert.strictEqual(await smtOn(), smtBefore, 'a second Enter on the same tag takes it off again');
+  // the takeaway line: saved after a short pause, kept, shown on the card, found by search
+  await page.fill('#takeBox', 'FVG failed with PSP, SMT worked');
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setTake' && /SMT worked/.test(c[2])));
+  await page.waitForTimeout(150);
+  assert.strictEqual(await page.inputValue('#takeBox'), 'FVG failed with PSP, SMT worked', 'the takeaway stays in the box after saving');
+  await page.screenshot({ path: shots + '/61-viewer-panel.png' });
+  // one scale in the panel: only 10 (badges), 11 (headings) and 13 px text; chips all the same height; the two boxes alike
+  const scale = await page.evaluate(() => {
+    const sizes = {};
+    document.querySelectorAll('.v-side *').forEach((el) => {
+      if (!el.childNodes.length || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return;
+      const fs = getComputedStyle(el).fontSize;
+      (sizes[fs] = sizes[fs] || []).push(el.className || el.tagName);
+    });
+    const h = (sel) => [...new Set([...document.querySelectorAll(sel)].map((e) => Math.round(e.getBoundingClientRect().height)))];
+    return { sizes, chipH: h('.v-side .tb'), boxH: [...h('#takeBox'), ...h('#tbFind')] };
+  });
+  const bad = Object.keys(scale.sizes).filter((k) => !['10px', '11px', '13px'].includes(k));
+  assert.deepStrictEqual(bad, [], 'panel text sizes: ' + JSON.stringify(scale.sizes));
+  assert.strictEqual(scale.chipH.length, 1, 'all chips the same height: ' + scale.chipH);
+  assert.strictEqual(new Set(scale.boxH).size, 1, 'takeaway and find boxes the same height: ' + scale.boxH);
+  // related pictures: link another picture (search), jump to it, come back; a picture from the Mac
+  const here = await page.textContent('.v-top .t');
+  await page.click('[data-action="link-open"]');
+  await page.waitForSelector('#lpInput');
+  await page.fill('#lpLabel', 'same setup');
+  await page.fill('#lpInput', '0');
+  await page.waitForSelector('.lp-row');
+  const target = (await page.textContent('.lp-row .rel-n')).trim();
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.rel-row');
+  assert.match(await page.textContent('.rel-list'), new RegExp(target.replace('.', '\\.')), 'the linked picture is listed');
+  assert.match(await page.textContent('.rel-list'), /same setup/, 'with its label');
+  await page.click('.rel-go');
+  await page.waitForFunction((n) => document.querySelector('.v-top .t').textContent.trim() === n, target);
+  assert.ok(await page.locator('[data-action="viewer-back"]').count(), 'a Back button after the jump');
+  assert.match(await page.textContent('.rel-list'), new RegExp(here.trim().replace('.', '\\.')), 'and the connection shows on the other picture too');
+  await page.click('[data-action="viewer-back"]');
+  await page.waitForFunction((n) => document.querySelector('.v-top .t').textContent.trim() === n, here.trim());
+  await page.click('[data-action="att-ask"]');
+  await page.click('[data-mode="copy"]');
+  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'addAtt' && c[2] === 'copy'));
+  await page.waitForFunction(() => document.querySelectorAll('.rel-row').length >= 2);
+  await page.screenshot({ path: shots + '/63-related.png' });
+  await page.click('[data-action="att-del"]');
+  await page.click('[data-action="link-del"]');
+  await page.waitForFunction(() => !document.querySelector('.rel-row'));
+  // browse the folders to find the picture to link
+  await page.click('[data-action="link-open"]');
+  await page.waitForSelector('[data-action="lp-folder"]');
+  assert.ok((await page.locator('[data-action="lp-folder"]').count()) >= 2, 'the folders are listed when nothing is typed');
+  await page.click('[data-action="lp-folder"] >> nth=0');
+  await page.waitForSelector('.lp-cell');
+  assert.ok(await page.locator('[data-action="lp-up"]').count(), 'a way back to all folders');
+  await page.click('[data-action="lp-up"]');
+  await page.waitForSelector('[data-action="lp-folder"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.lp-cell');
+  await page.screenshot({ path: shots + '/64-link-browse.png' });
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.rel-row');
+  await page.click('[data-action="link-del"]');
+  await page.waitForFunction(() => !document.querySelector('.rel-row'));
+  await page.keyboard.press('Enter');
+  assert.ok(await page.locator('.viewer').count(), 'Enter in the takeaway line does not close the picture');
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.card .take-line');
+  assert.match(await page.textContent('.card .take-line'), /SMT worked/, 'the card shows the takeaway');
+  await page.locator('.card .fname').first().click();
+  await page.waitForSelector('.viewer');
+  const tbs = await page.evaluate(() => [...document.querySelectorAll('.v-themes.tb-chips:not(.v-find) .tb')].map((b) => [b.querySelector('.k').textContent.trim(), b.textContent.replace(/^\s*\d+\s*/, '').trim()]));
   if (tbs.length) {
     const vNames = tbs.map((x) => x[1]);
     assert.deepStrictEqual(vNames, vNames.slice().sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })), 'viewer chips are A to Z');
     assert.notDeepStrictEqual(tbs.map((x) => x[0]), tbs.map((_, i) => String(i + 1)), 'the badges are the real numbers, not 1,2,3 down the list');
   }
+  // Persian letters come out in Vazirmatn, in the notes box and in the page text
+  await page.evaluate(async () => {
+    const d = document.createElement('div');
+    d.id = 'fontProbe';
+    d.style.cssText = 'position:fixed;left:20px;top:20px;z-index:99999;background:#1a1b1e;padding:10px;width:360px';
+    d.innerHTML = '<textarea id="fpT" style="width:340px;height:70px">عدم ایجاد افیوجی در - مانند اسامتی فیل ۱۲۳ ABC abc</textarea><p id="fpP" style="margin:8px 0 0;color:#e8e9eb">یادداشت‌های شما · Notes</p>';
+    document.body.appendChild(d);
+    await document.fonts.load('14px Vazirmatn', 'م');
+  });
+  assert.ok(await page.evaluate(() => document.fonts.check('14px Vazirmatn', 'م')), 'Vazirmatn is loaded');
+  assert.ok(await page.evaluate(() => /Vazirmatn/.test(getComputedStyle(document.getElementById('fpT')).fontFamily) && /Vazirmatn/.test(getComputedStyle(document.getElementById('fpP')).fontFamily)), 'the notes box and the page text both list Vazirmatn');
+  await page.locator('#fontProbe').screenshot({ path: shots + '/60-persian-font.png' });
+  await page.evaluate(() => document.getElementById('fontProbe').remove());
   await page.screenshot({ path: shots + '/4-viewer.png' });
+  await page.keyboard.press('Escape'); // the cursor is still in the find box: this first Escape leaves it
+  await page.waitForTimeout(100);
   await page.keyboard.press('Escape');
   assert.strictEqual(await page.locator('.viewer').count(), 0);
 
@@ -693,6 +832,7 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.search-row, #search').count(), 0, 'and so is the top row with the wide search bar');
   assert.ok(await page.locator('.brand .brand-search').count(), 'a small search button sits beside the name');
   assert.strictEqual(await page.locator('.brand-txt > span').count(), 0, 'no line under the name');
+  assert.ok(await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.brand-search')); return c.borderTopWidth === '0px' && c.backgroundColor === 'rgba(0, 0, 0, 0)'; }), 'no frame around the search button');
   assert.strictEqual((await page.textContent('.brand .brand-search')).trim(), '⌘K', 'the shortcut is written beside the magnifier');
   assert.ok(await page.evaluate(() => { const b = document.querySelector('.brand'); return b.scrollWidth <= b.clientWidth + 1 && document.querySelector('.brand-txt b').getBoundingClientRect().right <= document.querySelector('.brand-search').getBoundingClientRect().left; }), 'name and search button fit in one row without overlapping');
   assert.strictEqual(await page.evaluate(() => Math.round(document.querySelector('.brand .brand-logo').getBoundingClientRect().width)), 52, 'the logo is one step smaller');
@@ -714,6 +854,16 @@ const assert = require('assert');
   assert.ok(await page.evaluate(() => document.activeElement && document.activeElement.id === 'jumpInput'), 'the box is ready to type');
   assert.ok((await page.locator('.jp-gh').allTextContents()).join(',').match(/THEMES.*SESSIONS.*VIEWS/i), 'themes, sessions and views, in that order');
   await page.locator('.jump').screenshot({ path: shots + '/51-jump-empty.png' });
+  assert.strictEqual(await page.locator('.jp-pill').count(), 4, 'All, Themes, Sessions, Views');
+  await page.click('.jp-pill:has-text("Sessions")');
+  assert.strictEqual(await page.locator('.jp-gh').count(), 1, 'one kind at a time when a pill is chosen');
+  await page.keyboard.press('Tab');
+  assert.match(await page.textContent('.jp-pill.on'), /Views/, 'Tab moves to the next pill');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  assert.match(await page.textContent('.jp-pill.on'), /Themes/, 'Shift+Tab goes back');
+  await page.locator('.jump').screenshot({ path: shots + '/53-jump-themes-pill.png' });
+  await page.click('.jp-pill:has-text("All")');
   await page.fill('#jumpInput', 'psp + smt');
   await page.waitForSelector('.jp-row.is-q');
   assert.match(await page.textContent('.jp-row.is-q'), /Pictures with PSP \+ SMT/, 'a combined theme search is the first row');

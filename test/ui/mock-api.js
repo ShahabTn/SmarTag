@@ -46,11 +46,14 @@
   });
   const palette = { custom: [], hidden: [] };
   const notes = {};
+  const takes = {};
+  const links = {};
+  const atts = {};
   const sessNotes = {};
   const snap = () => ({
     roots: [{ id: 100, name: '01_Pictures (1-30)' }, { id: 500, name: '02_Videos' }],
     sessions: sessions.map((s) => Object.assign({}, s, { count: files[s.id].length, videos: files[s.id].filter((f) => f.kind === 'video').length, note: sessNotes[s.id] || '', stars: files[s.id].filter((f) => stars.has(f.id)).length, asks: files[s.id].filter((f) => asks.has(f.id)).length })),
-    files: JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(files).map(([k, l]) => [k, l.map((f) => Object.assign({}, f, { note: notes[f.id] || '', star: stars.has(f.id), ask: asks.has(f.id) }))])))),
+    files: JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(files).map(([k, l]) => [k, l.map((f) => Object.assign({}, f, { note: notes[f.id] || '', take: takes[f.id] || '', links: links[f.id] || [], atts: atts[f.id] || [], star: stars.has(f.id), ask: asks.has(f.id) }))])))),
     categories: JSON.parse(JSON.stringify(cats)),
     palette: JSON.parse(JSON.stringify(palette)),
     updatedAt: Date.now(),
@@ -104,6 +107,33 @@
     },
     setSessionNoteNow: (id, text) => ((sessNotes[id] = text), true),
     setNoteNow: (id, text) => ((notes[id] = text), true),
+    setTakeNow: (id, text) => ((takes[id] = text), true),
+    addLink: async (a, b, label) => {
+      window.__calls.push(['addLink', a, b, label]);
+      links[a] = (links[a] || []).filter((l) => l.to !== b).concat([{ to: b, label: label || '' }]);
+      links[b] = (links[b] || []).filter((l) => l.to !== a).concat([{ to: a, label: label || '' }]);
+      return snap();
+    },
+    removeLink: async (a, b) => {
+      links[a] = (links[a] || []).filter((l) => l.to !== b);
+      links[b] = (links[b] || []).filter((l) => l.to !== a);
+      return snap();
+    },
+    addAtt: async (id, mode) => {
+      window.__calls.push(['addAtt', id, mode]);
+      atts[id] = (atts[id] || []).concat([mode === 'copy' ? { name: 'shot.png', label: '', copy: 'data:image/jpeg;base64,/9j/4AAQ' } : { name: 'shot.png', label: '', path: '/Users/x/shot.png' }]);
+      return snap();
+    },
+    removeAtt: async (id, i) => {
+      atts[id] = (atts[id] || []).filter((_, k) => k !== i);
+      return snap();
+    },
+    localImage: async () => null,
+    setTake: async (id, text) => {
+      window.__calls.push(['setTake', id, text]);
+      takes[id] = String(text || '').replace(/\s+/g, ' ').trim();
+      return snap();
+    },
     setNote: async (id, text) => {
       window.__calls.push(['setNote', id, text]);
       notes[id] = text;

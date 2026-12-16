@@ -101,7 +101,17 @@ const assert = require('assert');
   const mem = await page.evaluate(() => (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : 0));
   console.log('    JS memory used:', mem, 'MB');
   console.log('    page errors:', errors.length ? errors : 'none');
-  assert.strictEqual(errors.length, 0);
+  // the search pop-up lists every theme, not only the first few
+  await page.keyboard.press('Control+k');
+  await page.waitForSelector('#jumpInput');
+  await page.click('.jp-pill:has-text("Themes")');
+  const themeRows = await page.locator('.jp-row').count();
+  assert.ok(themeRows > 10, 'more than 10 themes are listed in the pop-up, got ' + themeRows);
+  assert.strictEqual(await page.locator('.jp-gh').count(), 1, 'the Themes pill shows only themes');
+  await page.keyboard.press('Tab');
+  assert.match(await page.textContent('.jp-pill.on'), /Sessions/, 'Tab moves to the next pill');
+  await page.keyboard.press('Escape');
+  assert.strictEqual(errors.length, 0, 'no page errors after the pop-up either');
   await b.close();
   console.log('ui stress tests passed');
 })().catch((e) => { console.error(e.message); process.exit(1); });

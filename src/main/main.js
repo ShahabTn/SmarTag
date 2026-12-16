@@ -574,11 +574,42 @@ handle('star:set', async ({ fileIds, on }) => needLib().setStar(fileIds, on));
 handle('star:session', async ({ id, on }) => needLib().setSessionStar(id, on));
 handle('ask:set', async ({ fileIds, on }) => needLib().setAsk(fileIds, on));
 handle('note:set', async ({ fileId, text }) => needLib().setNote(fileId, text));
+handle('link:add', async ({ fileId, toId, label }) => needLib().addLink(fileId, toId, label));
+handle('link:remove', async ({ fileId, toId }) => needLib().removeLink(fileId, toId));
+handle('att:remove', async ({ fileId, index }) => needLib().removeAtt(fileId, index));
+// a picture from this Mac: remember where it is, or keep a small copy (inside the themes file only)
+handle('att:add', async ({ fileId, mode }) => {
+  const r = await dialog.showOpenDialog(win, { title: 'Pick a picture from this Mac', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic', 'bmp'] }] });
+  if (r.canceled || !r.filePaths.length) return null;
+  const file = r.filePaths[0];
+  const att = { name: path.basename(file), label: '' };
+  if (mode === 'copy') {
+    const im = nativeImage.createFromPath(file);
+    if (im.isEmpty()) throw new Error('That picture could not be read');
+    const sz = im.getSize();
+    const small = sz.width > 600 ? im.resize({ width: 600, quality: 'good' }) : im;
+    att.copy = 'data:image/jpeg;base64,' + small.toJPEG(80).toString('base64');
+  } else att.path = file;
+  return needLib().addAtt(fileId, att);
+});
+handle('local:image', async ({ path: p, max }) => {
+  try {
+    const im = nativeImage.createFromPath(String(p || ''));
+    if (im.isEmpty()) return null;
+    const w = Math.min(Number(max) || 160, 2000);
+    const sz = im.getSize();
+    return 'data:image/jpeg;base64,' + (sz.width > w ? im.resize({ width: w, quality: 'good' }) : im).toJPEG(82).toString('base64');
+  } catch (e) {
+    return null;
+  }
+});
+handle('take:set', async ({ fileId, text }) => needLib().setTake(fileId, text));
 handle('session:note', async ({ id, text }) => needLib().setSessionNote(id, text));
 // the window is closing with a note still being typed: save it right away (synchronous)
-ipcMain.on('note:setNow', (e, { fileId, text, session }) => {
+ipcMain.on('note:setNow', (e, { fileId, text, session, take }) => {
   try {
     if (lib && session) lib.setSessionNote(fileId, text);
+    else if (lib && take) lib.setTake(fileId, text);
     else if (lib) lib.setNote(fileId, text);
     e.returnValue = true;
   } catch (err) {

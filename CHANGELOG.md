@@ -1,5 +1,51 @@
 # SmarTag — changes
 
+## 0.37.1
+
+- Linking a picture: when nothing is typed, the search window lists all your folders. Click a folder to see its pictures as thumbnails and click one to link it (arrow keys and Enter work too, Backspace goes back). Typing still searches everywhere.
+
+## 0.37.0
+
+- Related pictures (in the picture panel): **+ Link** opens a search (tag, folder, file name or takeaway words), with an optional short label. The link shows on both pictures; click it to jump there, **Back** returns.
+- **+ From Mac** adds a picture that is not in SmarTag: either remember where it is on this Mac, or keep a small copy (about 600 px) inside `_SmarTag-themes.json`. Click it to see it large.
+- Lock and scan buttons one step bigger.
+- Nothing is written to your folders; links and copies live only in `_SmarTag-themes.json`.
+
+## 0.36.3
+
+- Picture panel: one scale. Headings 11 px, all other text 13 px, buttons and boxes the same height, icons and number badges the same size. Boxes no longer shrink in a short window.
+
+## 0.36.2
+
+- The Takeaway box now has the same height and corners as the Find a tag box.
+
+## 0.36.1
+
+- Picture panel tidied: one type size, one chip size (28 px), one box height; headings all alike. The tags on the picture are smaller. "All tags" has only the small-chips and two-column layouts (no single column).
+
+## 0.36.0
+
+- New side panel for a picture or video: the tags on it are shown large at the top, then a one-line **Takeaway** (saved in `_SmarTag-themes.json`, shown on the card and found by search), then **Add a tag** (find box, a row of your usual tags, and "All tags" folded away until you open it), then your Notes box as before.
+- Nothing in your pictures, categories or folders is touched. Old notes and tags are unchanged. To go back, use the 0.35.1 folder you kept (see README).
+
+## 0.35.1
+- Persian text is now set in Vazirmatn everywhere: the notes boxes, the help window, notes on pictures and videos, theme names. The font file (Arabic-script letters only, about 48 KB, SIL Open Font License) is inside the app, so it works offline and on any Mac. Latin letters keep their own font.
+
+## 0.35.0
+- In the large viewer, type a tag in “Find a tag…” and press Enter: the tag goes on the picture, the box empties, and the cursor stays there for the next tag. Press Enter again on the same tag to take it off. Tags match by name or by number.
+- New look “Paper” next to Dark and Light (Settings, top right): cream paper, dark ink, gold, soft green and red, the same palette as the Lexicon app. Your theme colours are darkened a little when written as text so they stay readable on cream. The Dark look is unchanged.
+- Under the hood every colour in the stylesheet is now a named variable, which is what makes extra looks possible.
+
+## 0.34.4
+- When a list mixes several sessions (a theme, ★ Important, ? Questions, Untagged, a notes search), every picture now shows its folder name next to its file name, like the large viewer does. Inside one session the cards stay as they were.
+
+## 0.34.3
+- The frame around the search button (⌘K and the magnifier) is gone. The small ⌘K key stays.
+
+## 0.34.2
+- The search pop-up now lists all your themes when the box is empty (it stopped after the first 10), in the same order as the left column. You no longer need to remember a tag name.
+- New buttons under the search box: All · Themes · Sessions · Views. Press one, or press Tab (Shift+Tab goes back), to see only that kind, so a long tag list never hides the sessions.
+
 ## 0.34.1
 - The search button now shows its shortcut, ⌘K, to the left of the magnifier. The name and the button are a little tighter so both fit in the normal left column; on a very narrow column the name shortens with “…” instead of overlapping.
 

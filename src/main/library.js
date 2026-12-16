@@ -64,7 +64,7 @@ class Library {
     for (const [sid, list] of Object.entries(this.data.files)) {
       files[sid] = list.map((f) => {
         const id = this.matchByName ? this.store.resolveId(this._key(f, names.get(sid) || '')) : f.id;
-        return Object.assign({}, f, { kind: f.kind || 'image', categories: this.store.tagsOf(id), note: this.store.noteOf(id), star: this.store.starOf(id), ask: this.store.askOf(id) });
+        return Object.assign({}, f, { kind: f.kind || 'image', categories: this.store.tagsOf(id), note: this.store.noteOf(id), take: this.store.takeOf(id), links: this.store.linksOf(id), atts: this.store.attsOf(id), star: this.store.starOf(id), ask: this.store.askOf(id) });
       });
     }
     return {
@@ -237,6 +237,38 @@ class Library {
     const f = this._files([fileId])[0];
     if (!f) throw new Error('File not found');
     this.store.setNote(f, text);
+    return this.snapshot();
+  }
+
+  setTake(fileId, text) {
+    const f = this._files([fileId])[0];
+    if (!f) throw new Error('File not found');
+    this.store.setTake(f, text);
+    return this.snapshot();
+  }
+
+  addLink(fileId, toId, label) {
+    const [a, b] = [this._files([fileId])[0], this._files([toId])[0]];
+    if (!a || !b) throw new Error('File not found');
+    this.store.addLink(a, b, label);
+    return this.snapshot();
+  }
+
+  removeLink(fileId, toId) {
+    this.store.removeLink(this._files([fileId])[0].id, this._files([toId])[0].id);
+    return this.snapshot();
+  }
+
+  addAtt(fileId, att) {
+    const f = this._files([fileId])[0];
+    if (!f) throw new Error('File not found');
+    this.store.addAtt(f, att);
+    return this.snapshot();
+  }
+
+  removeAtt(fileId, index) {
+    const f = this._files([fileId])[0];
+    if (f) this.store.removeAtt(f.id, index);
     return this.snapshot();
   }
 

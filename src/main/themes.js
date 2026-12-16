@@ -36,7 +36,21 @@ function normalize(d) {
   for (const [fid, p] of Object.entries(pictures)) {
     const list = (Array.isArray(p.themes) ? p.themes : []).map(Number).filter((x) => ids.has(x));
     const note = typeof p.note === 'string' ? p.note : '';
-    if (list.length || note.trim() || p.star || p.ask) {
+    const take = typeof p.take === 'string' ? p.take.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
+    const links = [];
+    for (const l of Array.isArray(p.links) ? p.links : []) {
+      const to = Number(l && l.to);
+      if (Number.isFinite(to) && String(to) !== String(fid) && !links.some((x) => x.to === to)) links.push({ to, label: typeof l.label === 'string' ? l.label.replace(/\s+/g, ' ').trim().slice(0, 120) : '' });
+    }
+    const atts = [];
+    for (const a of Array.isArray(p.atts) ? p.atts : []) {
+      if (!a || typeof a.name !== 'string') continue;
+      const at = { name: a.name.slice(0, 200), label: typeof a.label === 'string' ? a.label.replace(/\s+/g, ' ').trim().slice(0, 120) : '' };
+      if (typeof a.path === 'string' && a.path) at.path = a.path;
+      if (typeof a.copy === 'string' && a.copy.startsWith('data:image/jpeg;base64,')) at.copy = a.copy;
+      if (at.path || at.copy) atts.push(at);
+    }
+    if (list.length || note.trim() || take || links.length || atts.length || p.star || p.ask) {
       clean[fid] = { themes: list, name: p.name || '', session: p.session || '' };
       if (p.star) clean[fid].star = true; // you marked this one important
       if (p.ask) clean[fid].ask = true; // you marked this one as a question to clear up later
@@ -44,6 +58,9 @@ function normalize(d) {
       if (p.path) clean[fid].path = String(p.path); // where the file lives: how it is found again on another drive
       if (p.prev) clean[fid].prev = String(p.prev); // the folder it was in before you renamed something
       if (note.trim()) clean[fid].note = note;
+      if (take) clean[fid].take = take; // the one-line takeaway: what matters in this picture
+      if (links.length) clean[fid].links = links; // connections to other pictures of the library (both ways)
+      if (atts.length) clean[fid].atts = atts; // pictures from this Mac: by place on the disk, or as a small copy
     }
   }
   // notes for whole session folders: { [sessionId]: { name, note } }
@@ -191,6 +208,69 @@ class ThemeStore {
     return (p && p.note) || '';
   }
 
+  linksOf(fileId) {
+    const p = this.data.pictures[fileId];
+    return (p && p.links) || [];
+  }
+
+  attsOf(fileId) {
+    const p = this.data.pictures[fileId];
+    return (p && p.atts) || [];
+  }
+
+  _rec(file) {
+    const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
+    cur.name = file.name || cur.name;
+    cur.session = file.session || cur.session;
+    if (file.size > 0) cur.size = file.size;
+    return cur;
+  }
+
+  // a connection between two pictures: it shows on both
+  addLink(a, b, label) {
+    label = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (String(a.id) === String(b.id)) return;
+    for (const [x, y] of [[a, b], [b, a]]) {
+      const cur = this._rec(x);
+      cur.links = (cur.links || []).filter((l) => String(l.to) !== String(y.id));
+      cur.links.push({ to: Number(y.id), label });
+      this._keepOrDrop(x.id, cur);
+    }
+    this.save();
+  }
+
+  removeLink(aId, bId) {
+    for (const [x, y] of [[aId, bId], [bId, aId]]) {
+      const cur = this.data.pictures[x];
+      if (!cur) continue;
+      cur.links = (cur.links || []).filter((l) => String(l.to) !== String(y));
+      if (!cur.links.length) delete cur.links;
+      this._keepOrDrop(x, cur);
+    }
+    this.save();
+  }
+
+  addAtt(file, att) {
+    const cur = this._rec(file);
+    cur.atts = (cur.atts || []).concat([att]);
+    this._keepOrDrop(file.id, cur);
+    this.save();
+  }
+
+  removeAtt(fileId, index) {
+    const cur = this.data.pictures[fileId];
+    if (!cur || !cur.atts) return;
+    cur.atts = cur.atts.filter((_, i) => i !== index);
+    if (!cur.atts.length) delete cur.atts;
+    this._keepOrDrop(fileId, cur);
+    this.save();
+  }
+
+  takeOf(fileId) {
+    const p = this.data.pictures[fileId];
+    return (p && p.take) || '';
+  }
+
   starOf(fileId) {
     const p = this.data.pictures[fileId];
     return !!(p && p.star);
@@ -256,7 +336,7 @@ class ThemeStore {
   }
 
   _keepOrDrop(id, p) {
-    if (p.themes.length || (p.note && p.note.trim()) || p.star || p.ask) this.data.pictures[id] = p;
+    if (p.themes.length || (p.note && p.note.trim()) || p.take || (p.links && p.links.length) || (p.atts && p.atts.length) || p.star || p.ask) this.data.pictures[id] = p;
     else delete this.data.pictures[id];
   }
 
@@ -295,6 +375,20 @@ class ThemeStore {
     if (file.size > 0) cur.size = file.size;
     if (text.trim()) cur.note = text;
     else delete cur.note;
+    this._keepOrDrop(file.id, cur);
+    this.save();
+  }
+
+  // the one-line takeaway of a picture
+  setTake(file, text) {
+    text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+    if (text === this.takeOf(file.id)) return; // nothing changed
+    const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
+    cur.name = file.name || cur.name;
+    cur.session = file.session || cur.session;
+    if (file.size > 0) cur.size = file.size;
+    if (text) cur.take = text;
+    else delete cur.take;
     this._keepOrDrop(file.id, cur);
     this.save();
   }
@@ -404,6 +498,7 @@ class ThemeStore {
       // tagged in two places (e.g. on the Google copy and on kDrive): keep both
       cur.themes = cur.themes.concat(p.themes.filter((t) => cur.themes.indexOf(t) < 0));
       if (p.note && p.note !== cur.note) cur.note = cur.note ? cur.note + '\n' + p.note : p.note;
+      if (p.take && !cur.take) cur.take = p.take;
     }
     delete this.data.pictures[fid];
   }
@@ -482,9 +577,10 @@ class ThemeStore {
         if (!cur.note || !cur.note.trim()) cur.note = p.note;
         else if (cur.note.indexOf(p.note) < 0) cur.note = cur.note + '\n' + p.note;
       }
+      if (p.take && !cur.take) cur.take = p.take;
       if (!cur.name) cur.name = p.name || '';
       if (!cur.session) cur.session = p.session || '';
-      if (cur.themes.length || (cur.note && cur.note.trim())) {
+      if (cur.themes.length || (cur.note && cur.note.trim()) || cur.take) {
         this.data.pictures[fid] = cur;
         files++;
       }

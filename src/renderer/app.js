@@ -23,6 +23,7 @@
     sync: null,
     picker: null,
     noteDraft: {},
+    takeDraft: {},
     undo: [],
     confirmMark: null,
     confirmUndo: false,
@@ -137,14 +138,26 @@
   const byName = (a, b) => String(a.c.name).localeCompare(String(b.c.name), undefined, { sensitivity: 'base', numeric: true });
   function catsInView(find) {
     const list = visCats().map((c, i) => ({ c, n: i + 1 }));
-    if (themeLayout() !== 'chips') return list;
     const q = String(find || '').trim().toLowerCase();
     const out = q ? list.filter((x) => String(x.c.name).toLowerCase().includes(q) || String(x.n) === q) : list;
-    return out.slice().sort(byName);
+    return themeLayout() === 'chips' ? out.slice().sort(byName) : out;
   }
   const cat = (id) => cats().find((c) => c.id === id);
   const session = (id) => S.snap.sessions.find((s) => s.id === id);
-  const chipStyle = (c) => `background:${c.color}24;color:${c.color};border:1px solid ${c.color}55`;
+  // on the paper look the bright theme colours are darkened when used as text, so they read on cream
+  const paperTone = (hex) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return hex;
+    const n = parseInt(m[1], 16);
+    let r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const l = (mx + mn) / 2;
+    if (l <= 0.4) return hex;
+    const f = 0.4 / l;
+    return '#' + [r, g, b].map((v) => Math.round(v * f * 255).toString(16).padStart(2, '0')).join('');
+  };
+  const inkOf = (hex) => (lookNow() === 'paper' ? paperTone(hex) : hex);
+  const chipStyle = (c) => `background:${c.color}24;color:${inkOf(c.color)};border:1px solid ${c.color}55`;
 
   function sessionDate(name) {
     const m = /^\d+_(\d{2})(\d{2})(\d{2})/.exec(name || '');
@@ -663,9 +676,9 @@
 
   function renderApp() {
     if (sideHidden()) {
-      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
+      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
   }
 
   function statusText() {
@@ -911,7 +924,7 @@
         : S.view === 'untagged'
         ? (f) => !f.categories.some((c) => vis.has(c))
         : S.view === 'notes'
-          ? (f) => (f.note || '').toLowerCase().includes(nq) || f.name.toLowerCase().includes(nq) || S.ocrHits.has(f.id)
+          ? (f) => (f.note || '').toLowerCase().includes(nq) || (f.take || '').toLowerCase().includes(nq) || f.name.toLowerCase().includes(nq) || S.ocrHits.has(f.id)
           : (f) => S.tids.length > 0 && S.tids.every((t) => f.categories.indexOf(t) >= 0);
     return S.snap.sessions
       .map((s) => {
@@ -1252,7 +1265,7 @@
     ['مرتب کردن کتابخانه', [
       'تنظیمات ← کتابخانه ← دسته‌های پوشه. پوشه‌ها را با ماوس بکشید و در سبد دلخواه بگذارید.',
       'هر دسته گروه‌های خودش را دارد، پس جلسهٔ ۰۱ یک دوره با جلسهٔ ۰۱ دورهٔ دیگر قاطی نمی‌شود.',
-      'برای حالت روشن یا تیره به تنظیمات بروید.',
+      'برای حالت تیره، روشن یا «کاغذی» (کرم و گرم، با جوهر تیره و طلایی) به تنظیمات بروید.',
     ]],
     ['فایل‌های شما دست‌نخورده می‌مانند', [
       'SmarTag هیچ‌وقت نام، پوشه، دسته‌بندی، عکس یا ویدیوی شما را در kDrive عوض نمی‌کند.',
@@ -1379,8 +1392,8 @@
   function foldSvg() {
     return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 18h14"/><path d="M12 14V5"/><path d="M8 9l4 4 4-4"/></svg>';
   }
-  function layoutSwitch(noFold) {
-    const cur = themeLayout();
+  function layoutSwitch(noFold, noList) {
+    const cur = noList && themeLayout() === 'list' ? 'cols' : themeLayout();
     const icons = {
       chips: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="3"/><rect x="13" y="4" width="8" height="6" rx="3"/><rect x="3" y="14" width="11" height="6" rx="3"/><rect x="16" y="14" width="5" height="6" rx="2.5"/></svg>',
       cols: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>',
@@ -1389,7 +1402,7 @@
     };
     const labels = { chips: 'Small chips', cols: 'Two columns', list: 'List' };
     const folded = themesFolded();
-    return `<span class="seg" role="group" aria-label="Theme layout">${['chips', 'cols', 'list']
+    return `<span class="seg" role="group" aria-label="Theme layout">${(noList ? ['chips', 'cols'] : ['chips', 'cols', 'list'])
       .map((k) => `<button class="seg-b ${cur === k && !folded ? 'on' : ''}" data-action="set-layout" data-layout="${k}" title="${labels[k]}" aria-label="${labels[k]}" aria-pressed="${cur === k && !folded}">${icons[k]}</button>`)
       .join('')}${noFold ? '' : `<button class="seg-b ${folded ? 'on' : ''}" data-action="fold-themes" title="${folded ? 'Show the themes again' : 'Fold the themes away'}" aria-label="Fold the themes away" aria-pressed="${folded}">${icons.fold}</button>`}</span>`;
   }
@@ -1477,10 +1490,10 @@
     const chips = suggFor(f)
       .map((h) => {
         const c = cat(h.themeId);
-        return `<span class="sg"><button class="sg-b" style="color:${esc(c.color)};border-color:${esc(c.color)}" data-action="sugg-accept" data-id="${c.id}" ${S.busy ? 'disabled' : ''} title="Tag this picture “${esc(c.name)}”">+ ${esc(c.name)}</button><button class="sg-x" data-action="sugg-no" data-id="${c.id}" title="Not this one" aria-label="Dismiss">×</button></span>`;
+        return `<span class="sg"><button class="sg-b" style="color:${esc(inkOf(c.color))};border-color:${esc(c.color)}" data-action="sugg-accept" data-id="${c.id}" ${S.busy ? 'disabled' : ''} title="Tag this picture “${esc(c.name)}”">+ ${esc(c.name)}</button><button class="sg-x" data-action="sugg-no" data-id="${c.id}" title="Not this one" aria-label="Dismiss">×</button></span>`;
       })
       .join('');
-    return `<div class="ocrbox" id="ocrBox"><div class="sec-head" style="padding:0;margin-top:10px"><span>SUGGESTED FROM TEXT</span></div>
+    return `<div class="ocrbox" id="ocrBox"><div class="vp-h">SUGGESTED FROM TEXT</div>
       <div class="sg-row">${chips || '<span class="hint">' + (S.ocr.status && S.ocr.status.error ? 'Cannot read text: ' + esc(S.ocr.status.error) : S.ocr.status && S.ocr.status.starting ? 'Starting the reader… (the first time it loads the Persian language file)' : S.ocr.status && S.ocr.status.running ? 'Reading this picture… (10–40 seconds)' : 'Nothing from your brain found in this picture') + '</span>'}<button class="link" data-action="ocr-again" title="Read this picture again (after adding words, or after installing the fast reader)">Read again</button></div></div>`;
   }
   // dragging folders and sessions between the category bags
@@ -1746,6 +1759,10 @@
   }
 
   function card(f) {
+    // in a list that mixes sessions (a theme, ★, ?, untagged, notes) each card also names its folder
+    const en = S.view !== 'session' ? byId.get(f.id) : null;
+    const sn = en && session(en.sid) ? session(en.sid).name : '';
+    const where = [sn, f.sub].filter(Boolean).join(' / ');
     const sel = S.sel.has(f.id);
     const chips = (f.star ? '<span class="chip chip-star-on" title="Important" aria-label="Important">★</span>' : '') + (f.ask ? '<span class="chip chip-ask-on" title="Question — to clear up later" aria-label="Question">?</span>' : '') + f.categories
       .map(cat)
@@ -1764,10 +1781,11 @@
         ${'<span class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#131416" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>'}
         <button class="open" data-action="view" data-id="${f.id}" aria-label="Open large"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
       </div>
-      <div class="fname">${esc(f.name)}${f.sub ? ` <small>· ${esc(f.sub)}</small>` : ''}</div>
+      <div class="fname" title="${esc(where ? f.name + ' · ' + where : f.name)}">${esc(f.name)}${where ? ` <small>· ${esc(where)}</small>` : ''}</div>
       ${isVid(f) && vidPosGet(f.id) ? `<div class="stopped">⏸ stopped at <b>${fmtTime(vidPosGet(f.id).t)}</b> / ${fmtTime(vidPosGet(f.id).d)}</div>` : ''}
       <div class="chips">${chips || '<span class="chip none">No theme</span>'}</div>
-      ${f.note ? `<div class="note-line" title="${esc(f.note)}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>${esc(f.note.split('\n')[0].slice(0, 60))}</div>` : ''}
+      ${f.take ? `<div class="take-line" title="${esc(f.take)}">${esc(f.take)}</div>` : ''}
+      ${f.note && !f.take ? `<div class="note-line" title="${esc(f.note)}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>${esc(f.note.split('\n')[0].slice(0, 60))}</div>` : ''}
     </div>`;
   }
 
@@ -2537,7 +2555,7 @@
         return `<div class="folder-row"><span class="fr-icon">📁</span><span class="fr-text"><b>${esc(name)}</b><span class="hint">${esc(parts.join(' / '))}</span></span>${r.mac ? `<span class="chip none" title="Picked on this Mac: ${esc(r.mac)} — read from the same folder in kDrive">💻 picked on Mac</span>` : ''}<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button></div>`;
       })
       .join('');
-    const tabs = `<div class="stabs" role="tablist">${STABS.map(([k, label]) => `<button class="stab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-action="set-stab" data-tab="${k}">${label}</button>`).join('')}<button class="stab look-btn" data-action="toggle-look" title="Switch between the dark and the light look" aria-label="Switch dark or light">${lookNow() === 'light' ? '🌙 Dark' : '☀ Light'}</button></div>`;
+    const tabs = `<div class="stabs" role="tablist">${STABS.map(([k, label]) => `<button class="stab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-action="set-stab" data-tab="${k}">${label}</button>`).join('')}<span class="look-seg" role="group" aria-label="Look">${[['dark', '🌙 Dark'], ['light', '☀ Light'], ['paper', '▤ Paper']].map(([k, l]) => `<button class="stab look-opt ${lookNow() === k ? 'on' : ''}" data-action="set-look" data-look="${k}" aria-pressed="${lookNow() === k}" title="${k === 'paper' ? 'Warm cream paper, dark ink and gold' : k === 'light' ? 'The dark look turned around' : 'The dark look'}">${l}</button>`).join('')}</span></div>`;
     let body = '';
     if (tab === 'library') {
       const foldersBody = `
@@ -2645,6 +2663,31 @@
       const im = new Image();
       im.src = `kimg://preview/${e.f.id}?v=${encodeURIComponent(e.f.modified || 0)}`;
     });
+  }
+
+  function takeText(f) {
+    return S.takeDraft[f.id] !== undefined ? S.takeDraft[f.id] : f.take || '';
+  }
+  function allTagsOpen() {
+    try {
+      return localStorage.getItem('tagsAll') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+  // the tags you use most (counted over all pictures), for the "Your usual" row
+  let usualMemo = null;
+  function usualCats(skip, max) {
+    if (!usualMemo || usualMemo.snap !== S.snap) {
+      const cnt = new Map();
+      for (const sid of Object.keys(S.snap.files || {})) for (const f of S.snap.files[sid]) for (const c of f.categories || []) cnt.set(c, (cnt.get(c) || 0) + 1);
+      usualMemo = { snap: S.snap, cnt };
+    }
+    const cnt = usualMemo.cnt;
+    return catsInView('')
+      .filter((x) => !skip.has(x.c.id) && cnt.get(x.c.id) > 0)
+      .sort((a, b) => cnt.get(b.c.id) - cnt.get(a.c.id) || a.n - b.n)
+      .slice(0, max);
   }
 
   function noteText(f) {
@@ -2797,13 +2840,21 @@
     if (!e) return '';
     const f = e.f;
     const s = session(e.sid);
-    const btns = catsInView(S.tbFind)
-      .map(({ c, n }) => {
-        const on = f.categories.indexOf(c.id) >= 0;
-        const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${c.color};border:1px solid ${c.color}66`;
-        return `<button class="tb" style="${style}" data-action="viewer-apply" data-id="${c.id}" ${S.busy ? 'disabled' : ''}><span class="k">${n}</span>${esc(c.name)}</button>`;
-      })
+    const tbBtn = ({ c, n }, big) => {
+      const on = f.categories.indexOf(c.id) >= 0;
+      const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${inkOf(c.color)};border:1px solid ${c.color}66`;
+      return `<button class="tb ${big ? 'big' : ''}" style="${style}" data-action="viewer-apply" data-id="${c.id}" ${S.busy ? 'disabled' : ''}><span class="k">${n}</span>${esc(c.name)}</button>`;
+    };
+    const numOf = new Map(visCats().map((c, i) => [c.id, i + 1]));
+    const appliedHtml = f.categories
+      .filter((cid) => numOf.has(cid) && cat(cid))
+      .map((cid) => tbBtn({ c: cat(cid), n: numOf.get(cid) }, true))
       .join('');
+    const skipSet = new Set(f.categories);
+    const findQ = (S.tbFind || '').trim();
+    const findList = findQ ? catsInView(S.tbFind) : usualCats(skipSet, 8);
+    const findHtml = findList.map((x) => tbBtn(x, false)).join('');
+    const btns = catsInView('').map((x) => tbBtn(x, false)).join('');
     const v_ = encodeURIComponent(f.modified || 0);
     return `
     <div class="viewer" role="dialog" aria-label="${isVid(f) ? 'Video player' : 'Picture viewer'}">
@@ -2811,6 +2862,7 @@
         <div class="v-top">
           <span class="t">${esc(f.name)}</span><span class="s">${esc(s ? s.name : '')}${f.sub ? ' / ' + esc(f.sub) : ''} · ${v.i + 1} of ${v.ids.length}</span>
           <span class="spacer"></span>
+          ${v.from && v.from.ids[v.from.i] && byId.get(v.from.ids[v.from.i]) ? `<button class="btn small" data-action="viewer-back" title="Back to the picture you came from">↩ Back to ${esc(byId.get(v.from.ids[v.from.i]).f.name)}</button>` : ''}
           ${undoControl()}
           ${isVid(f) ? speedButtons() + zoomButtons() : zoomButtons()}
           <button class="btn small" data-action="viewer-close">Close (Esc)</button>
@@ -2831,11 +2883,19 @@
       </div>
       ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show themes and notes" aria-label="Show themes and notes">«</button></div>' : `<div class="v-side">
         ${(() => {
-          const themesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${isVid(f) ? '' : scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}${layoutSwitch()}</span></div>${themesFolded() || themeLayout() !== 'chips' ? '' : `<div class="tbfind-wrap"><input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Find a tag…" aria-label="Find a tag by name or number" autocomplete="off" spellcheck="false">${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}</div>`}${themesFolded() ? '' : `<div class="v-themes tb-${themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || `<span class="hint">${S.tbFind ? 'No tag matches “' + esc(S.tbFind) + '”.' : 'No themes yet.'}</span>`}</div>`}${isVid(f) ? '' : ocrBlock(f)}`;
-          const notesHtml = `<div class="sec-head" style="padding:0;margin-top:6px"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
-        <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="${isVid(f) ? 'e.g.\n01:28:00 SMT explained\n02:12:30 PSP example' : 'Your notes about this picture…'}">${esc(noteText(f))}</textarea>
+          const open = allTagsOpen();
+          const head = `<div class="sec-head vp-top"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${isVid(f) ? '' : scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}</span></div>`;
+          const applied = `<div class="vp-h">ON THIS ${isVid(f) ? 'VIDEO' : 'PICTURE'}</div><div class="v-applied ${tagsLocked() ? 'is-locked' : ''}">${appliedHtml || '<span class="hint">No tag yet. Type below to add one.</span>'}</div>`;
+          const take = `<div class="vp-h">TAKEAWAY</div><input class="take-box" id="takeBox" type="text" data-focus="take-${f.id}" data-id="${f.id}" maxlength="240" value="${esc(takeText(f))}" placeholder="One line: what matters in this ${isVid(f) ? 'video' : 'picture'}" autocomplete="off" spellcheck="false">`;
+          const add = `<div class="vp-h">ADD A TAG</div><div class="tbfind-wrap"><input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Find a tag…" aria-label="Find a tag by name or number" autocomplete="off" spellcheck="false">${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}</div>
+          <div class="vp-h vp-s">${findQ ? 'Matches' : 'Your usual'}</div>
+          <div class="v-themes tb-chips v-find ${tagsLocked() ? 'is-locked' : ''}">${findHtml || `<span class="hint">${findQ ? 'No tag matches “' + esc(findQ) + '”.' : 'Tags you use will show here.'}</span>`}</div>
+          <div class="vp-all"><button class="link-row" data-action="toggle-alltags" aria-expanded="${open}"><span class="tri">${open ? '▾' : '▸'}</span> All tags (${visCats().length})</button>${open ? layoutSwitch(true, true) : ''}</div>
+          ${open ? `<div class="v-themes tb-${themeLayout() === 'list' ? 'cols' : themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || '<span class="hint">No themes yet.</span>'}</div>` : ''}`;
+          const notes = `<div class="vp-h vp-row"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
+        <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="${isVid(f) ? 'e.g.\n01:28:00 SMT explained\n02:12:30 PSP example' : 'Longer notes about this picture…'}">${esc(noteText(f))}</textarea>
         <div id="marks">${renderMarks(f)}</div>`;
-          return isVid(f) ? notesHtml + themesHtml : themesHtml + notesHtml;
+          return head + applied + take + add + (isVid(f) ? '' : ocrBlock(f)) + relatedHtml(f) + notes;
         })()}
         <div class="vside-foot"><button class="btn small" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">» Hide panel</button></div>
       </div>`}
@@ -3063,16 +3123,19 @@
         out.push({ g: 'Search', ic: '▦', label: 'Pictures with ' + names.join(' + '), hint: 'themes', q: true, run: () => onSearch(q) });
       }
     }
-    const themes = [];
-    visCats().forEach((c, i) => {
-      if (!lq || String(i + 1) === lq || c.name.toLowerCase().includes(lq)) themes.push({ g: 'Themes', ic: String(i + 1), dot: c.color, label: c.name, hint: 'show its pictures', run: () => openView('theme', { tids: [c.id] }) });
-    });
-    themes.slice(0, 10).forEach((x) => out.push(x));
+    const f = S.jump.f || 'All';
+    if (f === 'All' || f === 'Themes') {
+      // every theme, in the same order as the left column (A→Z in the chips layout), each with its own number
+      catsInView('').forEach((x) => {
+        const c = x.c;
+        if (!lq || String(x.n) === lq || c.name.toLowerCase().includes(lq)) out.push({ g: 'Themes', ic: String(x.n), dot: c.color, label: c.name, hint: 'show its pictures', run: () => openView('theme', { tids: [c.id] }) });
+      });
+    }
     const sess = [];
-    S.snap.sessions.forEach((x) => {
+    if (f === 'All' || f === 'Sessions') S.snap.sessions.forEach((x) => {
       if (!lq || x.name.toLowerCase().includes(lq)) sess.push({ g: 'Sessions', ic: '▤', label: x.name, hint: plural((S.snap.files[x.id] || []).length, 'picture'), run: () => { lockNotes(); S.sessNote = null; openView('session', { sid: x.id }); } });
     });
-    sess.slice(0, 8).forEach((x) => out.push(x));
+    sess.forEach((x) => out.push(x));
     const views = [
       { ic: '★', label: 'Important', words: 'important star', hint: String(starCount()), run: () => openView('star') },
       { ic: '?', label: 'Questions', words: 'questions question', hint: String(askCount()), run: () => openView('ask') },
@@ -3080,7 +3143,7 @@
       { ic: '✎', label: 'All notes', words: 'notes', hint: plural(noteCount(), 'note'), run: () => { if (S.view && S.view !== 'allnotes') S.back = { view: S.view, sid: S.sid, tids: (S.tids || []).slice() }; openView('allnotes'); } },
       { ic: '⌂', label: 'Start page', words: 'start home page', hint: '', run: () => goHome() },
     ];
-    views.forEach((v) => {
+    if (f === 'All' || f === 'Views') views.forEach((v) => {
       if (!lq || (v.label + ' ' + v.words).toLowerCase().includes(lq)) out.push({ g: 'Views', ic: v.ic, label: v.label, hint: v.hint, run: v.run });
     });
     // a words-in-notes search always comes last, so Enter picks the best direct match first (⇧↵ goes straight to notes)
@@ -3088,6 +3151,11 @@
     S.jump.items = out;
     if (S.jump.sel >= out.length) S.jump.sel = Math.max(0, out.length - 1);
     return out;
+  }
+
+  const JUMP_PILLS = ['All', 'Themes', 'Sessions', 'Views'];
+  function jumpPillsHtml() {
+    return JUMP_PILLS.map((p) => `<button class="jp-pill ${p === (S.jump.f || 'All') ? 'on' : ''}" data-action="jump-pill" data-p="${p}" tabindex="-1">${p}</button>`).join('');
   }
 
   function jumpListHtml() {
@@ -3098,7 +3166,7 @@
       .map((x, i) => {
         const head = x.g !== last ? `<div class="jp-gh">${x.g}</div>` : '';
         last = x.g;
-        return `${head}<button class="jp-row ${i === S.jump.sel ? 'sel' : ''} ${x.q ? 'is-q' : ''}" data-action="jump-pick" data-id="${i}" role="option"><span class="jp-ic" ${x.dot ? `style="color:${esc(x.dot)}"` : ''}>${esc(x.ic)}</span><span class="jp-t">${esc(x.label)}</span><span class="jp-h">${esc(x.hint)}</span><span class="jp-e">${i === S.jump.sel ? '↵' : ''}</span></button>`;
+        return `${head}<button class="jp-row ${i === S.jump.sel ? 'sel' : ''} ${x.q ? 'is-q' : ''}" data-action="jump-pick" data-id="${i}" role="option"><span class="jp-ic" ${x.dot ? `style="color:${esc(inkOf(x.dot))}"` : ''}>${esc(x.ic)}</span><span class="jp-t">${esc(x.label)}</span><span class="jp-h">${esc(x.hint)}</span><span class="jp-e">${i === S.jump.sel ? '↵' : ''}</span></button>`;
       })
       .join('');
   }
@@ -3108,23 +3176,170 @@
     <div class="jump-back" data-action="jump-close"></div>
     <div class="jump" role="dialog" aria-label="Search">
       <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jumpInput" data-focus="jump" value="${esc(S.jump.q)}" placeholder="Theme (psp · psp + smt), session, or words in your notes" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
+      <div class="jp-pills" id="jumpPills">${jumpPillsHtml()}</div>
       <div class="jp-list" id="jumpList" role="listbox">${jumpListHtml()}</div>
-      <div class="jp-ft">↑ ↓ move · ↵ open · ⇧↵ search in notes · Esc close</div>
+      <div class="jp-ft">↑ ↓ move · ↵ open · Tab Themes / Sessions / Views · ⇧↵ notes · Esc close</div>
     </div>`;
   }
 
   function refreshJump() {
     const l = document.getElementById('jumpList');
     if (!l) return;
+    const pl = document.getElementById('jumpPills');
+    if (pl) pl.innerHTML = jumpPillsHtml();
     l.innerHTML = jumpListHtml();
     const s = l.querySelector('.jp-row.sel');
     if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
   }
 
+  // ---- related pictures: connections between pictures, and pictures from this Mac ----
+  const localThumbs = {};
+  function localThumb(pathStr) {
+    if (localThumbs[pathStr] !== undefined) return localThumbs[pathStr];
+    localThumbs[pathStr] = null;
+    api.localImage(pathStr, 160).then((src) => {
+      localThumbs[pathStr] = src || false;
+      if (S.viewer) render();
+    });
+    return null;
+  }
+  function whereOf(en) {
+    const sn = session(en.sid) ? session(en.sid).name : '';
+    return [sn, en.f.sub].filter(Boolean).join(' / ');
+  }
+  function relatedHtml(f) {
+    const rows = [];
+    for (const l of f.links || []) {
+      const en = byId.get(l.to);
+      if (!en) continue;
+      rows.push(`<div class="rel-row"><button class="rel-go" data-action="link-go" data-id="${en.f.id}" title="Open this picture"><span class="rel-img"><img alt="" loading="lazy" src="kimg://grid/${en.f.id}?v=${encodeURIComponent(en.f.modified || 0)}"></span><span class="rel-t"><span class="rel-f">${esc(whereOf(en))}</span><span class="rel-n">${esc(en.f.name)}</span>${l.label ? `<span class="rel-l">${esc(l.label)}</span>` : ''}</span></button><button class="rel-x" data-action="link-del" data-id="${en.f.id}" title="Remove this connection" aria-label="Remove this connection">×</button></div>`);
+    }
+    (f.atts || []).forEach((a, i) => {
+      const src = a.copy || (a.path ? localThumb(a.path) : null);
+      const img = src ? `<img alt="" src="${esc(src)}">` : `<span class="rel-none">?</span>`;
+      rows.push(`<div class="rel-row"><button class="rel-go" data-action="att-view" data-i="${i}" title="Show it large"><span class="rel-img">${img}</span><span class="rel-t"><span class="rel-f">${a.copy ? 'Copy kept in SmarTag' : src === false ? 'Not found on this Mac' : 'On this Mac'}</span><span class="rel-n">${esc(a.name)}</span>${a.label ? `<span class="rel-l">${esc(a.label)}</span>` : ''}</span></button><button class="rel-x" data-action="att-del" data-i="${i}" title="Remove it from here" aria-label="Remove it from here">×</button></div>`);
+    });
+    return `<div class="vp-h vp-row"><span>RELATED PICTURES</span><span class="vp-acts"><button class="link" data-action="link-open">+ Link</button><button class="link" data-action="att-ask">+ From Mac</button></span></div>${rows.length ? `<div class="rel-list">${rows.join('')}</div>` : '<div class="hint">Link another picture of SmarTag, or add one from your Mac.</div>'}`;
+  }
+  function linkMatches() {
+    const cur = S.viewer ? byId.get(S.viewer.ids[S.viewer.i]) : null;
+    const have = new Set(cur ? (cur.f.links || []).map((l) => l.to) : []);
+    const toks = String(S.lp.q || '').toLowerCase().split(/[\s+]+/).filter(Boolean);
+    if (!toks.length) return [];
+    const out = [];
+    for (const en of byId.values()) {
+      if (cur && en.f.id === cur.f.id) continue;
+      if (have.has(en.f.id)) continue;
+      const hay = [en.f.name, whereOf(en), en.f.take || '', en.f.note || '', (en.f.categories || []).map((c) => (cat(c) ? cat(c).name : '')).join(' ')].join(' ').toLowerCase();
+      if (toks.every((t) => hay.includes(t))) out.push(en);
+      if (out.length >= 40) break;
+    }
+    return out;
+  }
+  function linkFolderFiles(sid) {
+    const cur = S.viewer ? S.viewer.ids[S.viewer.i] : null;
+    const have = new Set((cur && byId.get(cur) ? byId.get(cur).f.links || [] : []).map((l) => l.to));
+    return (S.snap.files[sid] || []).filter((f) => f.id !== cur && !have.has(f.id));
+  }
+  function linkListHtml() {
+    const lp = S.lp;
+    const searching = (lp.q || '').trim() !== '';
+    const thumb = (f) => `<span class="rel-img"><img alt="" loading="lazy" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}"></span>`;
+    if (!searching && lp.browse === null) {
+      lp.mode = 'folders';
+      const sess = (S.snap.sessions || []).filter((x) => (S.snap.files[x.id] || []).length);
+      lp.items = sess.map((x) => x.id);
+      if (lp.sel >= sess.length) lp.sel = Math.max(0, sess.length - 1);
+      if (!sess.length) return '<div class="jp-empty">No folders yet.</div>';
+      return sess
+        .map((x, i) => `<button class="lp-row ${i === lp.sel ? 'sel' : ''}" data-action="lp-folder" data-sid="${x.id}" role="option"><span class="rel-t"><span class="rel-n">${esc(x.name)}</span></span><span class="lp-n">${(S.snap.files[x.id] || []).length}</span><span class="lp-go">›</span></button>`)
+        .join('');
+    }
+    if (!searching) {
+      lp.mode = 'grid';
+      const sn = session(lp.browse);
+      const list = linkFolderFiles(lp.browse);
+      lp.items = list.map((f) => f.id);
+      if (lp.sel >= list.length) lp.sel = Math.max(0, list.length - 1);
+      const head = `<div class="lp-crumb"><button class="link" data-action="lp-up">‹ All folders</button><span>${esc(sn ? sn.name : '')}</span></div>`;
+      if (!list.length) return head + '<div class="jp-empty">Nothing left to link in this folder.</div>';
+      return head + `<div class="lp-grid">${list
+        .map((f, i) => `<button class="lp-cell ${i === lp.sel ? 'sel' : ''}" data-action="link-pick" data-id="${f.id}" role="option" title="${esc(f.name)}"><img alt="" loading="lazy" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}"><span>${esc(f.name)}</span></button>`)
+        .join('')}</div>`;
+    }
+    lp.mode = 'search';
+    const list = linkMatches();
+    lp.items = list.map((en) => en.f.id);
+    if (lp.sel >= list.length) lp.sel = Math.max(0, list.length - 1);
+    if (!list.length) return '<div class="jp-empty">No picture matches.</div>';
+    return list
+      .map((en, i) => {
+        const tags = (en.f.categories || []).map((c) => (cat(c) ? cat(c).name : '')).filter(Boolean).slice(0, 4).join(' · ');
+        return `<button class="lp-row ${i === lp.sel ? 'sel' : ''}" data-action="link-pick" data-id="${en.f.id}" role="option">${thumb(en.f)}<span class="rel-t"><span class="rel-f">${esc(whereOf(en))}</span><span class="rel-n">${esc(en.f.name)}</span>${tags ? `<span class="rel-l">${esc(tags)}</span>` : ''}</span></button>`;
+      })
+      .join('');
+  }
+  function renderLinkPick() {
+    return `
+    <div class="jump-back" data-action="link-close"></div>
+    <div class="jump lp-wide" role="dialog" aria-label="Link a picture">
+      <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="lpInput" data-focus="lp" value="${esc(S.lp.q)}" placeholder="Find a picture: tag, folder, file name, takeaway. Or browse the folders below." autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
+      <div class="lp-label"><input id="lpLabel" data-focus="lplabel" value="${esc(S.lp.label || '')}" maxlength="120" placeholder="Short label (optional), for example: same setup, FVG held" autocomplete="off" spellcheck="false"></div>
+      <div class="jp-list" id="lpList" role="listbox">${linkListHtml()}</div>
+      <div class="jp-ft">↑ ↓ ← → move · ↵ open or link · Backspace back · Esc close</div>
+    </div>`;
+  }
+  function refreshLinkPick() {
+    const l = document.getElementById('lpList');
+    if (!l) return;
+    l.innerHTML = linkListHtml();
+    const s = l.querySelector('.lp-row.sel, .lp-cell.sel');
+    if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
+  }
+  function openLinkPick() {
+    if (!S.viewer) return;
+    S.lp = { q: '', label: '', sel: 0, items: [], browse: null, mode: 'folders' };
+    render();
+    const el = document.getElementById('lpInput');
+    if (el) el.focus();
+  }
+  async function pickLink(id) {
+    const cur = S.viewer ? S.viewer.ids[S.viewer.i] : null;
+    if (!cur || !id) return;
+    const label = S.lp ? S.lp.label : '';
+    S.lp = null;
+    try {
+      S.snap = await api.addLink(cur, id, label);
+      reindex();
+    } catch (err) {
+      toast('Link not saved: ' + err.message, true);
+    }
+    render();
+  }
+  function jumpToFile(id) {
+    const en = byId.get(id);
+    if (!en || !S.viewer) return;
+    const ids = (S.snap.files[en.sid] || []).map((x) => x.id);
+    S.zoom = { s: 1, x: 0, y: 0 };
+    S.viewer = { ids, i: Math.max(0, ids.indexOf(id)), from: { ids: S.viewer.ids, i: S.viewer.i, from: S.viewer.from } };
+    render();
+  }
+  function renderAttAsk() {
+    return `<div class="jump-back" data-action="att-close"></div>
+    <div class="jump att-ask" role="dialog" aria-label="Add a picture from this Mac">
+      <div class="att-h">Add a picture from this Mac</div>
+      <button class="att-opt" data-action="att-add" data-mode="path"><b>Remember where it is</b><span>The file stays where it is and nothing grows. On another computer, or after you move the file, it will not show.</span></button>
+      <button class="att-opt" data-action="att-add" data-mode="copy"><b>Keep a small copy</b><span>A copy of about 600 px is kept inside SmarTag's own themes file, so it travels with your data. About 50 to 100 KB each. Your folders are not touched.</span></button>
+    </div>`;
+  }
+  function renderAttView() {
+    return `<div class="att-view" data-action="att-view-close"><img alt="" src="${esc(S.attView.src || '')}">${S.attView.src ? '' : '<div class="hint">Loading…</div>'}<span class="att-view-x">Click or press Esc to close</span></div>`;
+  }
+
   function openJump() {
     if (S.mode !== 'app' || S.viewer) return;
     S.toolsOpen = false;
-    S.jump = { q: '', sel: 0, items: [] };
+    S.jump = { q: '', sel: 0, items: [], f: 'All' };
     render();
     const el = document.getElementById('jumpInput');
     if (el) el.focus();
@@ -3254,6 +3469,25 @@
     noteTimers[id] = setTimeout(() => saveNote(id), 700);
   }
 
+  const takeTimers = {};
+  function onTakeInput(el) {
+    const id = Number(el.dataset.id);
+    S.takeDraft[id] = el.value;
+    clearTimeout(takeTimers[id]);
+    takeTimers[id] = setTimeout(() => saveTake(id), 600);
+  }
+  async function saveTake(id) {
+    const text = S.takeDraft[id];
+    if (text === undefined) return;
+    try {
+      S.snap = await api.setTake(id, text);
+      reindex();
+      if (S.takeDraft[id] === text) delete S.takeDraft[id];
+    } catch (err) {
+      toast('Takeaway not saved: ' + err.message, true);
+    }
+  }
+
   async function saveNote(id) {
     const text = S.noteDraft[id];
     if (text === undefined) return;
@@ -3288,6 +3522,14 @@
       clearTimeout(sessTimers[id]);
       try {
         api.setSessionNoteNow(Number(id), text);
+      } catch (e) {
+        /* closing */
+      }
+    }
+    for (const [id, text] of Object.entries(S.takeDraft || {})) {
+      clearTimeout(takeTimers[id]);
+      try {
+        api.setTakeNow(Number(id), text);
       } catch (e) {
         /* closing */
       }
@@ -3421,9 +3663,17 @@
       if (t.id === 'sessNoteInline') t.rows = noteRows(t.value, 1, 10);
     } else if (t.id === 'noteBox') {
       onNoteInput(t);
+    } else if (t.id === 'takeBox') {
+      onTakeInput(t);
     } else if (t.id === 'pickerInput') {
       S.picker.q = t.value;
       render();
+    } else if (t.id === 'lpInput') {
+      S.lp.q = t.value;
+      S.lp.sel = 0;
+      refreshLinkPick();
+    } else if (t.id === 'lpLabel') {
+      S.lp.label = t.value;
     } else if (t.id === 'jumpInput') {
       S.jump.q = t.value;
       S.jump.sel = 0;
@@ -3526,10 +3776,71 @@
       }
       return;
     }
+    if (S.attView) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        S.attView = null;
+        render();
+      }
+      return;
+    }
+    if (S.attAsk) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        S.attAsk = false;
+        render();
+      }
+      return;
+    }
+    if (S.lp) {
+      const lp = S.lp;
+      const openFolder = (sid) => {
+        lp.browse = sid;
+        lp.sel = 0;
+        render();
+        const i = document.getElementById('lpInput');
+        if (i) i.focus();
+      };
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        S.lp = null;
+        render();
+      } else if (e.key === 'Backspace' && e.target && e.target.id === 'lpInput' && !lp.q && lp.browse !== null) {
+        e.preventDefault();
+        lp.browse = null;
+        lp.sel = 0;
+        render();
+        const i = document.getElementById('lpInput');
+        if (i) i.focus();
+      } else if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        const grid = lp.mode === 'grid';
+        if (!grid && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return; // left and right move the text cursor in a list
+        e.preventDefault();
+        const n = (lp.items || []).length;
+        if (n) {
+          const step = e.key === 'ArrowDown' ? (grid ? 4 : 1) : e.key === 'ArrowUp' ? (grid ? -4 : -1) : e.key === 'ArrowRight' ? 1 : -1;
+          lp.sel = Math.max(0, Math.min(n - 1, lp.sel + step));
+          refreshLinkPick();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const id = (lp.items || [])[lp.sel];
+        if (lp.mode === 'folders') {
+          if (id !== undefined) openFolder(id);
+        } else pickLink(id);
+      }
+      return;
+    }
     if (S.jump) {
       if (e.key === 'Escape') {
         e.preventDefault();
         closeJump();
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const at = JUMP_PILLS.indexOf(S.jump.f || 'All');
+        S.jump.f = JUMP_PILLS[(at + (e.shiftKey ? JUMP_PILLS.length - 1 : 1)) % JUMP_PILLS.length];
+        S.jump.sel = 0;
+        refreshJump();
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const n = (S.jump.items || []).length;
@@ -3547,6 +3858,22 @@
     }
     if (e.key === 'Escape' && S.view === 'notes' && !S.viewer && !S.keys && !S.ask && !S.picker) {
       goHome();
+      return;
+    }
+    if (e.key === 'Enter' && e.target && e.target.id === 'tbFind' && S.viewer) {
+      // Enter puts the tag on the picture and empties the box, ready for the next tag
+      e.preventDefault();
+      e.stopPropagation();
+      const q = (S.tbFind || '').trim().toLowerCase();
+      if (!q || S.busy) return;
+      const list = catsInView(S.tbFind);
+      const hit = list.find((x) => x.c.name.toLowerCase() === q) || list.find((x) => String(x.n) === q) || list[0];
+      if (!hit) return;
+      S.tbFind = '';
+      Promise.resolve(applyTheme(hit.c.id, [S.viewer.ids[S.viewer.i]])).then(() => {
+        const b = document.getElementById('tbFind');
+        if (b) b.focus();
+      });
       return;
     }
     if (e.key === 'Escape' && e.target && e.target.id === 'tbFind') {
@@ -3599,6 +3926,15 @@
       }
       if (t.id === 'noteBox') {
         if (e.key === 'Escape') t.blur();
+        return;
+      }
+      if (t.id === 'takeBox') {
+        if (e.key === 'Escape' || e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          t.blur();
+          saveTake(Number(t.dataset.id));
+        }
         return;
       }
       if (e.key === 'Enter') {
@@ -3948,9 +4284,9 @@
         return openView('star');
       case 'open-ask':
         return openView('ask');
-      case 'toggle-look':
+      case 'set-look':
         try {
-          localStorage.setItem('look', lookNow() === 'light' ? 'dark' : 'light');
+          localStorage.setItem('look', ['dark', 'light', 'paper'].indexOf(el.dataset.look) >= 0 ? el.dataset.look : 'dark');
         } catch (err) {
           /* ignore */
         }
@@ -4149,6 +4485,14 @@
         toast('Group removed — its sessions are under “Not in a group”');
         return render();
       }
+      case 'toggle-alltags':
+        try {
+          localStorage.setItem('tagsAll', allTagsOpen() ? '0' : '1');
+        } catch (err) {
+          /* ignore */
+        }
+        render();
+        break;
       case 'set-layout':
         // picking a layout while the themes are folded opens them again
         try {
@@ -4816,8 +5160,107 @@
         return openJump();
       case 'jump-close':
         return closeJump();
+      case 'jump-pill': {
+        S.jump.f = el.dataset.p;
+        S.jump.sel = 0;
+        refreshJump();
+        const inp = document.getElementById('jumpInput');
+        if (inp) inp.focus();
+        return;
+      }
       case 'jump-pick':
         return pickJump(id);
+      case 'link-open':
+        return openLinkPick();
+      case 'lp-folder':
+        S.lp.browse = Number(el.dataset.sid);
+        S.lp.sel = 0;
+        render();
+        {
+          const i = document.getElementById('lpInput');
+          if (i) i.focus();
+        }
+        return;
+      case 'lp-up':
+        S.lp.browse = null;
+        S.lp.sel = 0;
+        render();
+        {
+          const i = document.getElementById('lpInput');
+          if (i) i.focus();
+        }
+        return;
+      case 'link-close':
+        S.lp = null;
+        return render();
+      case 'link-pick':
+        return pickLink(id);
+      case 'link-go':
+        return jumpToFile(id);
+      case 'link-del': {
+        try {
+          S.snap = await api.removeLink(S.viewer.ids[S.viewer.i], id);
+          reindex();
+        } catch (err) {
+          toast('Not removed: ' + err.message, true);
+        }
+        return render();
+      }
+      case 'viewer-back': {
+        const fr = S.viewer && S.viewer.from;
+        if (fr) S.viewer = { ids: fr.ids, i: fr.i, from: fr.from };
+        S.zoom = { s: 1, x: 0, y: 0 };
+        return render();
+      }
+      case 'att-ask':
+        S.attAsk = true;
+        return render();
+      case 'att-close':
+        S.attAsk = false;
+        return render();
+      case 'att-add': {
+        const mode = el.dataset.mode;
+        S.attAsk = false;
+        render();
+        try {
+          const snap = await api.addAtt(S.viewer.ids[S.viewer.i], mode);
+          if (snap) {
+            S.snap = snap;
+            reindex();
+          }
+        } catch (err) {
+          toast('Not added: ' + err.message, true);
+        }
+        return render();
+      }
+      case 'att-del': {
+        try {
+          S.snap = await api.removeAtt(S.viewer.ids[S.viewer.i], Number(el.dataset.i));
+          reindex();
+        } catch (err) {
+          toast('Not removed: ' + err.message, true);
+        }
+        return render();
+      }
+      case 'att-view': {
+        const f = byId.get(S.viewer.ids[S.viewer.i]).f;
+        const a = (f.atts || [])[Number(el.dataset.i)];
+        if (!a) return;
+        S.attView = { src: a.copy || '' };
+        render();
+        if (!a.copy && a.path) {
+          api.localImage(a.path, 1600).then((src) => {
+            if (S.attView) {
+              S.attView.src = src || '';
+              render();
+            }
+          });
+        }
+        return;
+      }
+      case 'att-view-close':
+        S.attView = null;
+        return render();
       case 'viewer-close':
         S.viewer = null;
         return render();
@@ -5181,7 +5624,8 @@
 
   function lookNow() {
     try {
-      return localStorage.getItem('look') === 'light' ? 'light' : 'dark';
+      const v = localStorage.getItem('look');
+      return v === 'light' || v === 'paper' ? v : 'dark';
     } catch (e) {
       return 'dark';
     }
