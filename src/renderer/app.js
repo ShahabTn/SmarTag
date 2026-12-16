@@ -1352,7 +1352,7 @@
   }
   function renderAsk() {
     const q = S.ask;
-    return `<div class="picker-back" data-action="ask-no"></div><div class="ask-pop" role="dialog" aria-label="${esc(q.title)}">
+    return `<div class="picker-back ask-back" data-action="ask-no"></div><div class="ask-pop" role="dialog" aria-label="${esc(q.title)}">
       <b style="font-size:16px">${esc(q.title)}</b>
       <div class="hint" style="margin-top:8px">${q.body}</div>
       <div class="row" style="margin-top:14px;justify-content:flex-end">
@@ -6665,12 +6665,22 @@
         return render();
       }
       case 'link-del': {
-        try {
-          S.snap = await api.removeLink(S.viewer.ids[S.viewer.i], id);
-          reindex();
-        } catch (err) {
-          toast('Not removed: ' + err.message, true);
-        }
+        const curId = S.viewer && S.viewer.ids[S.viewer.i];
+        if (!curId) return;
+        const target = byId.get(id);
+        S.ask = {
+          title: 'Unlink this chart?',
+          body: `Remove the link to <b>${esc(target ? target.f.name : 'this item')}</b>? The file itself will not be deleted.`,
+          yes: 'Unlink',
+          danger: true,
+          run: async () => {
+            S.snap = await api.removeLink(curId, id);
+            reindex();
+            if (S.chartPin && S.chartPin.id === id) S.chartPin = null;
+            if (S.chartPeek && S.chartPeek.id === id) S.chartPeek = null;
+            render();
+          },
+        };
         return render();
       }
       case 'viewer-back': {
