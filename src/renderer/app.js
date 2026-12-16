@@ -3329,11 +3329,8 @@
         </div>
       </div>
       <div class="vi-sec">
-        <div class="vp-h vp-row">
-          <span>NOTES</span>
-          <button class="link" data-action="add-time" title="Insert current video time">+ Add time</button>
-        </div>
-        <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box vi-note-box" placeholder="Write general lecture notes or timestamps (01:28:00 SMT explained)…">${esc(note)}</textarea>
+        <div class="vp-h">NOTES</div>
+        <textarea id="vidProseBox" data-focus="vprose-${f.id}" data-id="${f.id}" class="note-box vi-note-box" placeholder="Write your explanation of this video…">${esc(window.SmarVideo ? window.SmarVideo.extractProse(note) : note)}</textarea>
       </div>
       <div class="vi-meta">
         <div><span>File</span><b>${esc(f.name)}</b></div>
@@ -4044,6 +4041,14 @@
     clearTimeout(noteTimers[id]);
     noteTimers[id] = setTimeout(() => saveNote(id), 700);
   }
+  function onVidProseInput(el) {
+    const id = Number(el.dataset.id);
+    const e = byId.get(id);
+    const full = window.SmarVideo ? window.SmarVideo.combineProseAndTimes(el.value, e ? noteText(e.f) : '') : el.value;
+    S.noteDraft[id] = full;
+    clearTimeout(noteTimers[id]);
+    noteTimers[id] = setTimeout(() => saveNote(id), 700);
+  }
 
   const takeTimers = {};
   function onTakeInput(el) {
@@ -4239,6 +4244,8 @@
       if (t.id === 'sessNoteInline') t.rows = noteRows(t.value, 1, 10);
     } else if (t.id === 'noteBox') {
       onNoteInput(t);
+    } else if (t.id === 'vidProseBox') {
+      onVidProseInput(t);
     } else if (t.id === 'takeBox') {
       onTakeInput(t);
     } else if (t.id === 'pickerInput') {
@@ -4491,17 +4498,26 @@
           e.preventDefault();
           const txt = t.value.trim();
           const pl = document.querySelector('#vidslot #player');
-          const box = document.getElementById('noteBox');
-          const fid = box ? Number(box.dataset.id) : null;
-          if (txt && box && fid) {
+          const fid = S.viewer ? S.viewer.ids[S.viewer.i] : null;
+          const entry = fid ? byId.get(fid) : null;
+          if (txt && entry) {
             const stamp = fmtTime(pl ? pl.currentTime || 0 : 0);
-            const base = box.value.replace(/\s+$/, '');
-            box.value = base ? `${base}\n${stamp} ${txt}` : `${stamp} ${txt}`;
+            const base = noteText(entry.f).replace(/\s+$/, '');
+            const next = base ? `${base}\n${stamp} ${txt}` : `${stamp} ${txt}`;
             t.value = '';
-            onNoteInput(box);
-            saveNote(fid);
+            updateVideoNote(fid, next);
+            if ((e.metaKey || e.ctrlKey) && pl && pl.paused) pl.play().catch(() => {});
             render();
           }
+        } else if (e.key === 'Escape') t.blur();
+        return;
+      }
+      if (t.id === 'vidProseBox') {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          e.preventDefault();
+          t.blur();
+          onVidProseInput(t);
+          saveNote(Number(t.dataset.id));
         } else if (e.key === 'Escape') t.blur();
         return;
       }
@@ -4752,11 +4768,18 @@
   function pauseToNote(player) {
     if (!player) return;
     if (!player.paused) player.pause();
+    if (S.vidTab !== 'notes') {
+      S.vidTab = 'notes';
+      render();
+    }
+    const q = document.getElementById('quickNoteInput');
+    if (q) { q.focus(); return; }
     const box = document.getElementById('noteBox');
-    if (!box) return;
-    box.focus();
-    box.setSelectionRange(box.value.length, box.value.length);
-    insertAtCursor(box, fmtTime(player.currentTime || 0) + ' ');
+    if (box) {
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+      insertAtCursor(box, fmtTime(player.currentTime || 0) + ' ');
+    }
   }
 
   function jumpNoteMark(player, dir) {

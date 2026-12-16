@@ -78,4 +78,31 @@ assert.strictEqual(V.matchPlaylistFilter('notes', { hasNotes: true }), true);
 assert.strictEqual(V.matchPlaylistFilter('star', { star: true }), true);
 assert.strictEqual(V.matchPlaylistFilter('ask', { ask: true }), true);
 
+// 8. isTimeLine, extractProse, extractTimeLines, combineProseAndTimes
+const mixedNote = [
+  'Main lecture takeaway about London open.',
+  'Second line of explanation.',
+  '01:28 SMT explained',
+  'skip 12:00-15:00 off-topic',
+  '25:10 PSP entry',
+].join('\n');
+
+assert.strictEqual(V.isTimeLine('01:28 SMT explained'), true);
+assert.strictEqual(V.isTimeLine('skip 12:00-15:00 off-topic'), true);
+assert.strictEqual(V.isTimeLine('Main lecture takeaway'), false);
+assert.strictEqual(V.extractProse(mixedNote), 'Main lecture takeaway about London open.\nSecond line of explanation.');
+assert.deepStrictEqual(V.extractTimeLines(mixedNote), [
+  '01:28 SMT explained',
+  'skip 12:00-15:00 off-topic',
+  '25:10 PSP entry',
+]);
+assert.strictEqual(
+  V.combineProseAndTimes('Updated explanation', mixedNote),
+  'Updated explanation\n01:28 SMT explained\nskip 12:00-15:00 off-topic\n25:10 PSP entry'
+);
+assert.strictEqual(
+  V.combineProseAndTimes('', mixedNote),
+  '01:28 SMT explained\nskip 12:00-15:00 off-topic\n25:10 PSP entry'
+);
+
 console.log('video.test.js: all assertions passed');

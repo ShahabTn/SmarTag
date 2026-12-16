@@ -169,6 +169,38 @@
     return true;
   }
 
+  /** True if a note line is a skip zone or starts with a timestamp mark. */
+  function isTimeLine(line) {
+    const s = String(line || '');
+    return SKIP_LINE_RE.test(s) || /^\s*(?:\d{1,2}:)?\d{1,2}:\d{2}\b/.test(s);
+  }
+
+  /** Return only non-timestamp, non-skip explanation lines from a note. */
+  function extractProse(noteText) {
+    return String(noteText || '')
+      .split('\n')
+      .filter((l) => !isTimeLine(l))
+      .join('\n')
+      .replace(/^\n+|\n+$/g, '');
+  }
+
+  /** Return only Jump-Note and Skip Zone lines from a note. */
+  function extractTimeLines(noteText) {
+    return String(noteText || '')
+      .split('\n')
+      .filter((l) => isTimeLine(l));
+  }
+
+  /** Combine clean prose explanation with existing Jump-Note & Skip Zone lines. */
+  function combineProseAndTimes(proseText, existingFullNote) {
+    const prose = String(proseText || '').replace(/\s+$/, '');
+    const times = extractTimeLines(existingFullNote);
+    if (!prose && !times.length) return '';
+    if (!times.length) return prose;
+    if (!prose) return times.join('\n');
+    return `${prose}\n${times.join('\n')}`;
+  }
+
   const api = {
     parseClock,
     fmtClock,
@@ -181,6 +213,10 @@
     nextPrevMark,
     appendSkipLine,
     matchPlaylistFilter,
+    isTimeLine,
+    extractProse,
+    extractTimeLines,
+    combineProseAndTimes,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
