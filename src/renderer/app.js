@@ -2930,14 +2930,26 @@
     }
     return vidPosMemo;
   }
+  function vidPathKey(id) {
+    const en = byId.get(id);
+    if (!en || !en.f) return null;
+    const raw = en.f.path || [en.s ? en.s.name : '', en.f.sub || '', en.f.name || ''].filter(Boolean).join('/');
+    const norm = String(raw).replace(/\\/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
+    return norm ? 'p:' + norm : null;
+  }
   function vidPosGet(id) {
-    const r = vidPosAll()[id];
+    const all = vidPosAll();
+    const pk = vidPathKey(id);
+    const r = (pk && all[pk]) || all[id];
     return r && r[0] > 5 && r[1] > 0 && r[0] < r[1] - 10 ? { t: r[0], d: r[1] } : null;
   }
   function vidPosSet(id, t, d) {
     try {
       const all = vidPosAll();
-      all[id] = [Math.floor(t), Math.floor(d || 0)];
+      const val = [Math.floor(t), Math.floor(d || 0)];
+      all[id] = val;
+      const pk = vidPathKey(id);
+      if (pk) all[pk] = val;
       localStorage.setItem('vidPos', JSON.stringify(all));
     } catch (e) { /* ignore */ }
   }
@@ -2945,6 +2957,8 @@
     try {
       const all = vidPosAll();
       delete all[id];
+      const pk = vidPathKey(id);
+      if (pk) delete all[pk];
       localStorage.setItem('vidPos', JSON.stringify(all));
     } catch (e) { /* ignore */ }
   }
@@ -2955,11 +2969,22 @@
     }
     return vidWatchedMemo;
   }
-  function vidWatchedGet(id) { return !!vidWatchedAll()[id]; }
+  function vidWatchedGet(id) {
+    const all = vidWatchedAll();
+    const pk = vidPathKey(id);
+    return !!((pk && all[pk]) || all[id]);
+  }
   function vidWatchedSet(id, on) {
     try {
       const all = vidWatchedAll();
-      if (on) all[id] = 1; else delete all[id];
+      const pk = vidPathKey(id);
+      if (on) {
+        all[id] = 1;
+        if (pk) all[pk] = 1;
+      } else {
+        delete all[id];
+        if (pk) delete all[pk];
+      }
       localStorage.setItem('vidWatched', JSON.stringify(all));
     } catch (e) { /* ignore */ }
   }

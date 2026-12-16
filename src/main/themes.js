@@ -40,7 +40,11 @@ function normalize(d) {
     const links = [];
     for (const l of Array.isArray(p.links) ? p.links : []) {
       const to = Number(l && l.to);
-      if (Number.isFinite(to) && String(to) !== String(fid) && !links.some((x) => x.to === to)) links.push({ to, label: typeof l.label === 'string' ? l.label.replace(/\s+/g, ' ').trim().slice(0, 120) : '' });
+      if (Number.isFinite(to) && String(to) !== String(fid) && !links.some((x) => x.to === to)) {
+        const lk = { to, label: typeof l.label === 'string' ? l.label.replace(/\s+/g, ' ').trim().slice(0, 120) : '' };
+        if (typeof l.toPath === 'string' && l.toPath.trim()) lk.toPath = l.toPath.trim().slice(0, 500);
+        links.push(lk);
+      }
     }
     const atts = [];
     for (const a of Array.isArray(p.atts) ? p.atts : []) {
@@ -222,6 +226,7 @@ class ThemeStore {
     const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
     cur.name = file.name || cur.name;
     cur.session = file.session || cur.session;
+    if (file.path) cur.path = String(file.path);
     if (file.size > 0) cur.size = file.size;
     return cur;
   }
@@ -233,7 +238,9 @@ class ThemeStore {
     for (const [x, y] of [[a, b], [b, a]]) {
       const cur = this._rec(x);
       cur.links = (cur.links || []).filter((l) => String(l.to) !== String(y.id));
-      cur.links.push({ to: Number(y.id), label });
+      const lk = { to: Number(y.id), label };
+      if (y.path) lk.toPath = String(y.path);
+      cur.links.push(lk);
       this._keepOrDrop(x.id, cur);
     }
     this.save();
@@ -458,6 +465,7 @@ class ThemeStore {
     for (const f of allFiles) byKey.set(f.session + '/' + f.name, f);
     let moved = 0;
     let touched = false;
+    const idMap = new Map();
     for (const [fid, p] of Object.entries(this.data.pictures)) {
       const live = byId.get(fid);
       if (live) {
@@ -478,14 +486,85 @@ class ThemeStore {
       const match = p.name && byKey.get(p.session + '/' + p.name);
       if (match && String(match.id) !== fid) {
         this._moveEntry(fid, match);
+        idMap.set(String(fid), String(match.id));
         const now = this.data.pictures[match.id];
         if (now && match.path) now.path = match.path;
         moved++;
       }
     }
-    if (moved) this.save();
-    else if (touched) this._write(); // names only: no new timestamp, no upload needed
+    const linkRes = this._remapLinks(idMap, allFiles);
+    if (moved || linkRes.remapped) this.save();
+    else if (touched || linkRes.stamped) this._write(); // names only: no new timestamp, no upload needed
     return moved;
+  }
+
+  _remapLinks(idMap, allFiles) {
+    const norm = (s) => String(s || '').split(/[\\/]+/).map((x) => x.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean).join('/');
+    const liveById = new Map(allFiles.map((f) => [String(f.id), f]));
+    const byFullPath = new Map();
+    const bySuffix = new Map();
+    for (const f of allFiles) {
+      const fp = norm(f.path || ((f.session || '') + '/' + (f.name || '')));
+      if (fp) {
+        if (!byFullPath.has(fp)) byFullPath.set(fp, []);
+        byFullPath.get(fp).push(f);
+        const parts = fp.split('/');
+        for (let k = 2; k <= Math.min(6, parts.length); k++) {
+          const suf = parts.slice(parts.length - k).join('/');
+          if (!bySuffix.has(suf)) bySuffix.set(suf, []);
+          bySuffix.get(suf).push(f);
+        }
+      }
+    }
+    const resolveByPath = (toPath) => {
+      const np = norm(toPath);
+      if (!np) return null;
+      const exact = byFullPath.get(np);
+      if (exact && exact.length === 1) return exact[0];
+      const parts = np.split('/');
+      for (let k = Math.min(6, parts.length); k >= 2; k--) {
+        const suf = parts.slice(parts.length - k).join('/');
+        const hits = bySuffix.get(suf);
+        if (hits && hits.length === 1) return hits[0];
+      }
+      return null;
+    };
+    let remapped = false;
+    let stamped = false;
+    for (const [fid, p] of Object.entries(this.data.pictures)) {
+      if (!Array.isArray(p.links) || !p.links.length) continue;
+      const next = [];
+      for (const l of p.links) {
+        let to = Number(l.to);
+        let toPath = l.toPath || '';
+        const mappedId = idMap && idMap.get(String(to));
+        if (mappedId && String(mappedId) !== String(to)) {
+          to = Number(mappedId);
+          remapped = true;
+        } else if (!liveById.has(String(to)) && toPath) {
+          const hit = resolveByPath(toPath);
+          if (hit && String(hit.id) !== String(to)) {
+            to = Number(hit.id);
+            remapped = true;
+          }
+        }
+        if (String(to) === String(fid)) { remapped = true; continue; }
+        const liveTarget = liveById.get(String(to));
+        if (liveTarget && liveTarget.path && liveTarget.path !== toPath) {
+          toPath = String(liveTarget.path);
+          stamped = true;
+        }
+        if (!next.some((x) => x.to === to)) {
+          const nl = { to, label: l.label || '' };
+          if (toPath) nl.toPath = toPath;
+          next.push(nl);
+        } else {
+          remapped = true;
+        }
+      }
+      p.links = next;
+    }
+    return { remapped, stamped };
   }
 
   // the entry for an old id now belongs to this live file
@@ -499,6 +578,20 @@ class ThemeStore {
       cur.themes = cur.themes.concat(p.themes.filter((t) => cur.themes.indexOf(t) < 0));
       if (p.note && p.note !== cur.note) cur.note = cur.note ? cur.note + '\n' + p.note : p.note;
       if (p.take && !cur.take) cur.take = p.take;
+      if (p.star) cur.star = true;
+      if (p.ask) cur.ask = true;
+      if (Array.isArray(p.links) && p.links.length) {
+        cur.links = cur.links || [];
+        for (const l of p.links) {
+          if (!cur.links.some((x) => String(x.to) === String(l.to))) cur.links.push(l);
+        }
+      }
+      if (Array.isArray(p.atts) && p.atts.length) {
+        cur.atts = cur.atts || [];
+        for (const a of p.atts) {
+          if (!cur.atts.some((x) => x.name === a.name && (x.path || '') === (a.path || ''))) cur.atts.push(a);
+        }
+      }
     }
     delete this.data.pictures[fid];
   }
@@ -511,8 +604,9 @@ class ThemeStore {
   // Nothing is ever deleted here, and nothing is changed until apply is true.
   reconnect(allFiles, apply) {
     const { plan, report } = matchPaths(Object.entries(this.data.pictures), allFiles);
-    if (apply && plan.length) {
-      this.snapshot('reconnect');
+    if (apply && (plan.length || allFiles.length)) {
+      const idMap = new Map(plan.map(([fid, live]) => [String(fid), String(live.id)]));
+      if (plan.length) this.snapshot('reconnect');
       for (const [fid, live] of plan) {
         this._moveEntry(fid, live);
         const p = this.data.pictures[live.id];
@@ -521,7 +615,9 @@ class ThemeStore {
           p.path = live.path;
         }
       }
-      this.save();
+      const linkRes = this._remapLinks(idMap, allFiles);
+      if (plan.length || linkRes.remapped) this.save();
+      else if (linkRes.stamped) this._write();
     }
     return report;
   }

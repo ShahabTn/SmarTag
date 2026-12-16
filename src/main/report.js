@@ -4,6 +4,15 @@
 function buildRows({ sessions, files, roots, store }) {
   const rootPath = new Map(roots.map((r) => [r.id, r.path || '']));
   const themeName = new Map(store.themes.map((t) => [t.id, t.name]));
+  const byId = new Map();
+  for (const s of sessions) {
+    const base = rootPath.get(s.rootId) || '';
+    const folder = s.id === s.rootId ? base : (base ? base + ' / ' : '') + s.name;
+    for (const f of files[s.id] || []) {
+      const fullFolder = f.sub ? folder + ' / ' + f.sub.split('/').join(' / ') : folder;
+      byId.set(String(f.id), { f, folder: fullFolder });
+    }
+  }
   const rows = [];
   for (const s of sessions) {
     const base = rootPath.get(s.rootId) || '';
@@ -12,13 +21,26 @@ function buildRows({ sessions, files, roots, store }) {
       // f.categories / f.note: already matched (Google Drive copy: by folder + file name)
       const themes = (f.categories || store.tagsOf(f.id)).map((id) => themeName.get(id)).filter(Boolean);
       const note = f.note !== undefined ? f.note : store.noteOf(f.id);
-      if (!themes.length && !note) continue;
+      const take = f.take !== undefined ? f.take : (store.takeOf ? store.takeOf(f.id) : '');
+      const star = !!(f.star !== undefined ? f.star : (store.starOf && store.starOf(f.id)));
+      const ask = !!(f.ask !== undefined ? f.ask : (store.askOf && store.askOf(f.id)));
+      const rawLinks = f.links !== undefined ? f.links : (store.linksOf ? store.linksOf(f.id) : []);
+      const links = (rawLinks || []).map((l) => {
+        const hit = byId.get(String(l.to));
+        const target = hit ? `${hit.folder} / ${hit.f.name}` : (l.toPath || `#${l.to}`);
+        return { label: l.label || '', target };
+      });
+      if (!themes.length && !note && !take && !links.length && !star && !ask) continue;
       rows.push({
         folder: f.sub ? folder + ' / ' + f.sub.split('/').join(' / ') : folder,
         name: f.name,
         type: f.kind === 'video' ? 'Video' : 'Picture',
         themes,
+        take,
         note,
+        star,
+        ask,
+        links,
         id: f.id,
       });
     }
@@ -28,8 +50,12 @@ function buildRows({ sessions, files, roots, store }) {
 
 function toCsv(rows) {
   const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const lines = [['Folder', 'File', 'Type', 'Themes', 'Notes', 'kDrive ID'].map(q).join(',')];
-  for (const r of rows) lines.push([r.folder, r.name, r.type, r.themes.join(', '), r.note, r.id].map(q).join(','));
+  const lines = [['Folder', 'File', 'Type', 'Flags', 'Themes', 'Takeaway', 'Notes', 'Linked Files', 'ID'].map(q).join(',')];
+  for (const r of rows) {
+    const flags = [r.star ? 'Important' : '', r.ask ? 'Question' : ''].filter(Boolean).join(', ');
+    const linked = (r.links || []).map((l) => (l.label ? `${l.label} -> ${l.target}` : l.target)).join(' | ');
+    lines.push([r.folder, r.name, r.type, flags, r.themes.join(', '), r.take || '', r.note || '', linked, r.id].map(q).join(','));
+  }
   return '﻿' + lines.join('\r\n') + '\r\n'; // BOM so Excel reads Persian and other non-Latin text correctly
 }
 
@@ -55,8 +81,12 @@ function toHtml(rows, { title = 'SmarTag — tagged pictures and videos', themes
     .map(
       (g) => `<section><h2>📁 ${esc(g.folder)} <span class="n">${g.rows.length}</span></h2><div class="cols">${g.rows
         .map(
-          (r) => `<div class="e"><div class="l1"><b>${r.type === 'Video' ? '▶ ' : ''}${esc(r.name)}</b> ${r.themes.map(chip).join(' ')}</div>${
+          (r) => `<div class="e"><div class="l1"><b>${r.type === 'Video' ? '▶ ' : ''}${esc(r.name)}</b> ${r.star ? '<span class="flg">★</span>' : ''}${r.ask ? '<span class="flg">?</span>' : ''}${r.themes.map(chip).join(' ')}</div>${
+            r.take ? `<div class="take" dir="auto">${esc(r.take)}</div>` : ''
+          }${
             r.note ? `<div class="note" dir="auto">${esc(r.note).replace(/\n/g, '<br>')}</div>` : ''
+          }${
+            r.links && r.links.length ? `<div class="links">${r.links.map((l) => `<div>↔ ${l.label ? `<b>${esc(l.label)}</b> · ` : ''}${esc(l.target)}</div>`).join('')}</div>` : ''
           }</div>`
         )
         .join('')}</div></section>`
@@ -77,6 +107,9 @@ function toHtml(rows, { title = 'SmarTag — tagged pictures and videos', themes
     .e { break-inside: avoid; padding: 2px 0 3px; border-bottom: 0.5px solid #e3e3e3; }
     .l1 { line-height: 1.5; }
     .note { color: #444; font-size: 8.5pt; padding-left: 8px; }
+    .take { color: #111; font-size: 8.5pt; font-weight: 600; padding-left: 8px; }
+    .links { color: #2b4c7e; font-size: 8pt; padding-left: 8px; margin-top: 2px; }
+    .flg { display: inline-block; font-size: 8pt; font-weight: 700; color: #b57c00; margin: 0 2px; }
     .chip { display: inline-block; border: 1px solid #999; border-radius: 8px; padding: 0 5px; font-size: 7.5pt; line-height: 1.35; }
   </style></head><body>
     <h1>${esc(title)}</h1>
