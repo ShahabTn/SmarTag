@@ -3975,6 +3975,33 @@
       if (!lq || x.name.toLowerCase().includes(lq)) sess.push({ g: 'Sessions', ic: '▤', label: x.name, hint: plural((S.snap.files[x.id] || []).length, 'picture'), run: () => { lockNotes(); S.sessNote = null; openView('session', { sid: x.id }); } });
     });
     sess.forEach((x) => out.push(x));
+    if (f === 'Takeaways' || (f === 'All' && lq)) {
+      const cap = f === 'Takeaways' ? 80 : 20;
+      let added = 0;
+      for (const s of S.snap.sessions) {
+        if (added >= cap) break;
+        for (const file of S.snap.files[s.id] || []) {
+          if (added >= cap) break;
+          const tk = (file.take || '').trim();
+          if (!tk) continue;
+          if (!lq || tk.toLowerCase().includes(lq) || (f === 'Takeaways' && (file.name.toLowerCase().includes(lq) || s.name.toLowerCase().includes(lq)))) {
+            out.push({
+              g: 'Takeaways',
+              ic: isVid(file) ? '▶' : '💡',
+              label: tk,
+              hint: s.name + ' · ' + file.name,
+              run: () => {
+                lockNotes();
+                S.sessNote = null;
+                openView('session', { sid: s.id });
+                openViewer(file.id);
+              },
+            });
+            added++;
+          }
+        }
+      }
+    }
     const views = [
       { ic: '★', label: 'Important', words: 'important star', hint: String(starCount()), run: () => openView('star') },
       { ic: '?', label: 'Questions', words: 'questions question', hint: String(askCount()), run: () => openView('ask') },
@@ -3992,7 +4019,7 @@
     return out;
   }
 
-  const JUMP_PILLS = ['All', 'Themes', 'Sessions', 'Views'];
+  const JUMP_PILLS = ['All', 'Themes', 'Sessions', 'Takeaways', 'Views'];
   function jumpPillsHtml() {
     return JUMP_PILLS.map((p) => `<button class="jp-pill ${p === (S.jump.f || 'All') ? 'on' : ''}" data-action="jump-pill" data-p="${p}" tabindex="-1">${p}</button>`).join('');
   }
@@ -4014,10 +4041,10 @@
     return `
     <div class="jump-back" data-action="jump-close"></div>
     <div class="jump" role="dialog" aria-label="Search">
-      <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jumpInput" data-focus="jump" value="${esc(S.jump.q)}" placeholder="Theme (psp · psp + smt), session, or words in your notes" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
+      <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jumpInput" data-focus="jump" value="${esc(S.jump.q)}" placeholder="Theme (psp · psp + smt), session, takeaway, or words in your notes" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
       <div class="jp-pills" id="jumpPills">${jumpPillsHtml()}</div>
       <div class="jp-list" id="jumpList" role="listbox">${jumpListHtml()}</div>
-      <div class="jp-ft">↑ ↓ move · ↵ open · Tab Themes / Sessions / Views · ⇧↵ notes · Esc close</div>
+      <div class="jp-ft">↑ ↓ move · ↵ open · Tab Themes / Sessions / Takeaways / Views · ⇧↵ notes · Esc close</div>
     </div>`;
   }
 
