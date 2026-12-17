@@ -867,7 +867,7 @@
     <aside class="side" style="width:${sideWidth()}px">
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
       <div class="side-scroll">
-        <div class="brand" title="Logo or free space: start page · SmarTag: your shortcuts">${brandLogo()}<div class="brand-txt"><b class="brand-name" data-action="keys-open" title="Your shortcuts (or press ?)"><span class="bn-smar">Smar</span><span class="bn-tag">Tag</span></b></div><span class="brand-drv drv-${drvInfo.key}" data-action="noop" title="${esc(drvInfo.tip)}" aria-label="${esc(drvInfo.tip)}"><span class="drv-dot"></span><span>${drvInfo.label}</span></span></div>
+        <div class="brand" title="Logo or free space: start page · SmarTag: your shortcuts">${brandLogo()}<div class="brand-txt"><b class="brand-name" data-action="keys-open" title="Your shortcuts (or press ?)"><span class="bn-smar">Smar</span><span class="bn-tag">Tag</span></b></div><div class="brand-stack"><span class="brand-drv drv-${drvInfo.key}" data-action="noop" title="${esc(drvInfo.tip)}" aria-label="${esc(drvInfo.tip)}"><span class="drv-dot"></span><span>${drvInfo.label}</span></span><button class="brand-jump" data-action="open-jump" title="Search tags, notes, takeaways, sessions (⌘K)" aria-label="Search (⌘K)"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>⌘K</span></button></div></div>
         ${sessionsBlock}
       </div>
       ${themesFolded() ? '' : `<div class="side-fixed"><div class="sec">${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}</div></div>`}
@@ -1564,7 +1564,6 @@
       <div class="head ribbon-head">
         <div class="rh-left"><h1>${title}</h1>${sub ? `<div class="sub ${subPre ? 'subline' : ''}">${subPre || ''}${esc(sub)}</div>` : ''}</div>
         <div class="rh-actions">
-          <button class="brand-search ribbon-search" data-action="open-jump" title="Search (⌘K)" aria-label="Search (⌘K)"><kbd>⌘K</kbd><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
           ${right || ''}
         </div>
       </div>

@@ -1646,14 +1646,17 @@ html[data-look="paper"] {
 .side .brand .bn-smar { font-weight: 500; color: var(--text); }
 :where(html:not([data-look="light"]):not([data-look="paper"])) .side .brand .bn-smar { color: #efeae0; }
 .side .brand .bn-tag { font-weight: 800; color: var(--accent); }
-.brand-drv { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 7px; font-size: 10.5px; font-weight: 700; letter-spacing: .01em; cursor: default; white-space: nowrap; }
-.brand-drv .drv-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.brand-stack { margin-left: auto; flex: none; display: flex; flex-direction: column; gap: 3px; align-items: stretch; min-width: 64px; }
+.brand-drv { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 10px; font-weight: 700; letter-spacing: .01em; cursor: default; white-space: nowrap; line-height: 1; }
+.brand-drv .drv-dot { width: 5.5px; height: 5.5px; border-radius: 50%; flex: none; }
 .brand-drv.drv-kdrive { border: 1px solid rgba(74,222,128,.35); background: rgba(74,222,128,.09); color: var(--text); }
 .brand-drv.drv-kdrive .drv-dot { background: #4ade80; }
 .brand-drv.drv-gdrive { border: 1px solid rgba(56,189,248,.45); background: rgba(56,189,248,.12); color: #38bdf8; }
 .brand-drv.drv-gdrive .drv-dot { background: #38bdf8; }
 .brand-drv.drv-mac { border: 1px solid rgba(232,185,74,.45); background: rgba(232,185,74,.12); color: var(--accent); }
 .brand-drv.drv-mac .drv-dot { background: var(--accent); }
+.brand-jump { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--line2); background: var(--c-26282c); color: var(--muted); font: inherit; font-size: 10px; font-weight: 700; line-height: 1; cursor: pointer; white-space: nowrap; transition: border-color .14s, color .14s; }
+.brand-jump:hover { border-color: var(--accent); color: var(--accent); }
 
 /* Search tags input on Your themes (Manage) page — matches rightmost .tgrid column width pixel-for-pixel */
 .sec-head.mg-head { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; align-items: center; }
