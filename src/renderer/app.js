@@ -2015,7 +2015,7 @@
     const a = S.auto || { dir: '', last: 0, error: '' };
     return `
     <div class="panel">
-      <div class="p-title">🛟 Automatic copy outside kDrive</div>
+      <div class="p-title">Automatic copy outside kDrive</div>
       <div class="hint">If kDrive is ever lost, your tags and notes are still safe. SmarTag saves one small file after every change into a folder you choose (iCloud Drive, an external disk, …) and keeps the last 30 days.</div>
       ${a.dir ? `<div class="kv"><span>Folder</span><span>${esc(a.dir)}</span><span>Last copy</span><span>${a.last ? esc(new Date(a.last).toLocaleString()) : 'after your next change'}</span></div>${a.error ? `<div class="err">${esc(a.error)}</div>` : ''}
       <div class="row"><button class="btn small" data-action="auto-choose">Change folder…</button><button class="btn small" data-action="auto-off">Turn off</button></div>`
@@ -2046,7 +2046,7 @@
     }
     return `
     <div class="panel">
-      <div class="p-title">🔗 Reconnect tags after a lost or new drive</div>
+      <div class="p-title">Reconnect tags after a lost or new drive</div>
       <div class="hint">If you moved to a new kDrive or restored your pictures somewhere else, the files have new internal numbers. SmarTag finds each tagged file again by its folder and name (or by name and size) and moves its themes and notes to it. Nothing is applied until you press the button.</div>
       <div class="row"><button class="btn" data-action="reco-check" ${S.recoBusy ? 'disabled' : ''}>${S.recoBusy ? 'Checking…' : 'Check my tags'}</button></div>
       ${res}
@@ -2074,7 +2074,7 @@
     const rows = cats()
       .map((c) => `<div class="brain-row"><div class="br-h"><span class="dot" style="background:${esc(c.color)}"></span><b>${esc(c.name)}</b>${c.noSpell ? `<button class="btn small" data-action="spell-on" data-id="${c.id}" title="Use the automatic Persian spelling of this name again">+ auto spelling</button>` : S.spell[c.id] ? `<span class="chip none autosp" dir="rtl" title="Found automatically: the Persian letter spelling of this name">${esc(S.spell[c.id])}<button class="wx" data-action="spell-off" data-id="${c.id}" aria-label="Remove the automatic spelling" title="Wrong? Remove it and add your own words">×</button></span>` : ''}<span class="spacer"></span><span class="hint">${plural((c.words || []).length, "word")}</span></div>${wordsBody(c)}</div>`)
       .join('');
-    return `<div class="panel"><div class="p-title">🧠 Brain — the words SmarTag knows</div>
+    return `<div class="panel"><div class="p-title">Brain — the words SmarTag knows</div>
       <div class="hint">SmarTag suggests a theme <b>only</b> when it finds one of that theme's words in a picture. Every theme already knows its own name and, for abbreviations, its Persian letter spelling (grey). Add every spelling you see, in Persian or English — several at once, separated by commas (for example for PSP: <span dir="rtl">پی اس پی، پی‌اس‌پی، بی‌پی‌اس</span>). Spaces, half-spaces and look-alike letters (پ/ب, ی/ي) are treated the same, so you rarely need more than one version. Your tags stay English. New words work at once, also for pictures already read.</div></div>
       <div class="brain-grid">${rows || '<div class="hint">No themes yet.</div>'}</div>`;
   }
@@ -2306,7 +2306,7 @@
     };
 
     return `<div class="panel fold">
-      ${foldHead('cats', '📚 Your bags', `<span class="chip none">${v.tree.length ? v.tree.map((n) => esc(n.name)).join(' · ') : 'none yet'}</span>${v.loose.length ? `<span class="chip warn">${plural(v.loose.length, 'folder')} not in a bag</span>` : ''}`)}
+      ${foldHead('cats', 'Your bags', `<span class="chip none">${v.tree.length ? v.tree.map((n) => esc(n.name)).join(' · ') : 'none yet'}</span>${v.loose.length ? `<span class="chip warn">${plural(v.loose.length, 'folder')} not in a bag</span>` : ''}`)}
       ${panelOpen('cats')
         ? `<div class="hint">Make a bag, name it, drag your folders into it. A bag can hold other bags, and ― adds a line inside a bag to keep folders together and hide them with one click. The left column shows exactly this: a folder you leave out of every bag is not shown there.</div>
       <div class="bags">
@@ -2648,19 +2648,23 @@
     render();
   }
 
+  // settings sections: [key, label, icon, icon colour, one line about it]
   const STABS = [
-    ['library', '📁 Library'],
-    ['brain', '🧠 Brain'],
-    ['accounts', '🔑 Accounts'],
-    ['backup', '🛡 Backup & copies'],
-    ['export', '⇅ Export & import'],
-    ['advanced', '⚙ Advanced'],
+    ['library', 'Folders', '▤', '#e8b94a', 'Where your pictures and videos are read from.'],
+    ['accounts', 'Accounts', '◉', '#5b8def', 'kDrive and Google Drive sign-in.'],
+    ['tags', 'Bags', '◫', '#6fcf8e', 'Group your session folders into bags.'],
+    ['look', 'Look', '◐', '#a78bfa', 'How SmarTag looks on this Mac.'],
+    ['backup', 'Backups', '⛨', '#4fb3a9', 'Your tags and notes are kept safe here.'],
+    ['export', 'Export & import', '⇅', '#f08a5d', 'Take your tags out, or bring them back in.'],
+    ['brain', 'Brain', '✦', '#e06c9f', 'Words SmarTag learns to suggest tags from text.'],
+    ['advanced', 'This Mac', '⚙', '#8b8f98', 'Previews kept on this Mac and library facts.'],
   ];
   function settingsTab() {
     let t = null;
     try {
       t = localStorage.getItem('settingsTab');
     } catch (e) {}
+    if (t === 'look-old') t = 'look';
     return STABS.some((x) => x[0] === t) ? t : 'library';
   }
 
@@ -2724,7 +2728,7 @@
   function renderOcrPanel() {
     const st = (S.ocr && S.ocr.status) || {};
     return `<div class="panel">
-        <div class="p-title">🔎 Reading text in pictures</div>
+        <div class="p-title">Reading text in pictures</div>
         <div class="hint">Pictures are read one at a time, and reading always waits while the app is loading pictures for you, so it never slows you down. Only the picture you open is read; use the button below to read a whole library in the background. Everything happens on this Mac — pictures are never sent anywhere, and nothing in kDrive changes. SmarTag only <b>suggests</b> themes (you click to accept), using your theme names, the words you add (Aa on a theme card) and the Persian spelling of abbreviations.</div>
         <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="ocr-toggle" ${ocrOn() ? 'checked' : ''}> Suggest themes from text in pictures</label>
         <div class="kv"><span>Reader</span><span>${esc(st.engine || 'starts when needed')}${/this Mac/.test(st.engine || '') ? '' : ' — for a much faster reader, install it once in Terminal: brew install tesseract tesseract-lang'}</span><span>Pictures read</span><span id="ocrCount">${st.count || 0}</span></div>
@@ -2752,7 +2756,8 @@
         return `<div class="folder-row"><span class="fr-icon">📁</span><span class="fr-text"><b>${esc(name)}</b><span class="hint">${esc(parts.join(' / '))}</span></span>${r.mac ? `<span class="chip none" title="Picked on this Mac: ${esc(r.mac)} — read from the same folder in kDrive">💻 picked on Mac</span>` : ''}<button class="btn small" data-action="root-remove" data-id="${r.id}">Remove</button></div>`;
       })
       .join('');
-    const tabs = `<div class="stabs" role="tablist">${STABS.map(([k, label]) => `<button class="stab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-action="set-stab" data-tab="${k}">${label}</button>`).join('')}<span class="look-seg" role="group" aria-label="Look">${[['dark', '🌙 Dark'], ['light', '☀ Light'], ['paper', '▤ Paper']].map(([k, l]) => `<button class="stab look-opt ${lookNow() === k ? 'on' : ''}" data-action="set-look" data-look="${k}" aria-pressed="${lookNow() === k}" title="${k === 'paper' ? 'Warm cream paper, dark ink and gold' : k === 'light' ? 'The dark look turned around' : 'The dark look'}">${l}</button>`).join('')}</span></div>`;
+    const tabs = `<nav class="stabs" role="tablist" aria-label="Settings">${STABS.map(([k, label, ic, col]) => `<button class="stab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-action="set-stab" data-tab="${k}"><span class="st-ic" style="background:${col}" aria-hidden="true">${ic}</span><span class="st-l">${esc(label)}</span></button>`).join('')}</nav>`;
+    const cur = STABS.find((x) => x[0] === tab) || STABS[0];
     let body = '';
     if (tab === 'library') {
       const foldersBody = `
@@ -2778,12 +2783,26 @@
           <span class="spacer"></span>
         </div>`;
       body = `
-      <div class="panel fold">
-        ${foldHead('folders', '📁 Your folders', `<span class="chip none">${plural(roots.length, 'folder')}${(st.groots || []).length ? ` · ${(st.groots || []).length} in Google Drive` : ''}</span>`)}
-        ${panelOpen('folders') ? foldersBody : ''}
+      <div class="panel">
+        <div class="p-head"><span class="p-title">Your folders</span><span class="chip none">${plural(roots.length, 'folder')}${(st.groots || []).length ? ` · ${(st.groots || []).length} in Google Drive` : ''}</span></div>
+        ${foldersBody}
       </div>
-      ${renderCategoriesPanel()}
 `;
+    } else if (tab === 'tags') {
+      body = renderCategoriesPanel();
+    } else if (tab === 'look') {
+      const looks = [
+        ['dark', 'Dark', 'The dark look', ['#131417', '#1d1e22', '#e8b94a', '#e9eaee']],
+        ['light', 'Light', 'The dark look turned around', ['#f4f5f7', '#ffffff', '#3b6fd8', '#1b1c20']],
+        ['paper', 'Paper', 'Warm cream paper, dark ink and gold', ['#F3EFE6', '#FDFBF7', '#B47B2B', '#1F1B16']],
+      ];
+      body = `
+      <div class="panel">
+        <div class="p-title">Theme</div>
+        <div class="look-cards">${looks
+          .map(([k, l, d, c]) => `<button class="look-card ${lookNow() === k ? 'on' : ''}" data-action="set-look" data-look="${k}" aria-pressed="${lookNow() === k}"><span class="lc-pv" style="background:${c[0]}"><span style="background:${c[1]}"></span><span style="background:${c[1]}"></span><i style="background:${c[2]}"></i><b style="background:${c[3]}"></b></span><span class="lc-t">${l}</span><span class="hint">${d}</span></button>`)
+          .join('')}</div>
+      </div>`;
     } else if (tab === 'brain') {
       body = renderBrain();
     } else if (tab === 'accounts') {
@@ -2791,7 +2810,7 @@
     } else if (tab === 'backup') {
       body = `
       <div class="panel">
-        <div class="p-title">💾 Your themes &amp; notes</div>
+        <div class="p-title">Your themes &amp; notes</div>
         <div class="hint">Saved on this Mac and in kDrive as <b>_SmarTag-themes.json</b>${S.google && S.google.syncOn ? ' — and in Google Drive (My Drive / SmarTag)' : ''}. On a new Mac just connect and they come back. This Mac also keeps a backup every day and before every delete.</div>
         <div class="kv">
           <span>kDrive</span><span>${esc(syncText()) || '—'}</span>
@@ -2810,7 +2829,7 @@
     } else if (tab === 'export') {
       body = `
       <div class="panel">
-        <div class="p-title">💾 Tags &amp; notes as JSON — export and import</div>
+        <div class="p-title">Tags &amp; notes as JSON — export and import</div>
         <div class="hint">One file with <b>everything</b>: your themes (names, colours), which picture or video has which theme, and your notes — with folder and file name, so they are found again later. Keep it anywhere as a backup and import it back any time.</div>
         <div class="row">
           <button class="btn primary" data-action="export-themes">Export JSON…</button>
@@ -2819,7 +2838,7 @@
         <div class="hint">Import asks first: <b>Add to my tags</b> (keeps yours, adds the file's — nothing is removed) or <b>Replace everything</b>. A copy of your current state is saved before either.</div>
       </div>
       <div class="panel">
-        <div class="p-title">⬇ Export a list to read or print</div>
+        <div class="p-title">Export a list to read or print</div>
         <div class="hint">A list of every tagged picture and video: folder, file name, themes and notes. (For reading only — to bring tags back, use the JSON above.)</div>
         <div class="row">
           <button class="btn" data-action="export-report" data-format="pdf">PDF…</button>
@@ -2830,7 +2849,7 @@
     } else {
       body = `
       <div class="panel">
-        <div class="p-title">🖼 Previews on this Mac</div>
+        <div class="p-title">Previews on this Mac</div>
         <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="toggle-prefetch" ${c && c.prefetch === false ? '' : 'checked'}> Load previews of all sessions in the background</label>
         <div class="row">
           <span>Used: <b>${mb} MB</b></span>
@@ -2841,7 +2860,7 @@
         </div>
       </div>
       <div class="panel">
-        <div class="p-title">ℹ Library</div>
+        <div class="p-title">Library</div>
         <div class="kv">
           <span>Sessions / items</span><span>${S.snap.sessions.length} / ${byId.size}</span>
           <span>Library shown from</span><span>${st.source === 'google' ? 'Google Drive copy' : `kDrive${(st.roots || []).length ? ` — ${(st.roots || []).filter((r) => r.mac).length} of ${plural((st.roots || []).length, 'folder')} marked as picked on this Mac` : ''}`}</span>
@@ -2849,7 +2868,7 @@
         </div>
       </div>`;
     }
-    return `<div class="settings">${tabs}${body}</div>`;
+    return `<div class="settings">${tabs}<div class="set-main"><div class="set-head"><span class="st-ic big" style="background:${cur[3]}" aria-hidden="true">${cur[2]}</span><span><h2>${esc(cur[1])}</h2><span class="hint">${esc(cur[4])}</span></span></div>${body}</div></div>`;
   }
 
   // load the next and previous big picture while you look at this one
@@ -6237,7 +6256,7 @@
       }
       case 'cat-note-edit':
         try {
-          localStorage.setItem('settingsTab', 'library');
+          localStorage.setItem('settingsTab', 'tags');
           localStorage.setItem('panel:cats', '1');
         } catch (err) {}
         return openView('settings');
