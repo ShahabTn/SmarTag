@@ -3160,7 +3160,7 @@
       const l = Math.max(0, Math.min(100, (z.start / dur) * 100));
       const r = Math.max(0, Math.min(100, (z.end / dur) * 100));
       if (r > l) {
-        html += `<span class="vs-skip ${S.skipMode ? '' : 'off'}" style="left:${l.toFixed(2)}%;width:${(r - l).toFixed(2)}%" title="Skip ${fmtTime(z.start)}–${fmtTime(z.end)}${z.label ? ' · ' + esc(z.label) : ''}"></span>`;
+        html += `<span class="vs-skip ${S.skipMode ? '' : 'off'}" style="left:${l.toFixed(2)}%;width:${Math.max(0.35, r - l).toFixed(2)}%"></span>`;
       }
     }
     if (S.abLoop.a !== null) {
@@ -3170,15 +3170,32 @@
     }
     for (const m of marks) {
       const pos = Math.max(0, Math.min(100, (m.t / dur) * 100));
-      html += `<span class="vs-dot" style="left:${pos.toFixed(2)}%" title="${esc(m.label)}${m.text ? ' · ' + esc(m.text) : ''}"></span>`;
+      html += `<button class="vs-tick note" data-action="seek" data-t="${m.t}" data-kind="note" data-time="${esc(m.label)}" data-title="${esc(m.text || 'Bookmark')}" style="left:${pos.toFixed(2)}%" aria-label="${esc(m.label)}"></button>`;
     }
+    const chartPts = [];
     for (const l of (entry && entry.f.links ? entry.f.links : [])) {
       const en = byId.get(l.to);
       if (!en || isVid(en.f)) continue;
       const parsed = window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null;
       if (!parsed) continue;
       const pos = Math.max(0, Math.min(100, (parsed.t / dur) * 100));
-      html += `<span class="vs-chart" style="left:${pos.toFixed(2)}%" title="🖼 ${esc(parsed.timeLabel)} · ${esc(en.f.take || en.f.name)}"></span>`;
+      chartPts.push({ pos, t: parsed.t, timeLabel: parsed.timeLabel, f: en.f });
+    }
+    chartPts.sort((a, b) => a.t - b.t);
+    const clusters = [];
+    for (const pt of chartPts) {
+      const prev = clusters[clusters.length - 1];
+      if (prev && Math.abs(pt.pos - prev.pos) < 0.35) {
+        prev.items.push(pt);
+      } else {
+        clusters.push({ pos: pt.pos, t: pt.t, items: [pt] });
+      }
+    }
+    for (const cl of clusters) {
+      const first = cl.items[0];
+      const cnt = cl.items.length;
+      const title = cnt > 1 ? `${first.f.take || first.f.name} (+${cnt - 1} more)` : (first.f.take || first.f.name);
+      html += `<button class="vs-tick chart ${cnt > 1 ? 'cluster' : ''}" data-action="seek" data-t="${first.t}" data-kind="chart" data-cid="${first.f.id}" data-cmod="${encodeURIComponent(first.f.modified || 0)}" data-cnt="${cnt}" data-time="${esc(first.timeLabel)}" data-title="${esc(title)}" style="left:${cl.pos.toFixed(2)}%" aria-label="${esc(first.timeLabel)}"></button>`;
     }
     box.innerHTML = html;
   }
@@ -3211,6 +3228,8 @@
       if (ct <= t + 2 && (activeChartT === null || ct >= activeChartT)) activeChartT = ct;
     });
     lcharts.forEach((c) => c.classList.toggle('active', activeChartT !== null && Number(c.dataset.t) === activeChartT));
+    const stripEl = document.querySelector('.vt-strip');
+    if (stripEl) stripEl.classList.toggle('has-active', activeChartT !== null);
     if (S.stripMode === 'near') {
       const stripCharts = document.querySelectorAll('.vt-strip .vt-lchart');
       if (stripCharts.length > 6) {
@@ -3544,6 +3563,7 @@
         ord: 2,
         html: `<div class="vt-lchart ${isAct ? 'active' : ''} ${isFar ? 'vt-far' : ''}" data-idx="${idx}" ${tAttr}>
         <img class="vt-lc-img" alt="" loading="lazy" src="kimg://grid/${cf.id}?v=${encodeURIComponent(cf.modified || 0)}">
+        <span class="vt-lc-now">● NOW</span>
         ${firstCat ? `<span class="vt-lc-tag" style="color:${firstCat.color}">${esc(firstCat.name)}</span>` : ''}
         ${parsed ? `<span class="vt-lc-badge">${esc(parsed.timeLabel)}</span>` : `<span class="vt-lc-badge muted">Chart</span>`}
         <div class="vt-lc-split">
@@ -3689,7 +3709,7 @@
           <button class="link" data-action="link-open">+ Link chart</button>
         </div>
         ${tlOpen ? `
-        <div class="vt-strip ${S.stripMode === 'all' && linkedList.length > 6 ? 'vt-icons' : ''}">
+        <div class="vt-strip ${S.stripMode === 'all' && linkedList.length > 6 ? 'vt-icons' : ''} ${linkedList.some(({ parsed }) => parsed && parsed.t <= curT + 2) ? 'has-active' : ''}">
           ${stripHtml || '<span class="vt-empty">No jump-notes, skip zones, or linked charts yet — press <b>N</b> to stamp a jump-note.</span>'}
         </div>` : ''}
       </div>
@@ -4614,9 +4634,30 @@
     }
   }
 
-  // Instant floating tooltip for compact Study Strip skip dividers (never clipped by scroll)
+  // Instant floating tooltip for compact Study Strip skip dividers & seekbar thin ticks
   let skipTipEl = null;
+  let seekPopEl = null;
   document.addEventListener('mouseover', (e) => {
+    const tick = e.target && e.target.closest && e.target.closest('.vs-tick');
+    if (tick) {
+      if (!seekPopEl) {
+        seekPopEl = document.createElement('div');
+        seekPopEl.className = 'vs-pop';
+        document.body.appendChild(seekPopEl);
+      }
+      const r = tick.getBoundingClientRect();
+      const kind = tick.dataset.kind;
+      if (kind === 'chart') {
+        const cnt = Number(tick.dataset.cnt || 1);
+        seekPopEl.innerHTML = `<div class="vs-pop-thumb"><img alt="" src="kimg://grid/${tick.dataset.cid}?v=${tick.dataset.cmod || 0}"></div><div class="vs-pop-meta"><span class="vs-pop-time">${esc(tick.dataset.time || '')}</span><span class="vs-pop-tag chart">${cnt > 1 ? `${cnt} charts` : 'Chart'}</span></div><div class="vs-pop-title">${esc(tick.dataset.title || '')}</div>`;
+      } else {
+        seekPopEl.innerHTML = `<div class="vs-pop-meta"><span class="vs-pop-time">${esc(tick.dataset.time || '')}</span><span class="vs-pop-tag note">Jump-Note</span></div><div class="vs-pop-title">${esc(tick.dataset.title || '')}</div>`;
+      }
+      seekPopEl.style.left = Math.max(106, Math.min(window.innerWidth - 106, r.left + r.width / 2)) + 'px';
+      seekPopEl.style.top = (r.top - 10) + 'px';
+      seekPopEl.classList.add('on');
+      return;
+    }
     const btn = e.target && e.target.closest && e.target.closest('.vt-card.skip[data-tip]');
     if (!btn) return;
     if (!skipTipEl) {
@@ -4631,10 +4672,15 @@
     skipTipEl.classList.add('on');
   });
   document.addEventListener('mouseout', (e) => {
+    const tick = e.target && e.target.closest && e.target.closest('.vs-tick');
+    if (tick && seekPopEl && (!e.relatedTarget || !tick.contains(e.relatedTarget))) seekPopEl.classList.remove('on');
     const btn = e.target && e.target.closest && e.target.closest('.vt-card.skip[data-tip]');
     if (btn && skipTipEl && (!e.relatedTarget || !btn.contains(e.relatedTarget))) skipTipEl.classList.remove('on');
   });
-  document.addEventListener('click', () => { if (skipTipEl) skipTipEl.classList.remove('on'); });
+  document.addEventListener('click', () => {
+    if (skipTipEl) skipTipEl.classList.remove('on');
+    if (seekPopEl) seekPopEl.classList.remove('on');
+  });
 
   // right-click a session in the left column: its note; right-click a picture in Link Picker: maximize preview
   document.addEventListener('contextmenu', (e) => {

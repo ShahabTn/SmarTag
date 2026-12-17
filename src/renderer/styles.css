@@ -359,11 +359,26 @@ ol.how { margin: 0; padding-left: 20px; color: var(--c-c9cbd0); line-height: 1.7
 .vb-vol { min-width: 42px; text-align: right; }
 #vseek { position: relative; z-index: 2; width: 100%; margin: 0; accent-color: var(--c-e8c468); cursor: pointer; background: transparent; }
 .vseek-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; height: 22px; }
-.vseek-track { position: absolute; left: 6px; right: 6px; top: 50%; height: 6px; transform: translateY(-50%); border-radius: 999px; background: rgba(255,255,255,.12); pointer-events: none; z-index: 1; overflow: visible; }
-.vs-skip { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: repeating-linear-gradient(-45deg, rgba(255,255,255,.22), rgba(255,255,255,.22) 3px, rgba(0,0,0,.35) 3px, rgba(0,0,0,.35) 6px); opacity: .85; pointer-events: auto; }
-.vs-skip.off { opacity: .35; }
-.vs-loop { position: absolute; top: -2px; bottom: -2px; border-radius: 3px; background: rgba(232,185,74,.32); border: 1px solid var(--accent); }
-.vs-dot { position: absolute; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); border: 1.5px solid #131416; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; z-index: 3; }
+.vseek-track { position: absolute; left: 7px; right: 7px; top: 50%; height: 6px; transform: translateY(-50%); border-radius: 999px; background: transparent; pointer-events: none; z-index: 3; overflow: visible; }
+.vs-skip { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: repeating-linear-gradient(-45deg, rgba(239,68,68,.55), rgba(239,68,68,.55) 3px, rgba(239,68,68,.18) 3px, rgba(239,68,68,.18) 6px); border: 1px solid rgba(239,68,68,.55); opacity: .9; pointer-events: none; }
+.vs-skip.off { opacity: .28; }
+.vs-loop { position: absolute; top: -2px; bottom: -2px; border-radius: 3px; background: rgba(232,185,74,.32); border: 1px solid var(--accent); pointer-events: none; }
+.vs-tick { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 8px; height: 18px; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; z-index: 4; }
+.vs-tick::after { content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 1px; transition: height .12s, width .12s, box-shadow .12s; }
+.vs-tick.chart::after { width: 1.5px; height: 13px; background: #38bdf8; box-shadow: 0 0 4px rgba(56,189,248,.65); }
+.vs-tick.chart.cluster::after { width: 2px; height: 15px; background: #38bdf8; box-shadow: 0 0 6px rgba(56,189,248,.8); }
+.vs-tick.note::after { width: 1.5px; height: 11px; background: var(--accent); box-shadow: 0 0 3px rgba(232,185,74,.55); }
+.vs-tick:hover::after { height: 19px; width: 2.5px; }
+.vs-pop { position: fixed; z-index: 97; width: 192px; padding: 7px; border-radius: 10px; background: #191c23; border: 1px solid var(--line2); box-shadow: 0 12px 30px rgba(0,0,0,.65); pointer-events: none; transform: translate(-50%, -100%); opacity: 0; transition: opacity .08s; }
+.vs-pop.on { opacity: 1; }
+.vs-pop-thumb { width: 100%; height: 92px; border-radius: 6px; overflow: hidden; background: #0a0b0e; border: 1px solid rgba(255,255,255,.1); margin-bottom: 6px; }
+.vs-pop-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vs-pop-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; }
+.vs-pop-time { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+.vs-pop-tag { font-size: 10.5px; font-weight: 600; }
+.vs-pop-tag.chart { color: #38bdf8; }
+.vs-pop-tag.note { color: var(--accent); }
+.vs-pop-title { font-size: 11.5px; color: var(--text); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vb-pill { height: 24px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: var(--c-c4c7cd); font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .vb-pill:hover { border-color: var(--accent); color: var(--c-e8e9eb); }
 .vb-pill.on { border-color: var(--accent); color: var(--accent); background: rgba(232,185,74,.12); }
@@ -1369,7 +1384,7 @@ html[data-look="paper"] {
 .vt-now { background: var(--accent); color: #131416; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; flex: none; }
 .vt-stat { color: var(--muted); font-size: 11.5px; white-space: nowrap; flex: none; }
 .vt-head .link { white-space: nowrap; flex: none; }
-.vt-strip { display: flex; align-items: center; gap: 10px; overflow-x: auto; padding: 2px 0; }
+.vt-strip { display: flex; align-items: center; gap: 10px; overflow-x: auto; padding: 7px 2px 5px; }
 .vt-card { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--text); font-size: 12px; white-space: nowrap; cursor: pointer; }
 .vt-card b { color: var(--accent); font-variant-numeric: tabular-nums; }
 .vt-card span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1422,10 +1437,15 @@ html[data-look="paper"] {
 .vi-lc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .vi-lc-take { font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.vt-lchart { flex: none; width: 116px; height: 64px; border-radius: 8px; border: 1px solid var(--line2); background: #090a0d; padding: 0; position: relative; overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+.vt-lchart { flex: none; width: 116px; height: 64px; border-radius: 8px; border: 1px solid var(--line2); background: #090a0d; padding: 0; position: relative; overflow: hidden; transition: border-color .16s, box-shadow .16s, transform .16s, opacity .16s, filter .16s; }
 .vt-lchart.vt-far { display: none; }
 .vt-lchart:hover { border-color: var(--accent); }
-.vt-lchart.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.vt-strip.has-active .vt-lchart:not(.active) { opacity: .46; filter: saturate(.65); }
+.vt-strip.has-active .vt-lchart:not(.active):hover { opacity: 1; filter: none; }
+.vt-lchart.active { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 14px rgba(232,185,74,.28); transform: translateY(-3px) scale(1.04); z-index: 4; opacity: 1; }
+.vt-lc-now { display: none; position: absolute; top: 3px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #131416; font-size: 8.5px; font-weight: 800; letter-spacing: .03em; padding: 0 5px; line-height: 14px; border-radius: 999px; pointer-events: none; z-index: 2; box-shadow: 0 1px 4px rgba(0,0,0,.55); white-space: nowrap; transition: opacity .12s; }
+.vt-lchart.active .vt-lc-now { display: inline-block; }
+.vt-lchart.active:hover .vt-lc-now { opacity: 0; }
 .vt-lc-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .vt-lc-tag { position: absolute; left: 4px; top: 4px; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(12,13,16,.84); border: 1px solid rgba(255,255,255,.12); border-radius: 4px; padding: 1px 5px; font-size: 9px; font-weight: 700; pointer-events: none; transition: opacity .12s; }
 .vt-lc-badge { position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%); background: rgba(12,13,16,.86); color: var(--accent); border-radius: 4px; padding: 1px 6px; font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; transition: opacity .12s; white-space: nowrap; }
@@ -1543,6 +1563,8 @@ html[data-look="paper"] {
 .vs-chart { position: absolute; top: -5px; width: 7px; height: 7px; border-radius: 2px; background: #4cc3ff; border: 1px solid #0b0d10; transform: translateX(-50%); pointer-events: none; box-shadow: 0 0 0 1px rgba(76,195,255,.35); }
 .vt-strip.vt-icons { gap: 4px; }
 .vt-strip.vt-icons .vt-lchart { width: 58px; height: 36px; border-radius: 6px; }
+.vt-strip.vt-icons .vt-lchart.active { transform: translateY(-2px) scale(1.05); }
+.vt-strip.vt-icons .vt-lc-now { font-size: 7px; padding: 0 4px; line-height: 11px; top: 2px; }
 .vt-strip.vt-icons .vt-lc-tag { display: none; }
 .vt-strip.vt-icons .vt-lc-badge { font-size: 8px; padding: 0 3px; bottom: 2px; }
 .vt-strip.vt-icons .vt-lc-half { font-size: 9px; }
