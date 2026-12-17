@@ -295,6 +295,10 @@
   // ---------- rendering ----------
 
   function render() {
+    if (S.seeking) {
+      S.deferRender = true;
+      return;
+    }
     const active = document.activeElement;
     const focusKey = active && active.dataset ? active.dataset.focus : null;
     const selStart = active && 'selectionStart' in active ? active.selectionStart : null;
@@ -345,6 +349,8 @@
         v.src = slot.dataset.src;
         const seekTo = S.pendingSeek && S.pendingSeek.id === Number(slot.dataset.id) ? S.pendingSeek.t : null;
         S.pendingSeek = null;
+        S.pendingRangeVal = null;
+        S.seekCommitted = false;
         const vid = Number(slot.dataset.id);
         let lastSaved = 0;
         let rafId = null;
@@ -392,6 +398,14 @@
           if (!rafId) rafId = requestAnimationFrame(stepLoop);
         });
         v.addEventListener('volumechange', syncVbar);
+        v.addEventListener('durationchange', syncVbar);
+        v.addEventListener('seeked', () => {
+          if (!S.seeking) {
+            S.pendingRangeVal = null;
+            S.seekCommitted = false;
+          }
+          syncVbar();
+        });
         v.addEventListener('ended', () => {
           if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
           vidPosClear(vid);
@@ -3110,7 +3124,8 @@
   }
 
   function checkVideoPlayback(v, vid) {
-    if (!v || !v.duration || S.seeking) return;
+    if (!v || !v.duration || S.seeking || v.seeking) return;
+    if (S.pendingRangeVal !== null && S.pendingRangeVal !== undefined && Date.now() - (S.seekAt || 0) < 1200) return;
     const t = v.currentTime;
     if (S.abLoop.a !== null && S.abLoop.b !== null && S.abLoop.b > S.abLoop.a && t >= S.abLoop.b) {
       v.currentTime = S.abLoop.a;
@@ -3140,19 +3155,19 @@
     b.textContent = on ? '✓ Watched' : 'Watched';
   }
 
-  let lastSeekOverlayKey = '';
   function syncSeekOverlay(p) {
     const box = document.getElementById('vseekMarks');
-    if (!box || !p || !p.duration) return;
+    if (!box || !p) return;
     const vid = Number(p.dataset.id);
+    const dur = p.duration && Number.isFinite(p.duration) ? p.duration : (vidDurGet(vid) || 0);
+    if (!dur) return;
     const entry = byId.get(vid);
     const note = entry ? noteText(entry.f) : '';
-    const dur = p.duration;
     const abKey = `${S.abLoop.a ?? ''}:${S.abLoop.b ?? ''}`;
     const linksKey = (entry && entry.f.links ? entry.f.links : []).map((l) => l.to + ':' + (l.label || '')).join(',');
     const key = `${vid}|${Math.round(dur)}|${note}|${abKey}|${S.skipMode ? 1 : 0}|${S.seekMarks ? 1 : 0}|${linksKey}`;
-    if (key === lastSeekOverlayKey) return;
-    lastSeekOverlayKey = key;
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
 
     const skips = window.SmarVideo ? window.SmarVideo.parseSkipZones(note) : [];
     const marks = timeMarks(note);
@@ -3206,10 +3221,15 @@
   function vbarHtml(f) {
     const abOn = S.abLoop.a !== null;
     const abText = S.abLoop.b !== null ? `A–B ${fmtTime(S.abLoop.a)}–${fmtTime(S.abLoop.b)} ×` : S.abLoop.a !== null ? `A ${fmtTime(S.abLoop.a)}–… ×` : '';
-    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><button class="vb vb-sm" data-action="vid-jump-back20" title="Back 20s (Shift+←)">↺20</button><button class="vb vb-sm" data-action="vid-jump-back" title="Back 10s (←)">↺10</button><button class="vb vb-sm" data-action="vid-jump-fwd" title="Forward 10s (→)">10↻</button><button class="vb vb-sm" data-action="vid-jump-fwd20" title="Forward 20s (Shift+→)">20↻</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
+    const pl = document.getElementById('player');
+    const dur = pl && pl.duration && Number.isFinite(pl.duration) ? pl.duration : (f ? vidDurGet(f.id) || 0 : 0);
+    const initVal = S.pendingRangeVal !== null && S.pendingRangeVal !== undefined
+      ? S.pendingRangeVal
+      : (pl && dur && Number(pl.dataset.id) === (f && f.id) ? Math.round(((pl.currentTime || 0) / dur) * 1000) : 0);
+    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><button class="vb vb-sm" data-action="vid-jump-back20" title="Back 20s (Shift+←)">↺20</button><button class="vb vb-sm" data-action="vid-jump-back" title="Back 10s (←)">↺10</button><button class="vb vb-sm" data-action="vid-jump-fwd" title="Forward 10s (→)">10↻</button><button class="vb vb-sm" data-action="vid-jump-fwd20" title="Forward 20s (Shift+→)">20↻</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="${initVal}" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
   }
-  function syncActiveJumpNote(p) {
-    const t = p.currentTime || 0;
+  function syncActiveJumpNote(p, overrideT) {
+    const t = overrideT !== undefined ? overrideT : (p.currentTime || 0);
     const rows = document.querySelectorAll('.vi-jump-row[data-t]');
     let activeIdx = -1;
     rows.forEach((r, i) => {
@@ -3255,17 +3275,34 @@
   function syncVbar() {
     const p = document.getElementById('player');
     if (!p) return;
+    const vid = Number(p.dataset.id);
+    const dur = p.duration && Number.isFinite(p.duration) ? p.duration : (vidDurGet(vid) || 0);
+    if (!S.seeking && S.pendingRangeVal !== null && S.pendingRangeVal !== undefined && !p.seeking && Date.now() - (S.seekAt || 0) > 1500) {
+      S.pendingRangeVal = null;
+      S.seekCommitted = false;
+    }
+    const hold = S.seeking || (S.pendingRangeVal !== null && S.pendingRangeVal !== undefined && (p.seeking || Date.now() - (S.seekAt || 0) < 1500) && Date.now() - (S.seekAt || 0) < 5000);
+    const shownT = hold && dur && S.pendingRangeVal !== null && S.pendingRangeVal !== undefined
+      ? (Number(S.pendingRangeVal) / 1000) * dur
+      : (p.currentTime || 0);
     const set = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
     set('vbPlay', (el) => { el.textContent = p.paused ? '▶' : '❚❚'; });
     set('vbTime', (el) => {
       const mini = !!document.getElementById('minislot');
-      el.textContent = mini ? fmtTime(p.currentTime || 0) : fmtTime(p.currentTime || 0) + ' / ' + fmtTime(p.duration || 0);
+      el.textContent = mini ? fmtTime(shownT) : fmtTime(shownT) + ' / ' + fmtTime(dur);
     });
-    set('vseek', (el) => { if (!S.seeking && Date.now() - (S.seekAt || 0) > 400 && p.duration) el.value = String(Math.round((p.currentTime / p.duration) * 1000)); });
+    set('vseek', (el) => {
+      if (S.seeking) return;
+      if (hold && S.pendingRangeVal !== null && S.pendingRangeVal !== undefined) {
+        el.value = String(S.pendingRangeVal);
+      } else if (dur) {
+        el.value = String(Math.round(((p.currentTime || 0) / dur) * 1000));
+      }
+    });
     set('vbMute', (el) => { el.textContent = p.muted || p.volume === 0 ? '🔇' : '🔊'; });
     set('vbVol', (el) => { el.textContent = p.muted ? 'muted' : Math.round(p.volume * 100) + '%'; });
     syncSeekOverlay(p);
-    syncActiveJumpNote(p);
+    syncActiveJumpNote(p, shownT);
   }
   let volTimer = null;
   function showVol(p) {
@@ -4646,19 +4683,39 @@
     if (seekPopEl) seekPopEl.classList.remove('on');
     if (hotTickEl) { hotTickEl.classList.remove('hot'); hotTickEl = null; }
   }
+  function commitPendingSeek() {
+    if (S.pendingRangeVal === null || S.pendingRangeVal === undefined) return;
+    const pl = document.getElementById('player');
+    const dur = pl && (pl.duration && Number.isFinite(pl.duration) ? pl.duration : (vidDurGet(Number(pl.dataset.id)) || 0));
+    if (pl && dur) {
+      S.seekAt = Date.now();
+      S.seekCommitted = true;
+      pl.currentTime = (Number(S.pendingRangeVal) / 1000) * dur;
+    }
+  }
+  function finishPointerSeek() {
+    if (!S.seeking) return;
+    S.seeking = false;
+    if (!S.seekCommitted && S.pendingRangeVal !== null && S.pendingRangeVal !== undefined) {
+      commitPendingSeek();
+    }
+    if (S.deferRender) {
+      S.deferRender = false;
+      render();
+    } else {
+      syncVbar();
+    }
+  }
   document.addEventListener('pointerdown', (e) => {
     if (e.target && e.target.id === 'vseek') {
       S.seeking = true;
+      S.seekCommitted = false;
       S.seekAt = Date.now();
       hideSeekPop();
     }
   });
-  window.addEventListener('pointerup', () => {
-    if (S.seeking) { S.seeking = false; S.seekAt = Date.now(); }
-  });
-  window.addEventListener('pointercancel', () => {
-    if (S.seeking) { S.seeking = false; S.seekAt = Date.now(); }
-  });
+  window.addEventListener('pointerup', finishPointerSeek);
+  window.addEventListener('pointercancel', finishPointerSeek);
   document.addEventListener('mousemove', (e) => {
     if (!e.target || e.target.id !== 'vseek' || S.seeking) {
       if (hotTickEl) hideSeekPop();
@@ -5312,6 +5369,8 @@
         e.preventDefault();
         const step = e.shiftKey ? 20 : 10;
         const d = player.duration || Infinity;
+        S.pendingRangeVal = null;
+        S.seekCommitted = false;
         player.currentTime = Math.min(d, Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? step : -step)));
         return;
       }
@@ -5619,6 +5678,8 @@
         e.stopImmediatePropagation();
         const step = e.shiftKey ? 20 : 10;
         const d = player.duration || Infinity;
+        S.pendingRangeVal = null;
+        S.seekCommitted = false;
         player.currentTime = Math.min(d, Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? step : -step)));
       } else if (!e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
@@ -5649,15 +5710,28 @@
     if (e.target && e.target.id === 'skipTo') { S.skipDraft.to = e.target.value; return; }
     if (e.target && e.target.id === 'skipLabel') { S.skipDraft.label = e.target.value; return; }
     if (!e.target || e.target.id !== 'vseek') return;
-    const pl = document.getElementById('player');
-    if (pl && pl.duration) {
-      S.seekAt = Date.now();
-      pl.currentTime = (Number(e.target.value) / 1000) * pl.duration;
-      syncVbar();
+    S.pendingRangeVal = Number(e.target.value);
+    S.seekAt = Date.now();
+    if (!S.seeking) {
+      commitPendingSeek();
     }
+    syncVbar();
   });
   document.addEventListener('change', (e) => {
-    if (e.target && e.target.id === 'vseek') e.target.blur();
+    if (e.target && e.target.id === 'vseek') {
+      const val = Number(e.target.value);
+      const already = S.seekCommitted && S.pendingRangeVal === val;
+      S.pendingRangeVal = val;
+      S.seeking = false;
+      if (!already) commitPendingSeek();
+      e.target.blur();
+      if (S.deferRender) {
+        S.deferRender = false;
+        render();
+      } else {
+        syncVbar();
+      }
+    }
     if (e.target && e.target.classList && e.target.classList.contains('vi-jedit')) {
       renameJumpMark(Number(e.target.dataset.fid), Number(e.target.dataset.line), e.target.value);
     }
@@ -6562,22 +6636,22 @@
       }
       case 'vid-jump-back20': {
         const pl = document.querySelector('#vidslot #player');
-        if (pl) { pl.currentTime = Math.max(0, pl.currentTime - 20); syncVbar(); }
+        if (pl) { S.pendingRangeVal = null; pl.currentTime = Math.max(0, pl.currentTime - 20); syncVbar(); }
         return;
       }
       case 'vid-jump-back': {
         const pl = document.querySelector('#vidslot #player');
-        if (pl) { pl.currentTime = Math.max(0, pl.currentTime - 10); syncVbar(); }
+        if (pl) { S.pendingRangeVal = null; pl.currentTime = Math.max(0, pl.currentTime - 10); syncVbar(); }
         return;
       }
       case 'vid-jump-fwd': {
         const pl = document.querySelector('#vidslot #player');
-        if (pl) { pl.currentTime = Math.min(pl.duration || Infinity, pl.currentTime + 10); syncVbar(); }
+        if (pl) { S.pendingRangeVal = null; pl.currentTime = Math.min(pl.duration || Infinity, pl.currentTime + 10); syncVbar(); }
         return;
       }
       case 'vid-jump-fwd20': {
         const pl = document.querySelector('#vidslot #player');
-        if (pl) { pl.currentTime = Math.min(pl.duration || Infinity, pl.currentTime + 20); syncVbar(); }
+        if (pl) { S.pendingRangeVal = null; pl.currentTime = Math.min(pl.duration || Infinity, pl.currentTime + 20); syncVbar(); }
         return;
       }
       case 'vid-toggle-star': {
@@ -6699,6 +6773,8 @@
       case 'seek': {
         const pl = document.getElementById('player');
         if (pl) {
+          S.pendingRangeVal = null;
+          S.seekCommitted = false;
           pl.currentTime = Number(el.dataset.t);
           pl.play().catch(() => {});
         }
@@ -6926,9 +7002,7 @@
       case 'seek-marks-toggle':
         S.seekMarks = !S.seekMarks;
         try { localStorage.setItem('smartag.seekMarks', S.seekMarks ? '1' : '0'); } catch {}
-        lastSeekOverlayKey = '';
         hideSeekPop();
-        syncSeekOverlay(document.getElementById('player'));
         return render();
       case 'studio-edit-toggle':
         S.studioEdit = !S.studioEdit;
