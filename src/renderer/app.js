@@ -1512,12 +1512,11 @@
             const pct = n ? Math.round((k / n) * 100) : 0;
             const d = sessionDate(s.name);
             const vids = n > 0 && s.videos === n; // a folder of videos reads differently from a folder of pictures
-            return `<button class="stile ${vids ? 'st-vid' : ''} ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}" title="${esc(s.name)}">
-              <span class="st-name">${vids ? '<svg class="st-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>' : ''}${esc(s.name)}</span>
-              <span class="st-meta">${s.videos && s.videos === n ? plural(n, 'video') : plural(n, 'item')}${d ? ' · ' + d : ''}</span>
+            const noteLine = s.note ? s.note.split('\n').find((l) => l.trim()) || '' : '';
+            return `<button class="stile ${vids ? 'st-vid' : ''} ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}" title="${esc(s.name + (d ? ' · ' + d : '') + (noteLine ? '\n✎ ' + noteLine : ''))}">
+              <span class="st-name">${vids ? '<svg class="st-play" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>' : ''}${esc(s.name)}${noteLine ? ' <span class="st-pen" aria-hidden="true">✎</span>' : ''}</span>
+              <span class="st-meta">${s.videos && s.videos === n ? plural(n, 'video') : plural(n, 'item')} · ${k} tagged${s.stars ? ` · <b class="st-star">${s.stars} imp</b>` : ''}</span>
               <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
-              <span class="st-meta">${k ? `${k} tagged` : 'nothing tagged yet'}${s.stars ? ` · <b class="st-star">${s.stars} important</b>` : ''}</span>
-              ${s.note ? `<span class="st-note">✎ ${esc(s.note.split('\n').find((l) => l.trim()) || '')}</span>` : ''}
             </button>`;
           })
           .join('');
@@ -1534,7 +1533,7 @@
         <button class="seg-b ${tilesOn ? 'on' : ''}" data-action="${tilesOn ? '' : 'home-tiles'}" aria-pressed="${tilesOn}" aria-label="Show sessions"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
         <button class="seg-b ${tilesOn ? '' : 'on'}" data-action="${tilesOn ? 'home-tiles' : ''}" aria-pressed="${!tilesOn}" aria-label="Plain page"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
       </div>` + (last ? `<button class="btn primary" data-action="open-session" data-id="${last.id}">▶ Continue: ${esc(last.name)}</button>` : '') +
-      lastPicBtn() +
+      lastVidBtn() + lastPicBtn() +
       (S.back && S.back.view ? `<button class="btn" data-action="go-back">← Back</button>` : '');
     const rightBox = `<div class="home-right">${right}</div>`;
     const sub = `${plural(S.snap.sessions.length, 'session')} · ${plural(items, 'item')} · ${tagged} tagged · ${plural(noteCount(), 'note')}`;
@@ -3776,6 +3775,17 @@
     </div>`;
   }
 
+  // "where I stopped" for videos: the last video opened, with its saved position
+  function lastVidBtn() {
+    let lv = null;
+    try { lv = JSON.parse(localStorage.getItem('lastVid') || 'null'); } catch (_) {}
+    const en = lv && byId.get(lv.id);
+    if (!en || !isVid(en.f)) return '';
+    const pos = vidPosGet(lv.id);
+    const nm = String(en.f.name || '').replace(/\.[a-z0-9]{2,4}$/i, '');
+    return `<button class="btn lastvid" data-action="open-linked-vid" data-id="${esc(lv.id)}" data-t="${pos ? pos.t : ''}" title="${esc('Last video: ' + nm + (pos ? ' · resumes at ' + fmtTime(pos.t) : ''))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4l13 8-13 8z"/></svg>Last video: ${esc(nm)}${pos ? ' · ' + fmtTime(pos.t) : ''}</button>`;
+  }
+
   // "where I stopped" for pictures: the last picture opened in the viewer
   function lastPicBtn() {
     let lp = null;
@@ -3785,7 +3795,7 @@
     const fs = S.snap.files[en.sid] || [];
     const n = fs.findIndex((x) => x.id === lp.id) + 1;
     const ss = session(en.sid);
-    return `<button class="btn" data-action="open-last-pic" data-id="${esc(lp.id)}" title="Open the last picture you looked at"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/></svg>Last picture: ${esc(ss ? ss.name : '')}${n ? ' · pic ' + n : ''}</button>`;
+    return `<button class="btn lastpic" data-action="open-last-pic" data-id="${esc(lp.id)}" title="Open the last picture you looked at"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/></svg>Last picture: ${esc(ss ? ss.name : '')}${n ? ' · pic ' + n : ''}</button>`;
   }
 
   function renderViewer() {
@@ -3796,7 +3806,10 @@
     if (!e) return '';
     const f = e.f;
     const s = session(e.sid);
-    if (isVid(f)) return renderVideoStudio(v, f, s);
+    if (isVid(f)) {
+      try { localStorage.setItem('lastVid', JSON.stringify({ id, sid: e.sid })); } catch (_) {}
+      return renderVideoStudio(v, f, s);
+    }
     try { localStorage.setItem('lastPic', JSON.stringify({ id, sid: e.sid })); } catch (_) {}
     const tbBtn = ({ c, n }, big) => {
       const on = f.categories.indexOf(c.id) >= 0;
