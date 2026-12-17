@@ -4151,14 +4151,48 @@
       .join('');
   }
   function renderLinkPick() {
+    const prevHtml = (() => {
+      if (!S.lp || !S.lp.preview) return '';
+      const en = byId.get(S.lp.preview);
+      if (!en) return '';
+      const pf = en.f;
+      const pv = encodeURIComponent(pf.modified || 0);
+      const cats = (pf.categories || []).map(cat).filter(Boolean);
+      const items = (S.lp.items || []).filter((x) => { const e = byId.get(x); return e && !isVid(e.f); });
+      const idx = items.indexOf(pf.id);
+      const multi = items.length > 1 && idx >= 0;
+      return `<div class="cpeek-back lp-prev-back" data-action="lp-prev-close"></div>
+      <div class="cpeek-box lp-prev-box" role="dialog" aria-label="${esc(pf.name)}">
+        <div class="cpeek-head">
+          <button class="btn primary small" data-action="lp-prev-pick" data-id="${pf.id}">+ Link this chart (↵)</button>
+          <div class="cpeek-title">
+            <b>${esc(pf.name)}</b>
+            <span>${esc(whereOf(en))}${multi ? ` · ${idx + 1} / ${items.length}` : ''}</span>
+          </div>
+          <button class="btn small" data-action="lp-prev-close">← Back to picker (Esc)</button>
+        </div>
+        <div class="cpeek-stage">
+          ${multi ? `<button class="cpeek-nav prev" data-action="lp-prev-nav" data-dir="-1" title="Previous picture (←)" aria-label="Previous picture">‹</button>` : ''}
+          <div class="cpeek-img-wrap">
+            <img alt="${esc(pf.name)}" src="kimg://preview/${pf.id}?v=${pv}" draggable="false">
+          </div>
+          ${multi ? `<button class="cpeek-nav next" data-action="lp-prev-nav" data-dir="1" title="Next picture (→)" aria-label="Next picture">›</button>` : ''}
+        </div>
+        ${(pf.take || cats.length || pf.note) ? `<div class="cpeek-foot">
+          ${pf.take ? `<div class="cpeek-take">${esc(pf.take)}</div>` : ''}
+          ${cats.length ? `<div class="cpeek-cats">${cats.map((c) => `<span class="vpill" style="color:${c.color};border-color:${c.color}44">${esc(c.name)}</span>`).join('')}</div>` : ''}
+          ${pf.note ? `<div class="cpeek-note">${esc(pf.note)}</div>` : ''}
+        </div>` : ''}
+      </div>`;
+    })();
     return `
     <div class="jump-back" data-action="link-close"></div>
     <div class="jump lp-wide" role="dialog" aria-label="Link a picture">
       <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="lpInput" data-focus="lp" value="${esc(S.lp.q)}" placeholder="Find a picture: tag, folder, file name, takeaway. Or browse the folders below." autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
       <div class="lp-label"><input id="lpLabel" data-focus="lplabel" value="${esc(S.lp.label || '')}" maxlength="120" placeholder="Short label (optional), for example: same setup, FVG held" autocomplete="off" spellcheck="false"></div>
       <div class="jp-list" id="lpList" role="listbox">${linkListHtml()}</div>
-      <div class="jp-ft">↑ ↓ ← → move · ↵ open or link · Backspace back · Esc close</div>
-    </div>`;
+      <div class="jp-ft">↑ ↓ ← → move · ↵ open or link · Right-click maximize · Backspace back · Esc close</div>
+    </div>${prevHtml}`;
   }
   function refreshLinkPick() {
     const l = document.getElementById('lpList');
@@ -4559,8 +4593,22 @@
     }
   }
 
-  // right-click a session in the left column: its note
+  // right-click a session in the left column: its note; right-click a picture in Link Picker: maximize preview
   document.addEventListener('contextmenu', (e) => {
+    if (S.lp) {
+      if (S.lp.preview) {
+        e.preventDefault();
+        S.lp.preview = null;
+        return render();
+      }
+      const lpItem = e.target.closest && e.target.closest('[data-action="link-pick"]');
+      if (lpItem && lpItem.dataset.id) {
+        e.preventDefault();
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        S.lp.preview = Number(lpItem.dataset.id);
+        return render();
+      }
+    }
     let row = e.target.closest && e.target.closest('.side .nav.sess');
     // a note is open: its invisible "click outside closes" layer is on top — look underneath it
     if (!row && e.target.closest && e.target.closest('.pop-back')) {
@@ -4854,6 +4902,31 @@
     }
     if (S.lp) {
       const lp = S.lp;
+      if (lp.preview) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          lp.preview = null;
+          return render();
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const pid = lp.preview;
+          lp.preview = null;
+          return pickLink(pid);
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          const items = (lp.items || []).filter((x) => { const en = byId.get(x); return en && !isVid(en.f); });
+          const idx = items.indexOf(lp.preview);
+          if (items.length > 1 && idx >= 0) {
+            const dir = e.key === 'ArrowRight' ? 1 : -1;
+            lp.preview = items[(idx + dir + items.length) % items.length];
+            render();
+          }
+          return;
+        }
+        return;
+      }
       const openFolder = (sid) => {
         lp.browse = sid;
         lp.sel = 0;
@@ -6690,6 +6763,23 @@
         return render();
       case 'link-pick':
         return pickLink(id);
+      case 'lp-prev-close':
+        if (S.lp) S.lp.preview = null;
+        return render();
+      case 'lp-prev-pick':
+        if (S.lp) S.lp.preview = null;
+        return pickLink(id);
+      case 'lp-prev-nav': {
+        if (!S.lp || !S.lp.preview) return;
+        const items = (S.lp.items || []).filter((x) => { const en = byId.get(x); return en && !isVid(en.f); });
+        const idx = items.indexOf(S.lp.preview);
+        if (items.length > 1 && idx >= 0) {
+          const dir = Number(el.dataset.dir || 1);
+          S.lp.preview = items[(idx + dir + items.length) % items.length];
+          render();
+        }
+        return;
+      }
       case 'link-go': {
         const curV = S.viewer ? byId.get(S.viewer.ids[S.viewer.i]) : null;
         const target = byId.get(id);

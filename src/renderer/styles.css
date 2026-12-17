@@ -1584,6 +1584,8 @@ html[data-look="paper"] {
 .vi-jedit { flex: 1; min-width: 0; height: 24px; background: var(--bg); border: 1px solid var(--line2); border-radius: 5px; color: var(--text); font: inherit; font-size: 12px; padding: 0 7px; }
 .vi-jedit:focus { outline: none; border-color: var(--accent); }
 .vi-jdel.on { opacity: 1; }
+.lp-prev-back { z-index: 92; }
+.lp-prev-box { z-index: 93; }
 
 /* Option C: Pinned Chart in Right Video Studio Inspector (parallel to video) */
 .vi-pin-chart { flex: none; margin: 8px 10px 2px; border: 1px solid rgba(167,139,250,.65); border-radius: 9px; background: #0a0b0e; overflow: hidden; display: flex; flex-direction: column; }
