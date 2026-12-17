@@ -3109,7 +3109,7 @@
   }
 
   function checkVideoPlayback(v, vid) {
-    if (!v || !v.duration) return;
+    if (!v || !v.duration || S.seeking) return;
     const t = v.currentTime;
     if (S.abLoop.a !== null && S.abLoop.b !== null && S.abLoop.b > S.abLoop.a && t >= S.abLoop.b) {
       v.currentTime = S.abLoop.a;
@@ -3170,7 +3170,7 @@
     }
     for (const m of marks) {
       const pos = Math.max(0, Math.min(100, (m.t / dur) * 100));
-      html += `<button class="vs-tick note" data-action="seek" data-t="${m.t}" data-kind="note" data-time="${esc(m.label)}" data-title="${esc(m.text || 'Bookmark')}" style="left:${pos.toFixed(2)}%" aria-label="${esc(m.label)}"></button>`;
+      html += `<span class="vs-tick note" data-kind="note" data-time="${esc(m.label)}" data-title="${esc(m.text || 'Bookmark')}" style="left:${pos.toFixed(2)}%"></span>`;
     }
     const chartPts = [];
     for (const l of (entry && entry.f.links ? entry.f.links : [])) {
@@ -3195,7 +3195,7 @@
       const first = cl.items[0];
       const cnt = cl.items.length;
       const title = cnt > 1 ? `${first.f.take || first.f.name} (+${cnt - 1} more)` : (first.f.take || first.f.name);
-      html += `<button class="vs-tick chart ${cnt > 1 ? 'cluster' : ''}" data-action="seek" data-t="${first.t}" data-kind="chart" data-cid="${first.f.id}" data-cmod="${encodeURIComponent(first.f.modified || 0)}" data-cnt="${cnt}" data-time="${esc(first.timeLabel)}" data-title="${esc(title)}" style="left:${cl.pos.toFixed(2)}%" aria-label="${esc(first.timeLabel)}"></button>`;
+      html += `<span class="vs-tick chart ${cnt > 1 ? 'cluster' : ''}" data-kind="chart" data-cid="${first.f.id}" data-cmod="${encodeURIComponent(first.f.modified || 0)}" data-cnt="${cnt}" data-time="${esc(first.timeLabel)}" data-title="${esc(title)}" style="left:${cl.pos.toFixed(2)}%"></span>`;
     }
     box.innerHTML = html;
   }
@@ -3258,7 +3258,7 @@
       const mini = !!document.getElementById('minislot');
       el.textContent = mini ? fmtTime(p.currentTime || 0) : fmtTime(p.currentTime || 0) + ' / ' + fmtTime(p.duration || 0);
     });
-    set('vseek', (el) => { if (Date.now() - (S.seekAt || 0) > 400 && p.duration) el.value = String(Math.round((p.currentTime / p.duration) * 1000)); });
+    set('vseek', (el) => { if (!S.seeking && Date.now() - (S.seekAt || 0) > 400 && p.duration) el.value = String(Math.round((p.currentTime / p.duration) * 1000)); });
     set('vbMute', (el) => { el.textContent = p.muted || p.volume === 0 ? '🔇' : '🔊'; });
     set('vbVol', (el) => { el.textContent = p.muted ? 'muted' : Math.round(p.volume * 100) + '%'; });
     syncSeekOverlay(p);
@@ -4637,27 +4637,61 @@
   // Instant floating tooltip for compact Study Strip skip dividers & seekbar thin ticks
   let skipTipEl = null;
   let seekPopEl = null;
-  document.addEventListener('mouseover', (e) => {
-    const tick = e.target && e.target.closest && e.target.closest('.vs-tick');
-    if (tick) {
+  let hotTickEl = null;
+  function hideSeekPop() {
+    if (seekPopEl) seekPopEl.classList.remove('on');
+    if (hotTickEl) { hotTickEl.classList.remove('hot'); hotTickEl = null; }
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (e.target && e.target.id === 'vseek') {
+      S.seeking = true;
+      S.seekAt = Date.now();
+      hideSeekPop();
+    }
+  });
+  window.addEventListener('pointerup', () => {
+    if (S.seeking) { S.seeking = false; S.seekAt = Date.now(); }
+  });
+  window.addEventListener('pointercancel', () => {
+    if (S.seeking) { S.seeking = false; S.seekAt = Date.now(); }
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!e.target || e.target.id !== 'vseek' || S.seeking) {
+      if (hotTickEl) hideSeekPop();
+      return;
+    }
+    const box = document.getElementById('vseekMarks');
+    if (!box) return;
+    let best = null, bestDist = 7;
+    for (const tk of box.querySelectorAll('.vs-tick')) {
+      const r = tk.getBoundingClientRect();
+      const d = Math.abs(e.clientX - (r.left + r.width / 2));
+      if (d < bestDist) { bestDist = d; best = tk; }
+    }
+    if (!best) { hideSeekPop(); return; }
+    if (hotTickEl !== best) {
+      if (hotTickEl) hotTickEl.classList.remove('hot');
+      hotTickEl = best;
+      hotTickEl.classList.add('hot');
       if (!seekPopEl) {
         seekPopEl = document.createElement('div');
         seekPopEl.className = 'vs-pop';
         document.body.appendChild(seekPopEl);
       }
-      const r = tick.getBoundingClientRect();
-      const kind = tick.dataset.kind;
+      const kind = best.dataset.kind;
       if (kind === 'chart') {
-        const cnt = Number(tick.dataset.cnt || 1);
-        seekPopEl.innerHTML = `<div class="vs-pop-thumb"><img alt="" src="kimg://grid/${tick.dataset.cid}?v=${tick.dataset.cmod || 0}"></div><div class="vs-pop-meta"><span class="vs-pop-time">${esc(tick.dataset.time || '')}</span><span class="vs-pop-tag chart">${cnt > 1 ? `${cnt} charts` : 'Chart'}</span></div><div class="vs-pop-title">${esc(tick.dataset.title || '')}</div>`;
+        const cnt = Number(best.dataset.cnt || 1);
+        seekPopEl.innerHTML = `<div class="vs-pop-thumb"><img alt="" src="kimg://grid/${best.dataset.cid}?v=${best.dataset.cmod || 0}"></div><div class="vs-pop-meta"><span class="vs-pop-time">${esc(best.dataset.time || '')}</span><span class="vs-pop-tag chart">${cnt > 1 ? `${cnt} charts` : 'Chart'}</span></div><div class="vs-pop-title">${esc(best.dataset.title || '')}</div>`;
       } else {
-        seekPopEl.innerHTML = `<div class="vs-pop-meta"><span class="vs-pop-time">${esc(tick.dataset.time || '')}</span><span class="vs-pop-tag note">Jump-Note</span></div><div class="vs-pop-title">${esc(tick.dataset.title || '')}</div>`;
+        seekPopEl.innerHTML = `<div class="vs-pop-meta"><span class="vs-pop-time">${esc(best.dataset.time || '')}</span><span class="vs-pop-tag note">Jump-Note</span></div><div class="vs-pop-title">${esc(best.dataset.title || '')}</div>`;
       }
+      const r = best.getBoundingClientRect();
       seekPopEl.style.left = Math.max(106, Math.min(window.innerWidth - 106, r.left + r.width / 2)) + 'px';
       seekPopEl.style.top = (r.top - 10) + 'px';
       seekPopEl.classList.add('on');
-      return;
     }
+  });
+  document.addEventListener('mouseover', (e) => {
     const btn = e.target && e.target.closest && e.target.closest('.vt-card.skip[data-tip]');
     if (!btn) return;
     if (!skipTipEl) {
@@ -4672,14 +4706,13 @@
     skipTipEl.classList.add('on');
   });
   document.addEventListener('mouseout', (e) => {
-    const tick = e.target && e.target.closest && e.target.closest('.vs-tick');
-    if (tick && seekPopEl && (!e.relatedTarget || !tick.contains(e.relatedTarget))) seekPopEl.classList.remove('on');
+    if (e.target && e.target.id === 'vseek') hideSeekPop();
     const btn = e.target && e.target.closest && e.target.closest('.vt-card.skip[data-tip]');
     if (btn && skipTipEl && (!e.relatedTarget || !btn.contains(e.relatedTarget))) skipTipEl.classList.remove('on');
   });
   document.addEventListener('click', () => {
     if (skipTipEl) skipTipEl.classList.remove('on');
-    if (seekPopEl) seekPopEl.classList.remove('on');
+    hideSeekPop();
   });
 
   // right-click a session in the left column: its note; right-click a picture in Link Picker: maximize preview
