@@ -854,6 +854,8 @@
 
   function sideShellWith(sessionsBlock) {
     const themes = catsInView()
+      .slice()
+      .sort(byName)
       .map(({ c }) => `<button class="nav ${S.view === 'theme' && S.tids.length === 1 && S.tids[0] === c.id ? 'on' : ''}" data-action="open-theme" data-id="${c.id}"><span class="dot" style="background:${esc(c.color)}"></span><span class="grow">${esc(c.name)}</span><span class="cnt" title="${plural(countTheme(c.id), 'item')} with this theme">${countTheme(c.id)}</span></button>`)
       .join('');
     const st = statusText();
