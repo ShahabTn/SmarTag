@@ -3516,10 +3516,12 @@
       });
     });
     mergedSkips.forEach((z) => {
+      const durSec = Math.max(0, Math.round(z.end - z.start));
+      const durLbl = durSec >= 3600 ? Math.round(durSec / 3600) + 'h' : durSec >= 60 ? Math.round(durSec / 60) + 'm' : durSec + 's';
       stripItems.push({
         t: z.start,
         ord: 1,
-        html: `<button class="vt-card skip ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" title="Jump to Skip Zone (${fmtTime(z.start)}–${fmtTime(z.end)})"><b>✂ ${fmtTime(z.start)}–${fmtTime(z.end)}</b><span>${esc(z.label || 'Off-topic')}</span></button>`,
+        html: `<button class="vt-card skip ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" title="✂ ${fmtTime(z.start)}–${fmtTime(z.end)} · ${esc(z.label || 'Off-topic')}"><i>✂</i><span>${durLbl}</span></button>`,
       });
     });
 

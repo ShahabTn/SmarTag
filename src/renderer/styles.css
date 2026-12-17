@@ -1587,6 +1587,13 @@ html[data-look="paper"] {
 .lp-prev-back { z-index: 92; }
 .lp-prev-box { z-index: 93; }
 
+/* Option 1: Vertical Film-Cut Divider for Skip Zones in Study Strip */
+.vt-strip .vt-card.skip { width: 30px; min-width: 30px; height: 58px; padding: 0; border-radius: 7px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 10px; font-weight: 700; }
+.vt-strip .vt-card.skip i { font-style: normal; font-size: 12px; line-height: 1; }
+.vt-strip .vt-card.skip span { max-width: 100%; font-variant-numeric: tabular-nums; }
+.vt-strip.vt-icons .vt-card.skip { width: 26px; min-width: 26px; height: 36px; gap: 1px; font-size: 9px; border-radius: 6px; }
+.vt-strip.vt-icons .vt-card.skip i { font-size: 10px; }
+
 /* Option C: Pinned Chart in Right Video Studio Inspector (parallel to video) */
 .vi-pin-chart { flex: none; margin: 8px 10px 2px; border: 1px solid rgba(167,139,250,.65); border-radius: 9px; background: #0a0b0e; overflow: hidden; display: flex; flex-direction: column; }
 .vi-pin-head { display: flex; align-items: center; gap: 4px; padding: 5px 7px; background: var(--bg); border-bottom: 1px solid var(--line); }
