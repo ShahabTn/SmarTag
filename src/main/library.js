@@ -8,6 +8,19 @@ const { KDrive } = require('./kdrive');
 
 const byName = (a, b) => (a.sub + '/' + a.name).localeCompare(b.sub + '/' + b.name, undefined, { numeric: true });
 
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  const run = async () => {
+    while (i < items.length) {
+      const idx = i++;
+      out[idx] = await fn(items[idx], idx);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  return out;
+}
+
 class Library {
   // roots: [{ id, name }]
   // matchByName: browsing a copy (Google Drive) — themes are found by session folder + file name
@@ -28,7 +41,7 @@ class Library {
         d.sessions = d.sessions.filter((s) => keep.has(s.rootId));
         const files = {};
         d.sessions.forEach((s) => (files[s.id] = (d.files || {})[s.id] || []));
-        this.data = { driveId: d.driveId, sessions: d.sessions, files, updatedAt: d.updatedAt || 0 };
+        this.data = { driveId: d.driveId, sessions: d.sessions, files, tree: d.tree && typeof d.tree === 'object' ? d.tree : {}, updatedAt: d.updatedAt || 0 };
         if (this.kd.rememberIds) {
           this.kd.rememberIds(d.sessions);
           Object.values(files).forEach((l) => this.kd.rememberIds(l));
@@ -168,30 +181,37 @@ class Library {
         // change their date when something changes deep inside.
         if (!full && prev && prev.leaf && prev.modified === (dir.modified || 0) && prev.sessions.every((sid) => old.has(sid) && this.data.files[sid])) {
           tree[String(dir.id)] = prev;
+          const subSessions = [];
           for (const sid of prev.sessions) {
-            sessions.push(Object.assign({}, old.get(sid), { rootId: root.id }));
+            subSessions.push(Object.assign({}, old.get(sid), { rootId: root.id }));
             files[sid] = this.data.files[sid];
           }
-          return prev.sessions;
+          return { ids: prev.sessions, sessions: subSessions };
         }
         onProgress({ step: 'pictures', name: dir.name, done: seen, total: seen + 1 });
         const { media, dirs } = await this.kd.listOne(dir.id);
         seen++;
         const mine = [];
+        const subSessions = [];
         if (media.length) {
-          sessions.push({ id: dir.id, name: dir.name, modified: dir.modified || 0, rootId: root.id, gid: dir.gid, path: here.join('/') });
+          subSessions.push({ id: dir.id, name: dir.name, modified: dir.modified || 0, rootId: root.id, gid: dir.gid, path: here.join('/') });
           files[dir.id] = media.sort(byName);
           mine.push(dir.id);
         }
-        if (depth < 6) {
+        if (depth < 6 && dirs.length) {
           dirs.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
-          for (const d of dirs) mine.push(...(await walk(d, depth + 1, here)));
+          const kids = await mapLimit(dirs, 6, (d) => walk(d, depth + 1, here));
+          for (const k of kids) {
+            mine.push(...k.ids);
+            subSessions.push(...k.sessions);
+          }
         }
         tree[String(dir.id)] = { modified: dir.modified || 0, sessions: mine, leaf: dirs.length === 0 };
-        return mine;
+        return { ids: mine, sessions: subSessions };
       };
 
-      await walk({ id: root.id, name: root.name, fullName: root.path || root.name, modified: 0, gid: root.gid }, 0, []);
+      const res = await walk({ id: root.id, name: root.name, fullName: root.path || root.name, modified: 0, gid: root.gid }, 0, []);
+      sessions.push(...res.sessions);
     }
 
     this.data.sessions = sessions;

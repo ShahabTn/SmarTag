@@ -270,4 +270,31 @@ assert.ok(toHtml(rows).includes('CISD + FVG entry'), 'HTML/PDF Databook includes
   assert.strictEqual(snapAfter.sessions[1].note, 'Ch2 new note', 'Ch2 keeps its own separate note');
 }
 
-console.log('links tests passed');
+// 8. Startup rescan cache: Library.load() preserves `tree` so unchanged leaf folders are skipped after restart
+(async () => {
+  const s10 = new ThemeStore({ file: path.join(dir, 't10.json'), backupDir: path.join(dir, 'b10') }).load();
+  const calls = [];
+  const fakeKd = {
+    driveId: 'd10',
+    async listOne(id) {
+      calls.push(id);
+      if (id === 1) return { media: [], dirs: [{ id: 2, name: '01_260103', modified: 12345 }, { id: 3, name: '02_260105', modified: 67890 }] };
+      if (id === 2) return { media: [{ id: 21, name: 'a.png', sub: '', kind: 'image', size: 10 }], dirs: [] };
+      if (id === 3) return { media: [{ id: 31, name: 'b.png', sub: '', kind: 'image', size: 10 }], dirs: [] };
+      return { media: [], dirs: [] };
+    },
+  };
+  const idxFile = path.join(dir, 'idx10.json');
+  const lib1 = new Library({ kd: fakeKd, store: s10, indexFile: idxFile, roots: [{ id: 1, name: 'Root', path: 'Root' }] });
+  await lib1.refresh();
+  assert.deepStrictEqual(calls.slice().sort((a, b) => a - b), [1, 2, 3], 'first scan lists root and both leaf sessions');
+
+  // Simulate app restart: new Library instance loads index.json, then refreshes
+  calls.length = 0;
+  const lib2 = new Library({ kd: fakeKd, store: s10, indexFile: idxFile, roots: [{ id: 1, name: 'Root', path: 'Root' }] });
+  lib2.load();
+  await lib2.refresh();
+  assert.deepStrictEqual(calls, [1], 'after restart, unchanged leaf sessions 2 & 3 are skipped (0 API calls)');
+  assert.strictEqual(lib2.data.sessions.length, 2, 'both sessions preserved from cache');
+  console.log('links tests passed');
+})().catch((err) => { console.error(err); process.exit(1); });
