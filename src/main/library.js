@@ -47,24 +47,56 @@ class Library {
     fs.renameSync(tmp, this.indexFile);
   }
 
-  _key(f, sessionName) {
-    return { id: f.id, name: f.sub ? f.sub + '/' + f.name : f.name, session: sessionName };
+  _key(f, sessionName, filePath) {
+    return { id: f.id, name: f.sub ? f.sub + '/' + f.name : f.name, session: sessionName, path: filePath || f.path || '' };
+  }
+
+  _sessPaths() {
+    const rootPath = new Map(this.roots.map((r) => [String(r.id), r.path || r.name || '']));
+    return new Map(
+      this.data.sessions.map((s) => [
+        String(s.id),
+        s.path || [rootPath.get(String(s.rootId)) || '', String(s.id) === String(s.rootId) ? '' : s.name].filter(Boolean).join('/'),
+      ])
+    );
   }
 
   setSessionNote(sessionId, text) {
     const s = this.data.sessions.find((x) => Number(x.id) === Number(sessionId));
     if (!s) throw new Error('This session is no longer in the library.');
-    this.store.setSessionNote({ id: s.id, name: s.name }, text);
+    this.store.setSessionNote({ id: s.id, name: s.name, path: s.path || '', keepPath: this.matchByName }, text);
     return this.snapshot();
   }
 
   snapshot() {
     const files = {};
     const names = new Map(this.data.sessions.map((s) => [String(s.id), s.name]));
+    const under = this._sessPaths();
+    const filePathOf = (sid, f) => {
+      const top = under.get(String(sid)) || '';
+      const rel = f.sub ? f.sub + '/' + f.name : f.name;
+      return [top, rel].filter(Boolean).join('/');
+    };
+    const shown = new Map();
+    if (this.matchByName) {
+      for (const [sid, list] of Object.entries(this.data.files)) {
+        const sname = names.get(sid) || '';
+        for (const f of list) {
+          const rid = this.store.resolveId(this._key(f, sname, filePathOf(sid, f)));
+          shown.set(String(rid), f.id);
+        }
+      }
+    }
     for (const [sid, list] of Object.entries(this.data.files)) {
+      const sname = names.get(sid) || '';
       files[sid] = list.map((f) => {
-        const id = this.matchByName ? this.store.resolveId(this._key(f, names.get(sid) || '')) : f.id;
-        return Object.assign({}, f, { kind: f.kind || 'image', categories: this.store.tagsOf(id), note: this.store.noteOf(id), take: this.store.takeOf(id), links: this.store.linksOf(id), atts: this.store.attsOf(id), star: this.store.starOf(id), ask: this.store.askOf(id) });
+        const fp = filePathOf(sid, f);
+        const id = this.matchByName ? this.store.resolveId(this._key(f, sname, fp)) : f.id;
+        const rawLinks = this.store.linksOf(id);
+        const links = this.matchByName
+          ? rawLinks.map((l) => Object.assign({}, l, { to: shown.has(String(l.to)) ? shown.get(String(l.to)) : l.to }))
+          : rawLinks;
+        return Object.assign({}, f, { path: fp, kind: f.kind || 'image', categories: this.store.tagsOf(id), note: this.store.noteOf(id), take: this.store.takeOf(id), links, atts: this.store.attsOf(id), star: this.store.starOf(id), ask: this.store.askOf(id) });
       });
     }
     return {
@@ -76,8 +108,8 @@ class Library {
           videos: list.filter((f) => f.kind === 'video').length,
           note: this.store.sessionNote(s),
           star: this.store.sessionStar(s),
-          stars: list.filter((f) => this.store.starOf(this.matchByName ? this.store.resolveId(this._key(f, s.name)) : f.id)).length,
-          asks: list.filter((f) => this.store.askOf(this.matchByName ? this.store.resolveId(this._key(f, s.name)) : f.id)).length,
+          stars: list.filter((f) => this.store.starOf(this.matchByName ? this.store.resolveId(this._key(f, s.name, filePathOf(s.id, f))) : f.id)).length,
+          asks: list.filter((f) => this.store.askOf(this.matchByName ? this.store.resolveId(this._key(f, s.name, filePathOf(s.id, f))) : f.id)).length,
         });
       }),
       files,
@@ -203,8 +235,8 @@ class Library {
   _files(ids) {
     const want = new Set(ids);
     const list = this.allFiles().filter((f) => want.has(f.id));
-    // on the Google copy, write to the entry that already holds this file's themes (if any)
-    return this.matchByName ? list.map((f) => Object.assign({}, f, { id: this.store.resolveId(f) })) : list;
+    // on the Google copy, write to the entry that already holds this file's themes (if any), keeping stored kDrive path
+    return this.matchByName ? list.map((f) => Object.assign({}, f, { id: this.store.resolveId(f), keepPath: true })) : list;
   }
 
   setTheme(themeId, fileIds, on) {
@@ -229,7 +261,7 @@ class Library {
   setSessionStar(sessionId, on) {
     const s = this.data.sessions.find((x) => Number(x.id) === Number(sessionId));
     if (!s) throw new Error('This session is no longer in the library.');
-    this.store.setSessionStar({ id: s.id, name: s.name }, on);
+    this.store.setSessionStar({ id: s.id, name: s.name, path: s.path || '', keepPath: this.matchByName }, on);
     return this.snapshot();
   }
 
@@ -255,7 +287,9 @@ class Library {
   }
 
   removeLink(fileId, toId) {
-    this.store.removeLink(this._files([fileId])[0].id, this._files([toId])[0].id);
+    const a = this._files([fileId])[0];
+    const b = this._files([toId])[0];
+    this.store.removeLink(a ? a.id : fileId, b ? b.id : toId);
     return this.snapshot();
   }
 

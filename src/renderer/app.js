@@ -2932,10 +2932,11 @@
   }
   function vidPathKey(id) {
     const en = byId.get(id);
-    if (!en || !en.f) return null;
-    const raw = en.f.path || [en.s ? en.s.name : '', en.f.sub || '', en.f.name || ''].filter(Boolean).join('/');
-    const norm = String(raw).replace(/\\/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
-    return norm ? 'p:' + norm : null;
+    if (!en || !en.f || !en.f.path) return null;
+    const segs = String(en.f.path).split(/[\\/]+/).map((s) => s.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean);
+    if (segs.length >= 3) return 'p:' + segs.slice(-3).join('/');
+    if (segs.length === 2) return 'p:' + segs.join('/');
+    return null;
   }
   function vidPosGet(id) {
     const all = vidPosAll();

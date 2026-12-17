@@ -117,7 +117,7 @@ const { RemoteSync } = require('../src/main/sync');
   assert.ok(r321.note.includes('01:28:00'));
   assert.ok(!rows.some((r) => r.id === 305), 'untagged files without notes are left out');
   const csv = report.toCsv(rows);
-  assert.ok(csv.startsWith('\ufeff"Folder","File","Type","Themes","Notes","kDrive ID"'));
+  assert.ok(csv.startsWith('\ufeff"Folder","File","Type","Flags","Themes","Takeaway","Notes","Linked Files","ID"'));
   assert.ok(csv.includes('"01:28:00 SMT explained\n02:12 PSP"'), 'multi-line notes kept inside one cell');
   const html = report.toHtml(rows, { themes: store.themes });
   assert.ok(html.includes('0101.png') && html.includes('📁 My folder / 01_Pictures (1-30) / 01_260103'));

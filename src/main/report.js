@@ -27,7 +27,9 @@ function buildRows({ sessions, files, roots, store }) {
       const rawLinks = f.links !== undefined ? f.links : (store.linksOf ? store.linksOf(f.id) : []);
       const links = (rawLinks || []).map((l) => {
         const hit = byId.get(String(l.to));
-        const target = hit ? `${hit.folder} / ${hit.f.name}` : (l.toPath || `#${l.to}`);
+        const sp = !hit && store && store.data && store.data.pictures ? store.data.pictures[l.to] : null;
+        const fallback = l.toPath || (sp && (sp.path || [sp.session, sp.name].filter(Boolean).join(' / '))) || `#${l.to}`;
+        const target = hit ? `${hit.folder} / ${hit.f.name}` : fallback;
         return { label: l.label || '', target };
       });
       if (!themes.length && !note && !take && !links.length && !star && !ask) continue;
@@ -49,7 +51,11 @@ function buildRows({ sessions, files, roots, store }) {
 }
 
 function toCsv(rows) {
-  const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const safe = (v) => {
+    const s = String(v == null ? '' : v);
+    return /^[=+\-@]/.test(s) ? "'" + s : s;
+  };
+  const q = (v) => '"' + safe(v).replace(/"/g, '""') + '"';
   const lines = [['Folder', 'File', 'Type', 'Flags', 'Themes', 'Takeaway', 'Notes', 'Linked Files', 'ID'].map(q).join(',')];
   for (const r of rows) {
     const flags = [r.star ? 'Important' : '', r.ask ? 'Question' : ''].filter(Boolean).join(', ');
@@ -86,7 +92,7 @@ function toHtml(rows, { title = 'SmarTag — tagged pictures and videos', themes
           }${
             r.note ? `<div class="note" dir="auto">${esc(r.note).replace(/\n/g, '<br>')}</div>` : ''
           }${
-            r.links && r.links.length ? `<div class="links">${r.links.map((l) => `<div>↔ ${l.label ? `<b>${esc(l.label)}</b> · ` : ''}${esc(l.target)}</div>`).join('')}</div>` : ''
+            r.links && r.links.length ? `<div class="links">${r.links.map((l) => `<div dir="auto">↔ ${l.label ? `<b>${esc(l.label)}</b> · ` : ''}${esc(l.target)}</div>`).join('')}</div>` : ''
           }</div>`
         )
         .join('')}</div></section>`
@@ -128,10 +134,13 @@ function toSpec(rows, { themes = [] } = {}) {
   for (const r of rows) {
     let sec = sections[sections.length - 1];
     if (!sec || sec.heading !== r.folder) {
-      sec = { heading: r.folder, columns: ['File', 'Themes', 'Notes'], widths: [26, 24, 50], rows: [] };
+      sec = { heading: r.folder, columns: ['File', 'Themes', 'Takeaway & Notes', 'Linked Files'], widths: [24, 18, 34, 24], rows: [] };
       sections.push(sec);
     }
-    sec.rows.push([(r.type === 'Video' ? '▶ ' : '') + r.name, r.themes.join(', '), r.note]);
+    const label = (r.type === 'Video' ? '▶ ' : '') + r.name + (r.star ? ' ★' : '') + (r.ask ? ' ?' : '');
+    const text = [r.take, r.note].filter(Boolean).join('\n');
+    const links = (r.links || []).map((l) => (l.label ? `${l.label} · ${l.target}` : l.target)).join('\n');
+    sec.rows.push([label, r.themes.join(', '), text, links]);
   }
   return {
     title: 'SmarTag — tagged pictures and videos',

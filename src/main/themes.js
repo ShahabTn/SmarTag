@@ -12,7 +12,7 @@
 // plus one right before every delete, import or download from kDrive; newest 40 kept.
 
 const fs = require('fs');
-const { match: matchPaths } = require('./pathmatch');
+const { match: matchPaths, parts, entryPath } = require('./pathmatch');
 const path = require('path');
 
 function normalize(d) {
@@ -75,6 +75,7 @@ function normalize(d) {
     if (note.trim() || x.star) {
       sessions[sid] = { name: String(x.name || ''), note: note.trim() ? note : '' };
       if (x.star) sessions[sid].star = true;
+      if (typeof x.path === 'string' && x.path.trim()) sessions[sid].path = x.path.trim().slice(0, 500);
     }
   }
   const maxId = themes.reduce((m, t) => Math.max(m, t.id || 0), 0);
@@ -190,16 +191,53 @@ class ThemeStore {
     return this.data.themes.map((t) => ({ id: t.id, name: t.name, color: t.color, predefined: false, words: t.words || [], noSpell: !!t.noSpell }));
   }
 
-  // Which stored entry belongs to this file? Same ID first, else same session folder + file name.
-  // Used when browsing the Google Drive copy: its files have other IDs but the same names.
+  // Which stored entry belongs to this file? Same ID first, else longest unique path ending
+  // (>= 3 parts), else unique legacy session/name (for entries saved before full paths existed).
   resolveId(file) {
     if (this.data.pictures[file.id]) return file.id;
     if (!this._keyIndex) {
-      this._keyIndex = new Map();
-      for (const [id, p] of Object.entries(this.data.pictures)) if (p.name) this._keyIndex.set(p.session + '/' + p.name, Number(id));
+      const byEnd = new Map();
+      const byTwo = new Map();
+      const bySessName = new Map();
+      const deepIds = new Set();
+      const put = (m, k, numId) => {
+        if (!k) return;
+        m.set(k, m.has(k) && m.get(k) !== numId ? null : numId);
+      };
+      for (const [id, p] of Object.entries(this.data.pictures)) {
+        const numId = Number(id);
+        const xp = parts(entryPath(p));
+        if (xp.length >= 3) {
+          deepIds.add(numId);
+          for (let k = 3; k <= Math.min(6, xp.length); k++) put(byEnd, xp.slice(xp.length - k).join('/'), numId);
+        } else if (xp.length === 2) {
+          put(byTwo, xp.join('/'), numId);
+        }
+        if (p.name) {
+          const sn = parts((p.session || '') + '/' + p.name).join('/');
+          put(bySessName, sn, numId);
+        }
+      }
+      this._keyIndex = { byEnd, byTwo, bySessName, deepIds };
     }
-    const hit = this._keyIndex.get(file.session + '/' + file.name);
-    return hit !== undefined ? hit : file.id;
+    const ix = this._keyIndex;
+    const fp = parts(file.path || '');
+    if (fp.length >= 3) {
+      for (let k = Math.min(6, fp.length); k >= 3; k--) {
+        const suf = fp.slice(fp.length - k).join('/');
+        if (ix.byEnd.has(suf)) {
+          const hit = ix.byEnd.get(suf);
+          return hit !== null ? hit : file.id;
+        }
+      }
+    } else if (fp.length === 2) {
+      const hit = ix.byTwo.get(fp.join('/'));
+      if (hit !== undefined && hit !== null && !ix.deepIds.has(hit)) return hit;
+    }
+    const sn = file.name ? parts((file.session || '') + '/' + file.name).join('/') : '';
+    const legacyHit = sn ? ix.bySessName.get(sn) : undefined;
+    if (legacyHit !== undefined && legacyHit !== null && !ix.deepIds.has(legacyHit)) return legacyHit;
+    return file.id;
   }
 
   tagsOf(fileId) {
@@ -226,7 +264,7 @@ class ThemeStore {
     const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
     cur.name = file.name || cur.name;
     cur.session = file.session || cur.session;
-    if (file.path) cur.path = String(file.path);
+    if (file.path && (!file.keepPath || !cur.path)) cur.path = String(file.path);
     if (file.size > 0) cur.size = file.size;
     return cur;
   }
@@ -239,7 +277,9 @@ class ThemeStore {
       const cur = this._rec(x);
       cur.links = (cur.links || []).filter((l) => String(l.to) !== String(y.id));
       const lk = { to: Number(y.id), label };
-      if (y.path) lk.toPath = String(y.path);
+      const storedY = this.data.pictures[y.id];
+      const yp = y.keepPath && storedY && storedY.path ? storedY.path : y.path;
+      if (yp) lk.toPath = String(yp);
       cur.links.push(lk);
       this._keepOrDrop(x.id, cur);
     }
@@ -292,11 +332,8 @@ class ThemeStore {
   setAsk(files, on) {
     let changed = false;
     for (const file of files) {
-      const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
+      const cur = this._rec(file);
       if (!!cur.ask === !!on) continue;
-      cur.name = file.name || cur.name;
-      cur.session = file.session || cur.session;
-      if (file.size > 0) cur.size = file.size;
       if (on) cur.ask = true;
       else delete cur.ask;
       this._keepOrDrop(file.id, cur);
@@ -310,11 +347,8 @@ class ThemeStore {
   setStar(files, on) {
     let changed = false;
     for (const file of files) {
-      const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
+      const cur = this._rec(file);
       if (!!cur.star === !!on) continue;
-      cur.name = file.name || cur.name;
-      cur.session = file.session || cur.session;
-      if (file.size > 0) cur.size = file.size;
       if (on) cur.star = true;
       else delete cur.star;
       this._keepOrDrop(file.id, cur);
@@ -334,6 +368,7 @@ class ThemeStore {
     const cur = this.data.sessions[key] || { name: sess.name || '', note: '' };
     if (!!cur.star === !!on) return false;
     cur.name = sess.name || cur.name;
+    if (sess.path && (!sess.keepPath || !cur.path)) cur.path = String(sess.path);
     if (on) cur.star = true;
     else delete cur.star;
     if (cur.star || (cur.note && cur.note.trim())) this.data.sessions[key] = cur;
@@ -348,12 +383,32 @@ class ThemeStore {
   }
 
   // ----- notes for session folders -----
-  // the stored key for this session: same id, else same folder name (Google Drive copy has other ids)
+  // the stored key for this session: same id, else unique path ending, else unique legacy folder name
   _sessionKey(sess) {
     const all = this.data.sessions || (this.data.sessions = {});
     if (all[sess.id]) return String(sess.id);
-    const byName = Object.keys(all).find((k) => sess.name && all[k].name === sess.name);
-    return byName || String(sess.id);
+    const sp = parts(sess.path || '');
+    if (sp.length >= 2) {
+      const byEnd = new Map();
+      for (const [k, x] of Object.entries(all)) {
+        const xp = parts(x && x.path ? x.path : '');
+        if (xp.length < 2) continue;
+        for (let len = 2; len <= Math.min(6, xp.length); len++) {
+          const suf = xp.slice(xp.length - len).join('/');
+          byEnd.set(suf, byEnd.has(suf) && byEnd.get(suf) !== k ? null : k);
+        }
+      }
+      for (let len = Math.min(6, sp.length); len >= 2; len--) {
+        const suf = sp.slice(sp.length - len).join('/');
+        if (byEnd.has(suf)) {
+          const hit = byEnd.get(suf);
+          return hit || String(sess.id);
+        }
+      }
+    }
+    const hits = Object.keys(all).filter((k) => sess.name && all[k].name === sess.name);
+    if (hits.length === 1 && (sp.length < 2 || parts((all[hits[0]] && all[hits[0]].path) || '').length < 2)) return hits[0];
+    return String(sess.id);
   }
 
   sessionNote(sess) {
@@ -361,12 +416,16 @@ class ThemeStore {
     return (x && x.note) || '';
   }
 
-  // sess: { id, name }
+  // sess: { id, name, path? }
   setSessionNote(sess, text) {
     text = String(text || '');
     if ((text.trim() ? text : '') === this.sessionNote(sess)) return; // nothing changed
     const key = this._sessionKey(sess);
-    if (text.trim()) this.data.sessions[key] = { name: sess.name || (this.data.sessions[key] || {}).name || '', note: text };
+    const cur = Object.assign({ name: sess.name || '', note: '' }, this.data.sessions[key] || {});
+    cur.name = sess.name || cur.name;
+    if (sess.path && (!sess.keepPath || !cur.path)) cur.path = String(sess.path);
+    cur.note = text.trim() ? text : '';
+    if (cur.note.trim() || cur.star) this.data.sessions[key] = cur;
     else delete this.data.sessions[key];
     this.save();
   }
@@ -376,10 +435,7 @@ class ThemeStore {
     text = String(text || '');
     const before = this.noteOf(file.id);
     if ((text.trim() ? text : '') === before) return; // nothing changed
-    const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
-    cur.name = file.name || cur.name;
-    cur.session = file.session || cur.session;
-    if (file.size > 0) cur.size = file.size;
+    const cur = this._rec(file);
     if (text.trim()) cur.note = text;
     else delete cur.note;
     this._keepOrDrop(file.id, cur);
@@ -390,10 +446,7 @@ class ThemeStore {
   setTake(file, text) {
     text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 240);
     if (text === this.takeOf(file.id)) return; // nothing changed
-    const cur = this.data.pictures[file.id] || { themes: [], name: file.name || '', session: file.session || '' };
-    cur.name = file.name || cur.name;
-    cur.session = file.session || cur.session;
-    if (file.size > 0) cur.size = file.size;
+    const cur = this._rec(file);
     if (text) cur.take = text;
     else delete cur.take;
     this._keepOrDrop(file.id, cur);
@@ -446,10 +499,7 @@ class ThemeStore {
   set(themeId, files, on) {
     if (!this.data.themes.some((t) => t.id === themeId)) throw new Error('Theme not found');
     for (const f of files) {
-      const cur = this.data.pictures[f.id] || { themes: [], name: f.name || '', session: f.session || '' };
-      cur.name = f.name || cur.name;
-      cur.session = f.session || cur.session;
-      if (f.size > 0) cur.size = f.size;
+      const cur = this._rec(f);
       if (on && cur.themes.indexOf(themeId) < 0) cur.themes = cur.themes.concat([themeId]);
       if (!on) cur.themes = cur.themes.filter((x) => x !== themeId);
       this._keepOrDrop(f.id, cur);
@@ -458,14 +508,40 @@ class ThemeStore {
   }
 
   // After reading kDrive: pictures whose ID is gone (copied / re-uploaded) are found again
-  // by session folder + file name. Also refreshes stored names. Returns how many were reconnected.
+  // strictly by unique path ending (>= 3 parts), or unique session/name when path info isn't present.
   relink(allFiles) {
+    const norm = (s) => parts(s || '').join('/');
     const byId = new Map(allFiles.map((f) => [String(f.id), f]));
+    const byEnd = new Map();
     const byKey = new Map();
-    for (const f of allFiles) byKey.set(f.session + '/' + f.name, f);
-    let moved = 0;
+    const nameN = new Map();
+    for (const f of allFiles) {
+      const fp = parts(f.path || '');
+      for (let k = 3; k <= Math.min(6, fp.length); k++) {
+        const suf = fp.slice(fp.length - k).join('/');
+        byEnd.set(suf, byEnd.has(suf) && byEnd.get(suf) !== f ? null : f);
+      }
+      const n = f.session + '/' + f.name;
+      nameN.set(n, (nameN.get(n) || 0) + 1);
+      byKey.set(n, f);
+    }
+    const findLive = (p) => {
+      const pp = parts(p.path || '');
+      if (pp.length >= 3) {
+        for (let k = Math.min(6, pp.length); k >= 3; k--) {
+          const suf = pp.slice(pp.length - k).join('/');
+          if (byEnd.has(suf)) return byEnd.get(suf);
+        }
+      }
+      const n = p.name ? p.session + '/' + p.name : '';
+      if (n && nameN.get(n) === 1) {
+        const cand = byKey.get(n);
+        if (cand && (pp.length < 3 || !cand.path)) return cand;
+      }
+      return null;
+    };
     let touched = false;
-    const idMap = new Map();
+    const moves = [];
     for (const [fid, p] of Object.entries(this.data.pictures)) {
       const live = byId.get(fid);
       if (live) {
@@ -483,49 +559,50 @@ class ThemeStore {
         }
         continue;
       }
-      const match = p.name && byKey.get(p.session + '/' + p.name);
-      if (match && String(match.id) !== fid) {
+      const match = findLive(p);
+      if (match && String(match.id) !== fid) moves.push([fid, match]);
+    }
+    const idMap = new Map(moves.map(([fid, m]) => [String(fid), String(m.id)]));
+    const linkPreview = this._remapLinks(idMap, allFiles, { dryRun: true });
+    if (moves.length || linkPreview.remapped) {
+      this.snapshot('relink');
+      for (const [fid, match] of moves) {
         this._moveEntry(fid, match);
-        idMap.set(String(fid), String(match.id));
         const now = this.data.pictures[match.id];
         if (now && match.path) now.path = match.path;
-        moved++;
       }
+      this._remapLinks(idMap, allFiles);
+      this.save();
+    } else if (touched || linkPreview.stamped) {
+      this._remapLinks(idMap, allFiles);
+      this._write(); // names / toPath stamp only: no new timestamp, no upload needed
     }
-    const linkRes = this._remapLinks(idMap, allFiles);
-    if (moved || linkRes.remapped) this.save();
-    else if (touched || linkRes.stamped) this._write(); // names only: no new timestamp, no upload needed
-    return moved;
+    return moves.length;
   }
 
-  _remapLinks(idMap, allFiles) {
-    const norm = (s) => String(s || '').split(/[\\/]+/).map((x) => x.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean).join('/');
+  _remapLinks(idMap, allFiles, { dryRun = false } = {}) {
     const liveById = new Map(allFiles.map((f) => [String(f.id), f]));
     const byFullPath = new Map();
-    const bySuffix = new Map();
+    const byEnd = new Map();
     for (const f of allFiles) {
-      const fp = norm(f.path || ((f.session || '') + '/' + (f.name || '')));
-      if (fp) {
-        if (!byFullPath.has(fp)) byFullPath.set(fp, []);
-        byFullPath.get(fp).push(f);
-        const parts = fp.split('/');
-        for (let k = 2; k <= Math.min(6, parts.length); k++) {
-          const suf = parts.slice(parts.length - k).join('/');
-          if (!bySuffix.has(suf)) bySuffix.set(suf, []);
-          bySuffix.get(suf).push(f);
+      const fp = parts(f.path || ((f.session || '') + '/' + (f.name || '')));
+      if (fp.length) {
+        const full = fp.join('/');
+        byFullPath.set(full, byFullPath.has(full) && byFullPath.get(full).id !== f.id ? null : f);
+        for (let k = 3; k <= Math.min(6, fp.length); k++) {
+          const suf = fp.slice(fp.length - k).join('/');
+          byEnd.set(suf, byEnd.has(suf) && byEnd.get(suf).id !== f.id ? null : f);
         }
       }
     }
-    const resolveByPath = (toPath) => {
-      const np = norm(toPath);
-      if (!np) return null;
-      const exact = byFullPath.get(np);
-      if (exact && exact.length === 1) return exact[0];
-      const parts = np.split('/');
-      for (let k = Math.min(6, parts.length); k >= 2; k--) {
-        const suf = parts.slice(parts.length - k).join('/');
-        const hits = bySuffix.get(suf);
-        if (hits && hits.length === 1) return hits[0];
+    const resolveTargetPath = (toPath) => {
+      const tp = parts(toPath || '');
+      if (!tp.length) return null;
+      const full = tp.join('/');
+      if (byFullPath.has(full)) return byFullPath.get(full);
+      for (let k = Math.min(6, tp.length); k >= 3; k--) {
+        const suf = tp.slice(tp.length - k).join('/');
+        if (byEnd.has(suf)) return byEnd.get(suf);
       }
       return null;
     };
@@ -542,7 +619,8 @@ class ThemeStore {
           to = Number(mappedId);
           remapped = true;
         } else if (!liveById.has(String(to)) && toPath) {
-          const hit = resolveByPath(toPath);
+          // Strict exact path or >= 3-part unique suffix match (never guess 2-part session/file across chapters)
+          const hit = resolveTargetPath(toPath);
           if (hit && String(hit.id) !== String(to)) {
             to = Number(hit.id);
             remapped = true;
@@ -562,7 +640,7 @@ class ThemeStore {
           remapped = true;
         }
       }
-      p.links = next;
+      if (!dryRun) p.links = next;
     }
     return { remapped, stamped };
   }
@@ -603,21 +681,47 @@ class ThemeStore {
   // After a new drive, a Google Drive copy or the Mac: find the files of your tags again.
   // Nothing is ever deleted here, and nothing is changed until apply is true.
   reconnect(allFiles, apply) {
-    const { plan, report } = matchPaths(Object.entries(this.data.pictures), allFiles);
-    if (apply && (plan.length || allFiles.length)) {
-      const idMap = new Map(plan.map(([fid, live]) => [String(fid), String(live.id)]));
-      if (plan.length) this.snapshot('reconnect');
-      for (const [fid, live] of plan) {
-        this._moveEntry(fid, live);
-        const p = this.data.pictures[live.id];
-        if (p && live.path) {
-          if (p.path && p.path !== live.path) p.prev = p.path;
-          p.path = live.path;
-        }
+    const liveIds = new Set(allFiles.map((f) => String(f.id)));
+    const { plan, report } = matchPaths(Object.entries(this.data.pictures), allFiles, liveIds);
+    const idMap = new Map(plan.map(([fid, live]) => [String(fid), String(live.id)]));
+
+    // Also evaluate any orphan broken link targets via pathmatch so unclear/missing targets appear in the report
+    const orphanEntries = [];
+    const seenOrphan = new Set();
+    for (const p of Object.values(this.data.pictures)) {
+      for (const l of Array.isArray(p.links) ? p.links : []) {
+        const tid = String(l.to);
+        if (liveIds.has(tid) || this.data.pictures[tid] || !l.toPath || seenOrphan.has(tid)) continue;
+        seenOrphan.add(tid);
+        const xp = parts(l.toPath);
+        orphanEntries.push([tid, { path: l.toPath, name: xp[xp.length - 1] || l.toPath, session: xp.length >= 2 ? xp[xp.length - 2] : '' }]);
       }
-      const linkRes = this._remapLinks(idMap, allFiles);
-      if (plan.length || linkRes.remapped) this.save();
-      else if (linkRes.stamped) this._write();
+    }
+    if (orphanEntries.length) {
+      const orph = matchPaths(orphanEntries, allFiles, liveIds);
+      for (const [tid, live] of orph.plan) idMap.set(String(tid), String(live.id));
+      for (const u of orph.report.unclear) if (!report.unclear.some((x) => String(x.id) === String(u.id))) report.unclear.push(u);
+      for (const m of orph.report.missing) if (!report.missing.some((x) => String(x.id) === String(m.id))) report.missing.push(m);
+    }
+
+    if (apply && (plan.length || allFiles.length)) {
+      const linkPreview = this._remapLinks(idMap, allFiles, { dryRun: true });
+      if (plan.length || linkPreview.remapped) {
+        this.snapshot('reconnect');
+        for (const [fid, live] of plan) {
+          this._moveEntry(fid, live);
+          const p = this.data.pictures[live.id];
+          if (p && live.path) {
+            if (p.path && p.path !== live.path) p.prev = p.path;
+            p.path = live.path;
+          }
+        }
+        this._remapLinks(idMap, allFiles);
+        this.save();
+      } else if (linkPreview.stamped) {
+        this._remapLinks(idMap, allFiles);
+        this._write();
+      }
     }
     return report;
   }
@@ -674,18 +778,39 @@ class ThemeStore {
         else if (cur.note.indexOf(p.note) < 0) cur.note = cur.note + '\n' + p.note;
       }
       if (p.take && !cur.take) cur.take = p.take;
+      if (p.star) cur.star = true;
+      if (p.ask) cur.ask = true;
+      if (!cur.size && p.size > 0) cur.size = p.size;
+      if (!cur.path && p.path) cur.path = p.path;
       if (!cur.name) cur.name = p.name || '';
       if (!cur.session) cur.session = p.session || '';
-      if (cur.themes.length || (cur.note && cur.note.trim()) || cur.take) {
-        this.data.pictures[fid] = cur;
-        files++;
+      if (Array.isArray(p.links) && p.links.length) {
+        cur.links = cur.links || [];
+        for (const l of p.links) {
+          if (!cur.links.some((x) => String(x.to) === String(l.to))) cur.links.push(l);
+        }
       }
+      if (Array.isArray(p.atts) && p.atts.length) {
+        cur.atts = cur.atts || [];
+        for (const a of p.atts) {
+          if (!cur.atts.some((x) => x.name === a.name && (x.path || '') === (a.path || ''))) cur.atts.push(a);
+        }
+      }
+      this._keepOrDrop(fid, cur);
+      if (this.data.pictures[fid]) files++;
     }
     for (const [sid, x] of Object.entries(d.sessions || {})) {
-      const key = this._sessionKey({ id: sid, name: x.name });
-      const cur = (this.data.sessions[key] || {}).note || '';
-      if (!cur.trim()) this.data.sessions[key] = { name: x.name, note: x.note };
-      else if (cur.indexOf(x.note) < 0) this.data.sessions[key] = { name: x.name || this.data.sessions[key].name, note: cur + '\n' + x.note };
+      const key = this._sessionKey({ id: sid, name: x.name, path: x.path });
+      const prev = this.data.sessions[key] || { name: x.name || '', note: '' };
+      const curNote = prev.note || '';
+      const next = Object.assign({}, prev, { name: prev.name || x.name || '' });
+      if (x.path && !next.path) next.path = x.path;
+      if (x.star) next.star = true;
+      if (x.note && x.note.trim()) {
+        if (!curNote.trim()) next.note = x.note;
+        else if (curNote.indexOf(x.note) < 0) next.note = curNote + '\n' + x.note;
+      }
+      if (next.note.trim() || next.star) this.data.sessions[key] = next;
     }
     const pal = cleanPalette(d.palette);
     this.data.palette = cleanPalette({ custom: this.palette.custom.concat(pal.custom), hidden: this.palette.hidden.concat(pal.hidden) });
