@@ -6880,6 +6880,8 @@
         return render();
       }
       case 'viewer-apply':
+        S.tbFind = '';
+        S.topicDrop = false;
         return applyTheme(id, [S.viewer.ids[S.viewer.i]]);
       case 'cache-clear':
         await api.clearCache();
