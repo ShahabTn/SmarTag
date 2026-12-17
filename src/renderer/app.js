@@ -3614,7 +3614,7 @@
             <div id="vidmsg" class="hint"></div>
           </div>
         </div>
-        ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show Lecture Inspector" aria-label="Show Lecture Inspector">«</button></div>' : `
+        ${vsideHidden() ? '<div class="vside-rail vid-rail"><button class="rail-btn" data-action="toggle-vside" title="Show Lecture Inspector" aria-label="Show Lecture Inspector">«</button></div>' : `
         <div class="v-side vid-insp">
           <div class="vi-tabs-row">
             <div class="vi-tabs" role="tablist">
@@ -3647,7 +3647,6 @@
           <div class="vi-body">
             ${tab === 'skips' ? skipsTabHtml : tab === 'charts' ? chartsTabHtml : notesTabHtml}
           </div>
-          <div class="vside-foot"><button class="btn small" data-action="toggle-vside">» Hide panel</button></div>
         </div>`}
       </div>
 
