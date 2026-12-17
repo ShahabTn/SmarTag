@@ -1789,3 +1789,15 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .brain-row .row { gap: 5px; }
 .brain-row .wordInput { height: 26px !important; font-size: 12px; padding: 0 8px; border-radius: 6px; }
 .brain-row .btn.small { height: 26px; font-size: 12px; padding: 0 9px; }
+
+/* start page: closed groups leave no gap; fonts one step smaller (0.38) */
+.content.home { gap: 8px; }
+.content.home .home-cat { margin-bottom: 6px; gap: 2px; }
+.content.home .hc-head { font-size: 16px; margin: 2px 0 6px; padding-bottom: 5px; }
+.content.home .home-cat.is-shut .hc-head { margin-bottom: 0; }
+.content.home .hc-head .hint { font-size: 11px; font-weight: 600; }
+.content.home .hc-tri { width: 14px; height: 14px; font-size: 13px; }
+.content.home .home-group { margin-bottom: 10px; }
+.content.home .hg-head { font-size: 13px; margin: 0 0 6px; }
+.content.home .st-name { font-size: 12px; }
+.content.home .hc-note { font-size: 12px; }
