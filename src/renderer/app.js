@@ -855,15 +855,15 @@
     const st = statusText();
     const stObj = S.status || {};
     const drvInfo = stObj.source === 'google'
-      ? { key: 'gdrive', label: 'G-Drive', tip: 'Active source: Google Drive · click to manage in Settings' }
+      ? { key: 'gdrive', label: 'G-Drive', tip: 'Active source: Google Drive' }
       : (stObj.roots || []).some((r) => r.mac)
-      ? { key: 'mac', label: 'Mac', tip: 'Active source: Mac local folder · click to manage in Settings' }
-      : { key: 'kdrive', label: 'Kdrive', tip: 'Active source: kDrive · click to manage in Settings' };
+      ? { key: 'mac', label: 'Mac', tip: 'Active source: Mac local folder' }
+      : { key: 'kdrive', label: 'Kdrive', tip: 'Active source: kDrive' };
     return `
     <aside class="side" style="width:${sideWidth()}px">
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
       <div class="side-scroll">
-        <div class="brand" title="Logo or free space: start page · SmarTag: your shortcuts">${brandLogo()}<div class="brand-txt"><b class="brand-name" data-action="keys-open" title="Your shortcuts (or press ?)"><span class="bn-smar">Smar</span><span class="bn-tag">Tag</span></b></div><button class="brand-drv drv-${drvInfo.key}" data-action="open-source-settings" title="${esc(drvInfo.tip)}" aria-label="${esc(drvInfo.tip)}"><span class="drv-dot"></span><span>${drvInfo.label}</span></button></div>
+        <div class="brand" title="Logo or free space: start page · SmarTag: your shortcuts">${brandLogo()}<div class="brand-txt"><b class="brand-name" data-action="keys-open" title="Your shortcuts (or press ?)"><span class="bn-smar">Smar</span><span class="bn-tag">Tag</span></b></div><span class="brand-drv drv-${drvInfo.key}" data-action="noop" title="${esc(drvInfo.tip)}" aria-label="${esc(drvInfo.tip)}"><span class="drv-dot"></span><span>${drvInfo.label}</span></span></div>
         ${sessionsBlock}
       </div>
       ${themesFolded() ? '' : `<div class="side-fixed"><div class="sec">${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}</div></div>`}
@@ -5962,9 +5962,8 @@
         const used = new Set(cats().map((c) => (c.color || '').toLowerCase()));
         return openView('manage', { formError: '', newColor: PALETTE.find((c) => !used.has(c)) || S.newColor });
       }
-      case 'open-source-settings':
-        try { localStorage.setItem('settingsTab', 'library'); } catch {}
-        // fall through to open-settings
+      case 'noop':
+        return;
       case 'open-settings':
         openView('settings');
         S.cache = await api.cacheInfo().catch(() => null);
