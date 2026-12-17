@@ -1412,6 +1412,8 @@ html[data-look="paper"] {
 .side .nav.sess .sicon { width: 19px; height: 19px; border-radius: 5px; }
 .side .nav.sess .sicon svg { width: 12px; height: 12px; }
 .side .nav.sess .snmark { margin-right: 3px; }
+.side .nav.sess .st-star { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 30px; font-variant-numeric: tabular-nums; }
+.side .nav.sess .n { min-width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- Option 3: Unified Recessed Segmented Sidebar Bar ---------- */
 .side-foot { padding: 6px 8px 8px; gap: 6px; }
