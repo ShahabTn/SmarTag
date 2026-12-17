@@ -203,7 +203,7 @@
     const withNote = S.snap.sessions.filter((s) => (s.note || '').trim());
     if (withNote.length) {
       blocks.push(`<div class="group-head"><b>Session notes</b><span>${plural(withNote.length, 'session')}</span></div>` +
-        withNote.map((s) => `<button class="snote-hit" data-action="open-session" data-id="${s.id}"><b>${esc(s.name)}</b><span>${esc(s.note).split('\n').filter((l) => l.trim()).map(esc).join(' · ')}</span></button>`).join(''));
+        '<div class="sngrid">' + withNote.map((s) => `<button class="snote-hit" data-action="open-session" data-id="${s.id}" title="${esc(s.note)}"><b>${esc(s.name)}</b><span>${String(s.note).split('\n').filter((l) => l.trim()).map(esc).join(' · ')}</span></button>`).join('') + '</div>');
     }
     const ids = [];
     const cards = [];
