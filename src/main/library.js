@@ -37,6 +37,7 @@ class Library {
     } catch (e) {
       /* first run */
     }
+    if (!this.matchByName && this.data.sessions.length) this.store.fillSessionPaths(this.data.sessions);
     return this.snapshot();
   }
 
@@ -47,8 +48,22 @@ class Library {
     fs.renameSync(tmp, this.indexFile);
   }
 
-  _key(f, sessionName, filePath) {
-    return { id: f.id, name: f.sub ? f.sub + '/' + f.name : f.name, session: sessionName, path: filePath || f.path || '' };
+  _key(f, sessionName, filePath, dupName = false) {
+    return { id: f.id, name: f.sub ? f.sub + '/' + f.name : f.name, session: sessionName, path: filePath || f.path || '', dupName };
+  }
+
+  _liveNameCounts() {
+    const counts = new Map();
+    const names = new Map(this.data.sessions.map((s) => [String(s.id), s.name]));
+    for (const [sid, list] of Object.entries(this.data.files)) {
+      const sname = (names.get(sid) || '').trim().toLowerCase();
+      for (const f of list) {
+        const rel = (f.sub ? f.sub + '/' + f.name : f.name).trim().toLowerCase();
+        const k = sname + '/' + rel;
+        counts.set(k, (counts.get(k) || 0) + 1);
+      }
+    }
+    return counts;
   }
 
   _sessPaths() {
@@ -64,7 +79,8 @@ class Library {
   setSessionNote(sessionId, text) {
     const s = this.data.sessions.find((x) => Number(x.id) === Number(sessionId));
     if (!s) throw new Error('This session is no longer in the library.');
-    this.store.setSessionNote({ id: s.id, name: s.name, path: s.path || '', keepPath: this.matchByName }, text);
+    const dupName = this.matchByName && this.data.sessions.filter((x) => x.name === s.name).length > 1;
+    this.store.setSessionNote({ id: s.id, name: s.name, path: s.path || '', keepPath: this.matchByName, dupName }, text);
     return this.snapshot();
   }
 
@@ -78,11 +94,19 @@ class Library {
       return [top, rel].filter(Boolean).join('/');
     };
     const shown = new Map();
+    const nameCounts = this.matchByName ? this._liveNameCounts() : null;
+    const isDup = (sname, f) => {
+      if (!nameCounts) return false;
+      const rel = (f.sub ? f.sub + '/' + f.name : f.name).trim().toLowerCase();
+      return (nameCounts.get((sname || '').trim().toLowerCase() + '/' + rel) || 0) > 1;
+    };
+    const sessNameCounts = new Map();
+    for (const s of this.data.sessions) sessNameCounts.set(s.name, (sessNameCounts.get(s.name) || 0) + 1);
     if (this.matchByName) {
       for (const [sid, list] of Object.entries(this.data.files)) {
         const sname = names.get(sid) || '';
         for (const f of list) {
-          const rid = this.store.resolveId(this._key(f, sname, filePathOf(sid, f)));
+          const rid = this.store.resolveId(this._key(f, sname, filePathOf(sid, f), isDup(sname, f)));
           shown.set(String(rid), f.id);
         }
       }
@@ -91,7 +115,7 @@ class Library {
       const sname = names.get(sid) || '';
       files[sid] = list.map((f) => {
         const fp = filePathOf(sid, f);
-        const id = this.matchByName ? this.store.resolveId(this._key(f, sname, fp)) : f.id;
+        const id = this.matchByName ? this.store.resolveId(this._key(f, sname, fp, isDup(sname, f))) : f.id;
         const rawLinks = this.store.linksOf(id);
         const links = this.matchByName
           ? rawLinks.map((l) => Object.assign({}, l, { to: shown.has(String(l.to)) ? shown.get(String(l.to)) : l.to }))
@@ -103,13 +127,14 @@ class Library {
       roots: this.roots.map((r) => ({ id: r.id, name: r.name })),
       sessions: this.data.sessions.map((s) => {
         const list = this.data.files[s.id] || [];
+        const sArg = this.matchByName ? Object.assign({}, s, { dupName: (sessNameCounts.get(s.name) || 0) > 1 }) : s;
         return Object.assign({}, s, {
           count: list.length,
           videos: list.filter((f) => f.kind === 'video').length,
-          note: this.store.sessionNote(s),
-          star: this.store.sessionStar(s),
-          stars: list.filter((f) => this.store.starOf(this.matchByName ? this.store.resolveId(this._key(f, s.name, filePathOf(s.id, f))) : f.id)).length,
-          asks: list.filter((f) => this.store.askOf(this.matchByName ? this.store.resolveId(this._key(f, s.name, filePathOf(s.id, f))) : f.id)).length,
+          note: this.store.sessionNote(sArg),
+          star: this.store.sessionStar(sArg),
+          stars: list.filter((f) => this.store.starOf(this.matchByName ? this.store.resolveId(this._key(f, s.name, filePathOf(s.id, f), isDup(s.name, f))) : f.id)).length,
+          asks: list.filter((f) => this.store.askOf(this.matchByName ? this.store.resolveId(this._key(f, s.name, filePathOf(s.id, f), isDup(s.name, f))) : f.id)).length,
         });
       }),
       files,
@@ -174,6 +199,7 @@ class Library {
     this.data.tree = tree;
     this.data.updatedAt = Date.now();
     this.save();
+    if (!this.matchByName) this.store.fillSessionPaths(this.data.sessions);
     const relinked = this.matchByName ? 0 : this.relink();
     onProgress({ step: 'done', done: 1, total: 1 });
     return Object.assign(this.snapshot(), { relinked });
@@ -235,8 +261,14 @@ class Library {
   _files(ids) {
     const want = new Set(ids);
     const list = this.allFiles().filter((f) => want.has(f.id));
+    if (!this.matchByName) return list;
+    const nameCounts = this._liveNameCounts();
     // on the Google copy, write to the entry that already holds this file's themes (if any), keeping stored kDrive path
-    return this.matchByName ? list.map((f) => Object.assign({}, f, { id: this.store.resolveId(f), keepPath: true })) : list;
+    return list.map((f) => {
+      const k = (f.session || '').trim().toLowerCase() + '/' + (f.name || '').trim().toLowerCase();
+      const dupName = (nameCounts.get(k) || 0) > 1;
+      return Object.assign({}, f, { id: this.store.resolveId(Object.assign({}, f, { dupName })), keepPath: true, dupName });
+    });
   }
 
   setTheme(themeId, fileIds, on) {
@@ -261,7 +293,8 @@ class Library {
   setSessionStar(sessionId, on) {
     const s = this.data.sessions.find((x) => Number(x.id) === Number(sessionId));
     if (!s) throw new Error('This session is no longer in the library.');
-    this.store.setSessionStar({ id: s.id, name: s.name, path: s.path || '', keepPath: this.matchByName }, on);
+    const dupName = this.matchByName && this.data.sessions.filter((x) => x.name === s.name).length > 1;
+    this.store.setSessionStar({ id: s.id, name: s.name, path: s.path || '', keepPath: this.matchByName, dupName }, on);
     return this.snapshot();
   }
 

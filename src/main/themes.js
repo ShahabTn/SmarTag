@@ -230,13 +230,15 @@ class ThemeStore {
           return hit !== null ? hit : file.id;
         }
       }
-    } else if (fp.length === 2) {
+    } else if (!file.dupName && fp.length === 2) {
       const hit = ix.byTwo.get(fp.join('/'));
       if (hit !== undefined && hit !== null && !ix.deepIds.has(hit)) return hit;
     }
-    const sn = file.name ? parts((file.session || '') + '/' + file.name).join('/') : '';
-    const legacyHit = sn ? ix.bySessName.get(sn) : undefined;
-    if (legacyHit !== undefined && legacyHit !== null && !ix.deepIds.has(legacyHit)) return legacyHit;
+    if (!file.dupName) {
+      const sn = file.name ? parts((file.session || '') + '/' + file.name).join('/') : '';
+      const legacyHit = sn ? ix.bySessName.get(sn) : undefined;
+      if (legacyHit !== undefined && legacyHit !== null && !ix.deepIds.has(legacyHit)) return legacyHit;
+    }
     return file.id;
   }
 
@@ -364,7 +366,7 @@ class ThemeStore {
   }
 
   setSessionStar(sess, on) {
-    const key = this._sessionKey(sess);
+    const key = this._sessionKey(sess, { forWrite: true });
     const cur = this.data.sessions[key] || { name: sess.name || '', note: '' };
     if (!!cur.star === !!on) return false;
     cur.name = sess.name || cur.name;
@@ -384,7 +386,7 @@ class ThemeStore {
 
   // ----- notes for session folders -----
   // the stored key for this session: same id, else unique path ending, else unique legacy folder name
-  _sessionKey(sess) {
+  _sessionKey(sess, { forWrite = false } = {}) {
     const all = this.data.sessions || (this.data.sessions = {});
     if (all[sess.id]) return String(sess.id);
     const sp = parts(sess.path || '');
@@ -406,9 +408,23 @@ class ThemeStore {
         }
       }
     }
+    if ((forWrite && sess.keepPath) || sess.dupName) return String(sess.id);
     const hits = Object.keys(all).filter((k) => sess.name && all[k].name === sess.name);
     if (hits.length === 1 && (sp.length < 2 || parts((all[hits[0]] && all[hits[0]].path) || '').length < 2)) return hits[0];
     return String(sess.id);
+  }
+
+  fillSessionPaths(sessions) {
+    let n = 0;
+    for (const s of sessions || []) {
+      const x = this.data.sessions && this.data.sessions[s.id];
+      if (x && !x.path && s.path) {
+        x.path = String(s.path);
+        n++;
+      }
+    }
+    if (n) this.save();
+    return n;
   }
 
   sessionNote(sess) {
@@ -419,8 +435,9 @@ class ThemeStore {
   // sess: { id, name, path? }
   setSessionNote(sess, text) {
     text = String(text || '');
-    if ((text.trim() ? text : '') === this.sessionNote(sess)) return; // nothing changed
-    const key = this._sessionKey(sess);
+    const key = this._sessionKey(sess, { forWrite: true });
+    const prev = ((this.data.sessions || {})[key] && this.data.sessions[key].note) || '';
+    if ((text.trim() ? text : '') === prev) return; // nothing changed
     const cur = Object.assign({ name: sess.name || '', note: '' }, this.data.sessions[key] || {});
     cur.name = sess.name || cur.name;
     if (sess.path && (!sess.keepPath || !cur.path)) cur.path = String(sess.path);

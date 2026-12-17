@@ -221,4 +221,53 @@ assert.ok(toHtml(rows).includes('CISD + FVG entry'), 'HTML/PDF Databook includes
   assert.ok(spec.sections[0].rows[0][3].includes('01:57:43'), 'Word row includes links');
 }
 
+// 7. Legacy Issues A & B: pre-commit pathless session notes & tags never leak/overwrite across chapters on Google Drive
+{
+  const s9 = new ThemeStore({ file: path.join(dir, 't9.json'), backupDir: path.join(dir, 'b9') }).load();
+  s9.create('SMT', '#5b9cf5');
+  const smtId = s9.themes[0].id;
+  // Saved BEFORE path tracking existed (no path on either picture entry or session note)
+  s9.set(smtId, [{ id: 1001, name: 'lec1.mp4', session: 'videos' }], true);
+  s9.setSessionNote({ id: 701, name: 'videos' }, 'Legacy Ch1 note');
+
+  const glib2 = new Library({
+    kd: { driveId: 'g2' },
+    store: s9,
+    indexFile: path.join(dir, 'g2-idx.json'),
+    roots: [{ id: 1, name: 'My Drive', path: 'My Drive' }],
+    matchByName: true,
+  });
+  glib2.data = {
+    driveId: 'g2',
+    sessions: [
+      { id: 7001, name: 'videos', rootId: 1, path: 'My Drive/chapter 1/videos' },
+      { id: 7002, name: 'videos', rootId: 1, path: 'My Drive/chapter 2/videos' },
+    ],
+    files: {
+      7001: [{ id: 8001, name: 'lec1.mp4', sub: '', kind: 'video', size: 100 }],
+      7002: [{ id: 8002, name: 'lec1.mp4', sub: '', kind: 'video', size: 100 }],
+    },
+    updatedAt: Date.now(),
+  };
+
+  // Issue B: Duplicate live session/name skips legacy fallback so ch2 doesn't steal ch1's legacy tags
+  const snapBefore = glib2.snapshot();
+  assert.deepStrictEqual(snapBefore.files[7001][0].categories, [], 'ambiguous legacy pathless file does not guess ch1');
+  assert.deepStrictEqual(snapBefore.files[7002][0].categories, [], 'ambiguous legacy pathless file does not bleed to ch2');
+
+  // Issue A: Editing ch2 session note on Google copy creates 7002 entry and NEVER overwrites legacy 701
+  assert.strictEqual(snapBefore.sessions[0].note, '', 'ambiguous legacy session note is not guessed');
+  assert.strictEqual(snapBefore.sessions[1].note, '', 'ambiguous legacy session note does not bleed to ch2');
+  glib2.setSessionNote(7002, 'Ch2 new note');
+  assert.strictEqual(s9.data.sessions[701].note, 'Legacy Ch1 note', 'legacy Ch1 note stays untouched');
+  assert.strictEqual(s9.data.sessions[7002].note, 'Ch2 new note', 'Ch2 note saved under its own ID');
+
+  // After one kDrive refresh/load, fillSessionPaths stamps path onto 701 so Ch1 resolves cleanly on Google Drive
+  const filled = s9.fillSessionPaths([{ id: 701, name: 'videos', path: 'trading/chapter 1/videos' }]);
+  assert.strictEqual(filled, 1, 'legacy session note path filled');
+  const snapAfter = glib2.snapshot();
+  assert.strictEqual(snapAfter.sessions[0].note, 'Legacy Ch1 note', 'Ch1 legacy note now resolves cleanly by path');
+  assert.strictEqual(snapAfter.sessions[1].note, 'Ch2 new note', 'Ch2 keeps its own separate note');
+}
+
 console.log('links tests passed');
