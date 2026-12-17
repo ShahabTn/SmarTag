@@ -535,7 +535,8 @@ async function prefetchAll(firstSessionId) {
     for (const f of snap.files[sid] || []) {
       if (gen !== prefetchGen || !src) return;
       try {
-        await src.image('grid', f.id, f.modified || 0, { priority: 'idle' });
+        const imgKind = src === kd && f.kind === 'video' ? 'thumb' : 'grid';
+        await src.image(imgKind, f.id, f.modified || 0, { priority: 'idle' });
       } catch (e) {
         if (e.status === 0) return; // offline
       }
@@ -1143,10 +1144,12 @@ app.whenReady().then(() => {
       const id = parseInt(u.pathname.replace(/\//g, ''), 10);
       const v = u.searchParams.get('v') || 0;
       let img;
+      const info = lib && lib.fileInfo ? lib.fileInfo(id) : null;
+      const reqKind = kind === 'grid' && src === kd && info && info.kind === 'video' ? 'thumb' : kind;
       try {
-        img = await src.image(kind, id, v);
+        img = await src.image(reqKind, id, v);
       } catch (e) {
-        if (kind === 'grid' && src === kd) img = await kd.image('thumb', id, v); // no preview for this file: use kDrive's thumbnail
+        if (reqKind === 'grid' && src === kd) img = await kd.image('thumb', id, v); // no preview for this file: use kDrive's thumbnail
         else throw e;
       }
       return new Response(img.buffer, { headers: { 'content-type': img.type, 'cache-control': 'max-age=86400' } });

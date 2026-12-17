@@ -759,7 +759,7 @@
   }
   function footState() {
     if ((S.sync && S.sync.state === 'error') || (S.gsync && S.gsync.state === 'error')) return 'err';
-    if (S.progress || S.busy || S.queue > 0) return 'busy';
+    if (S.progress || S.busy) return 'busy';
     if ((S.sync && ['saving', 'pending', 'syncing'].indexOf(S.sync.state) >= 0) || (S.gsync && ['saving', 'pending', 'syncing'].indexOf(S.gsync.state) >= 0)) return 'wait';
     return 'ok';
   }
