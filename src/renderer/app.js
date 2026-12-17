@@ -1056,7 +1056,7 @@
         )
         .join('');
       right = chips || starChip || askChip
-        ? (subPre = `<button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><span class="hc-tri ${topicsShut() && !sel ? 'shut' : ''}">▾</span><span>${sel ? plural(sel, 'item') + ' selected:' : 'Topics'}</span></button><span class="sep">|</span>`, topicsShut() && !sel ? '' : `<div class="row topics-row"><div class="chips">${starChip}${askChip}${chips}</div></div>`)
+        ? (subPre = `<button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><svg class="hc-tri ${topicsShut() && !sel ? 'shut' : ''}" width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M1.8 3.2L5 7l3.2-3.8z"/></svg><span>${sel ? plural(sel, 'item') + ' selected:' : 'Topics'}</span></button><span class="sep">|</span>`, topicsShut() && !sel ? '' : `<div class="row topics-row"><div class="chips">${starChip}${askChip}${chips}</div></div>`)
         : '';
     } else if (S.view === 'star') {
       title = '★ Important';
