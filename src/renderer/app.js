@@ -3840,10 +3840,9 @@
         </div>`}
       </div>
       ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show themes and notes" aria-label="Show themes and notes">«</button></div>' : `<div class="v-side">
-        <div class="vside-top"><button class="btn small" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">» Hide panel</button></div>
         ${(() => {
           const open = allTagsOpen();
-          const head = `<div class="sec-head vp-top"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${isVid(f) ? '' : scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}</span></div>`;
+          const head = `<div class="sec-head vp-top"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${isVid(f) ? '' : scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}<button class="vp-hide" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">»</button></span></div>`;
           const applied = `<div class="vp-h">ON THIS ${isVid(f) ? 'VIDEO' : 'PICTURE'}</div><div class="v-applied ${tagsLocked() ? 'is-locked' : ''}">${appliedHtml || '<span class="hint">No tag yet. Type below to add one.</span>'}</div>`;
           const take = `<div class="vp-h">TAKEAWAY</div><input class="take-box" id="takeBox" type="text" data-focus="take-${f.id}" data-id="${f.id}" maxlength="240" value="${esc(takeText(f))}" placeholder="One line: what matters in this ${isVid(f) ? 'video' : 'picture'}" autocomplete="off" spellcheck="false">`;
           const add = `<div class="vp-h">ADD A TAG</div><div class="tbfind-wrap"><input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Find a tag…" aria-label="Find a tag by name or number" autocomplete="off" spellcheck="false">${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}</div>

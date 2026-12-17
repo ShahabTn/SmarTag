@@ -1669,3 +1669,43 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .settings .set-main .p-head .p-title { margin-bottom: 0; }
 
 .v-side .vside-top { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+
+/* viewer panel, one step smaller (0.38): chips 24, boxes 28, text 12, headings 11 */
+.v-side { --vp-chip: 24px; --vp-ctl: 28px; }
+.v-side .vp-h, .v-side .vp-h.vp-s { margin: 12px 0 5px; }
+.v-side .vp-h:first-of-type { margin-top: 10px; }
+.v-side .vp-h.vp-s { margin-top: 8px; }
+.v-applied, .v-side .v-themes.tb-chips { gap: 5px; }
+.v-side .v-applied .tb, .v-side .v-themes .tb { padding: 0 9px; gap: 5px; font-size: 12px; }
+.v-side .tb .k, .v-side .v-applied .tb .k, .v-side .v-themes .tb .k { font-size: 10px; line-height: 12px; padding: 0 4px; }
+.v-side .hint, .v-side .link, .v-side .link-row, .v-side .vp-h .link, .v-side .ocrbox .link, .v-side .ocrbox .hint,
+.v-side .take-box, .v-side .tbfind, .v-side .note-box, .v-side .tb, .v-side .sg-b, .v-side .keys-toggle, .v-side .vp-acts .link, .v-side .rel-n, .v-side .rel-l, .v-side .rel-none { font-size: 12px; }
+.v-side .hint { line-height: 1.35; }
+.v-side .take-box, .v-side .tbfind { padding: 0 10px; border-radius: 7px; }
+.v-side .tbfind-x { top: 4px; right: 4px; }
+.v-side .vp-top .lock-btn { width: 28px; height: 28px; border-radius: 8px; }
+.v-side .vp-top .lock-btn svg { width: 16px; height: 16px; }
+.v-side .keys-toggle { height: 26px; padding: 0 9px; gap: 5px; }
+.v-side .keys-toggle svg, .v-side .seg-b svg { width: 14px; height: 14px; }
+.v-side .vp-hide { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line2); background: transparent; color: var(--text); font-size: 14px; line-height: 1; cursor: pointer; padding: 0; }
+.v-side .vp-hide:hover { border-color: var(--accent); color: var(--accent); }
+.v-side .sg-b, .v-side .sg-x { height: var(--vp-chip); }
+.v-side .sg-b { padding: 0 9px; }
+.v-side .sg-x { width: 24px; font-size: 13px; }
+.vp-all { margin: 10px 0 6px; padding-top: 8px; }
+.v-side .vp-acts { gap: 10px; }
+.v-side .note-box { min-height: 84px; font-size: 12px; padding: 7px 10px; }
+.rel-img { width: 48px; height: 34px; }
+.rel-go { gap: 8px; padding: 4px 6px 4px 4px; }
+.v-side .vp-top { margin: 0; }
+.v-side .v-themes.tb-cols { gap: 5px; }
+
+/* themes page, one step compacter: 4 columns, 28 px rows, 12 px text */
+.tgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+@media (max-width: 1500px) { .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tgrid .tcard { min-height: 28px; font-size: 12px; padding: 0 6px 0 4px; }
+.tgrid .tc-top { min-height: 26px; gap: 3px; }
+.tgrid .tc-top .dotbtn { width: 22px; height: 22px; }
+.tgrid .tc-top .dotbtn span { width: 9px; height: 9px; }
+.tgrid .tc-top input.rename { height: 24px; font-size: 12px; }
