@@ -1593,6 +1593,8 @@ html[data-look="paper"] {
 .vt-strip .vt-card.skip span { max-width: 100%; font-variant-numeric: tabular-nums; }
 .vt-strip.vt-icons .vt-card.skip { width: 26px; min-width: 26px; height: 36px; gap: 1px; font-size: 9px; border-radius: 6px; }
 .vt-strip.vt-icons .vt-card.skip i { font-size: 10px; }
+.vt-skip-tip { position: fixed; z-index: 96; transform: translate(-50%, -100%); background: #191b22; border: 1px solid var(--accent); color: var(--text); border-radius: 7px; padding: 4px 10px; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,.6); opacity: 0; transition: opacity .08s; }
+.vt-skip-tip.on { opacity: 1; }
 
 /* Option C: Pinned Chart in Right Video Studio Inspector (parallel to video) */
 .vi-pin-chart { flex: none; margin: 8px 10px 2px; border: 1px solid rgba(167,139,250,.65); border-radius: 9px; background: #0a0b0e; overflow: hidden; display: flex; flex-direction: column; }

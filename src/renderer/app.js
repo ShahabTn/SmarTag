@@ -3521,7 +3521,7 @@
       stripItems.push({
         t: z.start,
         ord: 1,
-        html: `<button class="vt-card skip ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" title="✂ ${fmtTime(z.start)}–${fmtTime(z.end)} · ${esc(z.label || 'Off-topic')}"><i>✂</i><span>${durLbl}</span></button>`,
+        html: `<button class="vt-card skip ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" data-tip="✂ ${fmtTime(z.start)}–${fmtTime(z.end)}${z.label ? ' · ' + esc(z.label) : ''}"><i>✂</i><span>${durLbl}</span></button>`,
       });
     });
 
@@ -4613,6 +4613,28 @@
       toast('Note not saved: ' + err.message, true);
     }
   }
+
+  // Instant floating tooltip for compact Study Strip skip dividers (never clipped by scroll)
+  let skipTipEl = null;
+  document.addEventListener('mouseover', (e) => {
+    const btn = e.target && e.target.closest && e.target.closest('.vt-card.skip[data-tip]');
+    if (!btn) return;
+    if (!skipTipEl) {
+      skipTipEl = document.createElement('div');
+      skipTipEl.className = 'vt-skip-tip';
+      document.body.appendChild(skipTipEl);
+    }
+    const r = btn.getBoundingClientRect();
+    skipTipEl.textContent = btn.dataset.tip;
+    skipTipEl.style.left = Math.max(12, Math.min(window.innerWidth - 12, r.left + r.width / 2)) + 'px';
+    skipTipEl.style.top = (r.top - 8) + 'px';
+    skipTipEl.classList.add('on');
+  });
+  document.addEventListener('mouseout', (e) => {
+    const btn = e.target && e.target.closest && e.target.closest('.vt-card.skip[data-tip]');
+    if (btn && skipTipEl && (!e.relatedTarget || !btn.contains(e.relatedTarget))) skipTipEl.classList.remove('on');
+  });
+  document.addEventListener('click', () => { if (skipTipEl) skipTipEl.classList.remove('on'); });
 
   // right-click a session in the left column: its note; right-click a picture in Link Picker: maximize preview
   document.addEventListener('contextmenu', (e) => {
