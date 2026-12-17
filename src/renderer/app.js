@@ -60,6 +60,7 @@
     stripMode: 'near', // 'near' (5-chart window around playhead) | 'all'
     stripOffset: 0, // manual left/right step offset from playhead anchor in Near Now mode
     studioEdit: false, // ✎ edit mode in Video Studio: shows × unlink (no confirm) & inline Jump-Note rename
+    seekMarks: (() => { try { return localStorage.getItem('smartag.seekMarks') !== '0'; } catch { return true; } })(), // show thin vertical lines on video seekbar
     stripIcons: false, // true = compact 54x34 picture icons in Study Strip
     chartFilter: { cat: null, q: '' }, // filter for Video Studio Charts tab & Grid Gallery
     skipMode: true, // Focus mode: auto-skip non-trading Skip Zones
@@ -3149,7 +3150,7 @@
     const dur = p.duration;
     const abKey = `${S.abLoop.a ?? ''}:${S.abLoop.b ?? ''}`;
     const linksKey = (entry && entry.f.links ? entry.f.links : []).map((l) => l.to + ':' + (l.label || '')).join(',');
-    const key = `${vid}|${Math.round(dur)}|${note}|${abKey}|${S.skipMode ? 1 : 0}|${linksKey}`;
+    const key = `${vid}|${Math.round(dur)}|${note}|${abKey}|${S.skipMode ? 1 : 0}|${S.seekMarks ? 1 : 0}|${linksKey}`;
     if (key === lastSeekOverlayKey) return;
     lastSeekOverlayKey = key;
 
@@ -3168,34 +3169,36 @@
       const lb = S.abLoop.b !== null && S.abLoop.b > S.abLoop.a ? Math.max(0, Math.min(100, (S.abLoop.b / dur) * 100)) : la;
       html += `<span class="vs-loop" style="left:${la.toFixed(2)}%;width:${Math.max(0.6, lb - la).toFixed(2)}%" title="A–B Loop"></span>`;
     }
-    for (const m of marks) {
-      const pos = Math.max(0, Math.min(100, (m.t / dur) * 100));
-      html += `<span class="vs-tick note" data-kind="note" data-time="${esc(m.label)}" data-title="${esc(m.text || 'Bookmark')}" style="left:${pos.toFixed(2)}%"></span>`;
-    }
-    const chartPts = [];
-    for (const l of (entry && entry.f.links ? entry.f.links : [])) {
-      const en = byId.get(l.to);
-      if (!en || isVid(en.f)) continue;
-      const parsed = window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null;
-      if (!parsed) continue;
-      const pos = Math.max(0, Math.min(100, (parsed.t / dur) * 100));
-      chartPts.push({ pos, t: parsed.t, timeLabel: parsed.timeLabel, f: en.f });
-    }
-    chartPts.sort((a, b) => a.t - b.t);
-    const clusters = [];
-    for (const pt of chartPts) {
-      const prev = clusters[clusters.length - 1];
-      if (prev && Math.abs(pt.pos - prev.pos) < 0.35) {
-        prev.items.push(pt);
-      } else {
-        clusters.push({ pos: pt.pos, t: pt.t, items: [pt] });
+    if (S.seekMarks) {
+      for (const m of marks) {
+        const pos = Math.max(0, Math.min(100, (m.t / dur) * 100));
+        html += `<span class="vs-tick note" data-kind="note" data-time="${esc(m.label)}" data-title="${esc(m.text || 'Bookmark')}" style="left:${pos.toFixed(2)}%"></span>`;
       }
-    }
-    for (const cl of clusters) {
-      const first = cl.items[0];
-      const cnt = cl.items.length;
-      const title = cnt > 1 ? `${first.f.take || first.f.name} (+${cnt - 1} more)` : (first.f.take || first.f.name);
-      html += `<span class="vs-tick chart ${cnt > 1 ? 'cluster' : ''}" data-kind="chart" data-cid="${first.f.id}" data-cmod="${encodeURIComponent(first.f.modified || 0)}" data-cnt="${cnt}" data-time="${esc(first.timeLabel)}" data-title="${esc(title)}" style="left:${cl.pos.toFixed(2)}%"></span>`;
+      const chartPts = [];
+      for (const l of (entry && entry.f.links ? entry.f.links : [])) {
+        const en = byId.get(l.to);
+        if (!en || isVid(en.f)) continue;
+        const parsed = window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null;
+        if (!parsed) continue;
+        const pos = Math.max(0, Math.min(100, (parsed.t / dur) * 100));
+        chartPts.push({ pos, t: parsed.t, timeLabel: parsed.timeLabel, f: en.f });
+      }
+      chartPts.sort((a, b) => a.t - b.t);
+      const clusters = [];
+      for (const pt of chartPts) {
+        const prev = clusters[clusters.length - 1];
+        if (prev && Math.abs(pt.pos - prev.pos) < 0.35) {
+          prev.items.push(pt);
+        } else {
+          clusters.push({ pos: pt.pos, t: pt.t, items: [pt] });
+        }
+      }
+      for (const cl of clusters) {
+        const first = cl.items[0];
+        const cnt = cl.items.length;
+        const title = cnt > 1 ? `${first.f.take || first.f.name} (+${cnt - 1} more)` : (first.f.take || first.f.name);
+        html += `<span class="vs-tick chart ${cnt > 1 ? 'cluster' : ''}" data-kind="chart" data-cid="${first.f.id}" data-cmod="${encodeURIComponent(first.f.modified || 0)}" data-cnt="${cnt}" data-time="${esc(first.timeLabel)}" data-title="${esc(title)}" style="left:${cl.pos.toFixed(2)}%"></span>`;
+      }
     }
     box.innerHTML = html;
   }
@@ -3702,6 +3705,7 @@
           <span class="vt-now" id="vtPlayTime">${fmtTime(curT)}</span>
           <span class="vt-stat">${plural(marks.length, 'jump-note')} · ${plural(mergedSkips.length, 'skip zone')}${linkedList.length ? ` · ${plural(linkedList.length, 'chart')}` : ''}</span>
           <span class="spacer"></span>
+          <button class="vt-pill vt-edit-btn vt-marks-btn ${S.seekMarks ? 'on' : ''}" data-action="seek-marks-toggle" title="${S.seekMarks ? 'Hide vertical markers on seekbar' : 'Show vertical markers on seekbar'}" aria-pressed="${S.seekMarks}"><svg width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><line x1="1" y1="6" x2="13" y2="6" opacity=".45"/><line x1="4" y1="2.5" x2="4" y2="9.5"/><line x1="7.5" y1="2" x2="7.5" y2="10"/><line x1="10.5" y1="3" x2="10.5" y2="9"/></svg></button>
           <button class="vt-pill vt-edit-btn ${S.studioEdit ? 'on' : ''}" data-action="studio-edit-toggle" title="${S.studioEdit ? 'Done editing (hide × and lock Jump-Note names)' : 'Edit mode: rename Jump-Notes & quick-remove linked charts (no confirmation)'}" aria-pressed="${S.studioEdit}">✎</button>
           ${linkedList.length > 0 ? `<div class="vt-seg vt-arrows" role="group" aria-label="Scroll linked charts"><button class="vt-seg-b" data-action="strip-step" data-dir="-1" title="Previous charts">‹</button><button class="vt-seg-b" data-action="strip-step" data-dir="1" title="Next charts">›</button></div>` : ''}
           ${linkedList.length > 6 ? `<div class="vt-seg" role="group" aria-label="Study strip range"><button class="vt-seg-b ${S.stripMode === 'near' ? 'on' : ''}" data-action="strip-mode-set" data-mode="near" title="Show 5 charts nearest to current playhead">Near Now</button><button class="vt-seg-b ${S.stripMode === 'all' ? 'on' : ''}" data-action="strip-mode-set" data-mode="all" title="Show all ${linkedList.length} linked charts as compact icons">All (${linkedList.length})</button></div>` : ''}
@@ -6919,6 +6923,13 @@
       case 'chart-peek-jump':
         S.chartPeek = null;
         return jumpToFile(id);
+      case 'seek-marks-toggle':
+        S.seekMarks = !S.seekMarks;
+        try { localStorage.setItem('smartag.seekMarks', S.seekMarks ? '1' : '0'); } catch {}
+        lastSeekOverlayKey = '';
+        hideSeekPop();
+        syncSeekOverlay(document.getElementById('player'));
+        return render();
       case 'studio-edit-toggle':
         S.studioEdit = !S.studioEdit;
         return render();

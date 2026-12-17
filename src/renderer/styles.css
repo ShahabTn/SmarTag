@@ -1600,6 +1600,7 @@ html[data-look="paper"] {
 
 /* ✎ Studio Edit Mode (inline Jump-Note rename & quick unlink) */
 .vt-edit-btn { padding: 2px 8px; font-size: 12px; }
+.vt-marks-btn { display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 7px; }
 .vi-jump-row.edit { display: flex; align-items: center; gap: 6px; padding: 3px 6px; }
 .vi-jtime-btn { border: 0; background: transparent; color: var(--accent); font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; padding: 2px 3px; flex: none; }
 .vi-jtime-btn:hover { text-decoration: underline; }
