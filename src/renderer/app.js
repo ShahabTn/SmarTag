@@ -863,10 +863,9 @@
       ${themesFolded() ? '' : `<div class="side-fixed"><div class="sec">${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}</div></div>`}
       <div class="side-foot">
         <div class="foot-msg ${footAlert() ? 'on' : ''}" id="footMsg">${footAlert() ? esc(footAlert()) : ''}</div>
-        ${S.toolsOpen ? `<div class="tools-pop" role="dialog" aria-label="Lock, theme layout and new themes"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap;margin-left:auto">${layoutSwitch(true)}<button class="link" data-action="open-manage">+ New / Edit</button></span></div>` : ''}
         <div class="foot-row one">
           <button class="fbtn notes-fbtn ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All your notes (videos and pictures)" aria-label="All notes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>${noteCount() ? `<span class="fb-n">${noteCount() > 99 ? '99+' : noteCount()}</span>` : ''}</button>
-          <button class="fbtn tools-btn ${S.toolsOpen ? 'on' : ''}" data-action="toggle-tools" aria-expanded="${!!S.toolsOpen}" title="${tagsLocked() ? 'Tags are LOCKED — ' : ''}Lock, theme layout, new / edit themes" aria-label="Lock, theme layout, new and edit themes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l9 9a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg>${tagsLocked() ? '<span class="tools-lock" aria-hidden="true">🔒</span>' : ''}</button>
+          <button class="fbtn tools-btn ${S.view === 'manage' ? 'on' : ''}" data-action="toggle-manage" aria-pressed="${S.view === 'manage'}" title="${S.view === 'manage' ? 'Back from New / Edit tags' : 'New / Edit tags'}" aria-label="New and edit tags"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l9 9a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg></button>
           <button class="fbtn wide ${themesFolded() ? 'on' : ''}" data-action="fold-themes" title="${themesFolded() ? 'Show the themes again' : 'Fold the themes away'}" aria-label="Fold the themes away" aria-pressed="${themesFolded()}">${foldSvg()}</button>
           <button class="fbtn" data-action="refresh" ${S.progress ? 'disabled' : ''} title="Refresh — check kDrive for new sessions and pictures" aria-label="Refresh"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
           <button class="fbtn ${S.view === 'settings' ? 'on' : ''}" data-action="open-settings" title="Settings" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -5894,6 +5893,19 @@
         render();
         { const b = document.getElementById('tbFind'); if (b) b.focus(); }
         return;
+      case 'toggle-manage': {
+        if (S.view === 'manage') {
+          const prev = S.beforeManage || { view: 'home', extra: {} };
+          S.beforeManage = null;
+          return openView(prev.view, prev.extra);
+        }
+        S.beforeManage = {
+          view: S.view,
+          extra: { sid: S.sid, tids: (S.tids || []).slice(), q: S.q, onlyStar: S.onlyStar, onlyAsk: S.onlyAsk },
+        };
+        const used = new Set(cats().map((c) => (c.color || '').toLowerCase()));
+        return openView('manage', { formError: '', newColor: PALETTE.find((c) => !used.has(c)) || S.newColor });
+      }
       case 'toggle-tools':
         S.toolsOpen = !S.toolsOpen;
         return render();
