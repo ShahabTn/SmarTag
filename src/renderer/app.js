@@ -4,7 +4,11 @@
 
   const api = window.api;
   const root = document.getElementById('root');
-  const PALETTE = ['#5b9cf5', '#f5b942', '#5fd17a', '#c58af9', '#f2766b', '#4fc6c9', '#c3cad6', '#f78fc4', '#a3d65c', '#ff9f5a', '#e5534b', '#56c8f0', '#8b8ff7', '#c8a27a', '#e36fe0']; // 15 theme colours
+  const PALETTE = [
+    '#5b9cf5', '#f5b942', '#5fd17a', '#c58af9', '#f2766b', '#4fc6c9', '#c3cad6', '#f78fc4',
+    '#a3d65c', '#ff9f5a', '#e5534b', '#56c8f0', '#8b8ff7', '#c8a27a', '#e36fe0', '#2dd4bf',
+    '#fb7185', '#facc15', '#34d399', '#a78bfa', '#38bdf8', '#fb923c', '#94a3b8', '#d9f99d',
+  ]; // 24 theme colours
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   const S = {
@@ -2093,7 +2097,12 @@
   function renderManage() {
     const pal = activePalette();
     const sw = swatches(pal, S.newColor, 'new-color');
-    const cards = cats()
+    const all = cats();
+    const q = (S.mgFind || '').trim().toLowerCase();
+    const shown = q
+      ? all.filter((c) => c.name.toLowerCase().includes(q) || (c.words || []).some((w) => String(w).toLowerCase().includes(q)))
+      : all;
+    const cards = shown
       .map((c) => {
         const confirming = S.confirmDel === c.id;
         const vis = isVisible(c);
@@ -2119,8 +2128,14 @@
     return `
     <div class="mg">
       <div class="mg-list">
-        <div class="sec-head" style="padding:0"><span>YOUR THEMES · ${cats().length} · click the dot to change colour · type to rename</span></div>
-        ${cards ? `<div class="tgrid">${cards}</div>` : '<div class="hint">No themes yet.</div>'}
+        <div class="sec-head mg-head" style="padding:0">
+          <span>YOUR THEMES · ${q ? `${shown.length} / ${all.length}` : all.length} · click the dot to change colour · type to rename</span>
+          <div class="mg-search">
+            <input id="mgFind" data-focus="mgFind" value="${esc(S.mgFind || '')}" placeholder="Search tags…" autocomplete="off" aria-label="Search tags">
+            ${S.mgFind ? '<button class="mg-search-x" data-action="mgfind-clear" title="Clear search" aria-label="Clear search">×</button>' : ''}
+          </div>
+        </div>
+        ${cards ? `<div class="tgrid">${cards}</div>` : `<div class="hint">${q ? `No tags match “${esc(S.mgFind)}”.` : 'No themes yet.'}</div>`}
         <div class="hint">The eye (shown when you point at a theme) hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>
       </div>
       <aside class="mg-side">
@@ -5763,6 +5778,10 @@
       S.tbFind = e.target.value;
       return render();
     }
+    if (e.target && e.target.id === 'mgFind') {
+      S.mgFind = e.target.value;
+      return render();
+    }
     if (e.target && e.target.id === 'skipFrom') { S.skipDraft.from = e.target.value; return; }
     if (e.target && e.target.id === 'skipTo') { S.skipDraft.to = e.target.value; return; }
     if (e.target && e.target.id === 'skipLabel') { S.skipDraft.label = e.target.value; return; }
@@ -5927,6 +5946,11 @@
         }
         applyLook();
         return render();
+      case 'mgfind-clear':
+        S.mgFind = '';
+        render();
+        { const b = document.getElementById('mgFind'); if (b) b.focus(); }
+        return;
       case 'tbfind-clear':
         S.tbFind = '';
         render();
