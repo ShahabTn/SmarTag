@@ -1667,3 +1667,5 @@ html[data-look="paper"] {
 html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .settings .set-main .p-head { margin-bottom: 4px; }
 .settings .set-main .p-head .p-title { margin-bottom: 0; }
+
+.v-side .vside-top { display: flex; justify-content: flex-end; margin: 0 0 8px; }

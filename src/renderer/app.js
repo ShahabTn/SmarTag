@@ -1534,6 +1534,7 @@
         <button class="seg-b ${tilesOn ? 'on' : ''}" data-action="${tilesOn ? '' : 'home-tiles'}" aria-pressed="${tilesOn}" aria-label="Show sessions"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
         <button class="seg-b ${tilesOn ? '' : 'on'}" data-action="${tilesOn ? 'home-tiles' : ''}" aria-pressed="${!tilesOn}" aria-label="Plain page"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
       </div>` + (last ? `<button class="btn primary" data-action="open-session" data-id="${last.id}">▶ Continue: ${esc(last.name)}</button>` : '') +
+      lastPicBtn() +
       (S.back && S.back.view ? `<button class="btn" data-action="go-back">← Back</button>` : '');
     const rightBox = `<div class="home-right">${right}</div>`;
     const sub = `${plural(S.snap.sessions.length, 'session')} · ${plural(items, 'item')} · ${tagged} tagged · ${plural(noteCount(), 'note')}`;
@@ -3775,6 +3776,18 @@
     </div>`;
   }
 
+  // "where I stopped" for pictures: the last picture opened in the viewer
+  function lastPicBtn() {
+    let lp = null;
+    try { lp = JSON.parse(localStorage.getItem('lastPic') || 'null'); } catch (_) {}
+    const en = lp && byId.get(lp.id);
+    if (!en || isVid(en.f)) return '';
+    const fs = S.snap.files[en.sid] || [];
+    const n = fs.findIndex((x) => x.id === lp.id) + 1;
+    const ss = session(en.sid);
+    return `<button class="btn" data-action="open-last-pic" data-id="${esc(lp.id)}" title="Open the last picture you looked at"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/></svg>Last picture: ${esc(ss ? ss.name : '')}${n ? ' · pic ' + n : ''}</button>`;
+  }
+
   function renderViewer() {
     const v = S.viewer;
     setTimeout(() => preloadAround(v), 300);
@@ -3784,6 +3797,7 @@
     const f = e.f;
     const s = session(e.sid);
     if (isVid(f)) return renderVideoStudio(v, f, s);
+    try { localStorage.setItem('lastPic', JSON.stringify({ id, sid: e.sid })); } catch (_) {}
     const tbBtn = ({ c, n }, big) => {
       const on = f.categories.indexOf(c.id) >= 0;
       const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${inkOf(c.color)};border:1px solid ${c.color}66`;
@@ -3826,6 +3840,7 @@
         </div>`}
       </div>
       ${vsideHidden() ? '<div class="vside-rail"><button class="rail-btn" data-action="toggle-vside" title="Show themes and notes" aria-label="Show themes and notes">«</button></div>' : `<div class="v-side">
+        <div class="vside-top"><button class="btn small" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">» Hide panel</button></div>
         ${(() => {
           const open = allTagsOpen();
           const head = `<div class="sec-head vp-top"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${isVid(f) ? '' : scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}</span></div>`;
@@ -3841,7 +3856,6 @@
         <div id="marks">${renderMarks(f)}</div>`;
           return head + applied + take + add + (isVid(f) ? '' : ocrBlock(f)) + relatedHtml(f) + notes;
         })()}
-        <div class="vside-foot"><button class="btn small" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">» Hide panel</button></div>
       </div>`}
     </div>`;
   }
@@ -6640,6 +6654,16 @@
         const en = byId.get(id);
         if (!en) return;
         const ids = (S.snap.files[en.sid] || []).map((x) => x.id);
+        S.zoom = { s: 1, x: 0, y: 0 };
+        S.mini = null;
+        S.viewer = { ids, i: Math.max(0, ids.indexOf(id)) };
+        return render();
+      }
+      case 'open-last-pic': {
+        const en = byId.get(id);
+        if (!en) return;
+        const ids = (S.snap.files[en.sid] || []).map((x) => x.id);
+        S.sid = en.sid;
         S.zoom = { s: 1, x: 0, y: 0 };
         S.mini = null;
         S.viewer = { ids, i: Math.max(0, ids.indexOf(id)) };
