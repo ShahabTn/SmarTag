@@ -1331,6 +1331,7 @@
     ['Video', [
       ['Space · Click', 'Play / pause'],
       ['← →', '10 seconds back / forward'],
+      ['Shift + ← →', '20 seconds back / forward'],
       ['↑ ↓', 'Volume up / down'],
       [',  .', 'Step back / forward 1 frame (when paused)'],
       ['X', 'Mark Skip Zone start / end (auto-skips non-trading talk)'],
@@ -3184,7 +3185,7 @@
   function vbarHtml(f) {
     const abOn = S.abLoop.a !== null;
     const abText = S.abLoop.b !== null ? `A–B ${fmtTime(S.abLoop.a)}–${fmtTime(S.abLoop.b)} ×` : S.abLoop.a !== null ? `A ${fmtTime(S.abLoop.a)}–… ×` : '';
-    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><button class="vb vb-sm" data-action="vid-jump-back" title="Back 10s (←)">↺10</button><button class="vb vb-sm" data-action="vid-jump-fwd" title="Forward 10s (→)">10↻</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
+    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><button class="vb vb-sm" data-action="vid-jump-back20" title="Back 20s (Shift+←)">↺20</button><button class="vb vb-sm" data-action="vid-jump-back" title="Back 10s (←)">↺10</button><button class="vb vb-sm" data-action="vid-jump-fwd" title="Forward 10s (→)">10↻</button><button class="vb vb-sm" data-action="vid-jump-fwd20" title="Forward 20s (Shift+→)">20↻</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
   }
   function syncActiveJumpNote(p) {
     const t = p.currentTime || 0;
@@ -5061,9 +5062,11 @@
     if (S.viewer) {
       const v = S.viewer;
       const player = document.querySelector('#vidslot #player');
-      if (player && !e.shiftKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      if (player && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
         e.preventDefault();
-        player.currentTime = Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? 10 : -10));
+        const step = e.shiftKey ? 20 : 10;
+        const d = player.duration || Infinity;
+        player.currentTime = Math.min(d, Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? step : -step)));
         return;
       }
       if (player && e.shiftKey && /^Digit[023]$/.test(e.code)) {
@@ -5346,15 +5349,16 @@
     'keydown',
     (e) => {
       const player = S.viewer && document.querySelector('#vidslot #player');
-      if (!player || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (!player || e.metaKey || e.ctrlKey || e.altKey) return;
       const tg = e.target;
       if (tg && (/^(TEXTAREA|SELECT)$/.test(tg.tagName) || (tg.tagName === 'INPUT' && tg.type !== 'range'))) return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         e.stopImmediatePropagation();
+        const step = e.shiftKey ? 20 : 10;
         const d = player.duration || Infinity;
-        player.currentTime = Math.min(d, Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? 10 : -10)));
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        player.currentTime = Math.min(d, Math.max(0, player.currentTime + (e.key === 'ArrowRight' ? step : -step)));
+      } else if (!e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         const up = e.key === 'ArrowUp';
@@ -6289,6 +6293,11 @@
         setVidTimelineOpen(!vidTimelineOpen());
         return render();
       }
+      case 'vid-jump-back20': {
+        const pl = document.querySelector('#vidslot #player');
+        if (pl) { pl.currentTime = Math.max(0, pl.currentTime - 20); syncVbar(); }
+        return;
+      }
       case 'vid-jump-back': {
         const pl = document.querySelector('#vidslot #player');
         if (pl) { pl.currentTime = Math.max(0, pl.currentTime - 10); syncVbar(); }
@@ -6297,6 +6306,11 @@
       case 'vid-jump-fwd': {
         const pl = document.querySelector('#vidslot #player');
         if (pl) { pl.currentTime = Math.min(pl.duration || Infinity, pl.currentTime + 10); syncVbar(); }
+        return;
+      }
+      case 'vid-jump-fwd20': {
+        const pl = document.querySelector('#vidslot #player');
+        if (pl) { pl.currentTime = Math.min(pl.duration || Infinity, pl.currentTime + 20); syncVbar(); }
         return;
       }
       case 'vid-toggle-star': {
