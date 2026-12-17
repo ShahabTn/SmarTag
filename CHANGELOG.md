@@ -1,5 +1,9 @@
 # SmarTag — changes
 
+## 0.37.3
+
+- Session boxes: the outer frame is light grey (#6E727A) instead of white.
+
 ## 0.37.2
 
 - Session boxes on the start page: white outer frame in the dark look.
