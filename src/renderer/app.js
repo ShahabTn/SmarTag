@@ -59,6 +59,7 @@
     chartPin: null, // { id } chart pinned in right Video Studio Inspector parallel to video
     stripMode: 'near', // 'near' (5-chart window around playhead) | 'all'
     stripOffset: 0, // manual left/right step offset from playhead anchor in Near Now mode
+    studioEdit: false, // ✎ edit mode in Video Studio: shows × unlink (no confirm) & inline Jump-Note rename
     stripIcons: false, // true = compact 54x34 picture icons in Study Strip
     chartFilter: { cat: null, q: '' }, // filter for Video Studio Charts tab & Grid Gallery
     skipMode: true, // Focus mode: auto-skip non-trading Skip Zones
@@ -3351,8 +3352,12 @@
 
     const jumpListHtml = marks.length
       ? `<div class="vi-jump-list">${marks.map((m, idx) => {
-          if (S.confirmMark && S.confirmMark.id === f.id && S.confirmMark.line === m.line) {
-            return `<div class="mark-row confirm"><span class="mark-q">Delete <b>${esc(m.label)}</b>?</span><button class="btn small danger" data-action="del-mark-yes" data-line="${m.line}">Yes</button><button class="btn small" data-action="del-mark-no">No</button></div>`;
+          if (S.studioEdit) {
+            return `<div class="vi-jump-row edit ${idx === activeMarkIdx ? 'active' : ''}" data-t="${m.t}">
+              <button class="vi-jtime-btn" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}">${esc(m.label)}</button>
+              <input class="vi-jedit" type="text" data-fid="${f.id}" data-line="${m.line}" value="${esc(m.text || '')}" placeholder="Bookmark…" autocomplete="off">
+              <button class="vi-jdel on" data-action="del-mark-yes" data-line="${m.line}" title="Delete jump-note" aria-label="Delete jump-note">×</button>
+            </div>`;
           }
           return `<div class="vi-jump-row ${idx === activeMarkIdx ? 'active' : ''}" data-t="${m.t}">
             <button class="vi-jump-go" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}">
@@ -3360,7 +3365,6 @@
               <span class="vi-jtime">${esc(m.label)}</span>
               <span class="vi-jtxt">${esc(m.text || 'Bookmark')}</span>
             </button>
-            <button class="vi-jdel" data-action="del-mark" data-line="${m.line}" title="Delete line" aria-label="Delete line">×</button>
           </div>`;
         }).join('')}</div>`
       : `<div class="vi-empty">No jump-notes yet. Type below or press <b>N</b> while watching.</div>`;
@@ -3530,7 +3534,7 @@
           <button class="vt-lc-half vpin" data-action="chart-pin" data-id="${cf.id}" title="Pin in right panel parallel to video"><b>◫</b><span>Side</span></button>` : `<button class="vt-lc-half vfull full-top" data-action="link-go" data-id="${cf.id}" title="Full Peek: ${esc(cf.take || cf.name)}"><b>⛶</b><span>Full</span></button>
           <button class="vt-lc-half vpin full-bot" data-action="chart-pin" data-id="${cf.id}" title="Pin in right panel parallel to video"><b>◫</b><span>Side</span></button>`}
         </div>
-        <button class="vt-lc-x" data-action="link-del" data-id="${cf.id}" title="Unlink" aria-label="Unlink">×</button>
+        ${S.studioEdit ? `<button class="vt-lc-x" data-action="link-del" data-id="${cf.id}" title="Unlink immediately" aria-label="Unlink">×</button>` : ''}
       </div>`;
     }).join('');
 
@@ -3657,6 +3661,7 @@
           <span class="vt-now" id="vtPlayTime">${fmtTime(curT)}</span>
           <span class="vt-stat">${plural(marks.length, 'jump-note')} · ${plural(mergedSkips.length, 'skip zone')}${linkedList.length ? ` · ${plural(linkedList.length, 'chart')}` : ''}</span>
           <span class="spacer"></span>
+          <button class="vt-pill vt-edit-btn ${S.studioEdit ? 'on' : ''}" data-action="studio-edit-toggle" title="${S.studioEdit ? 'Done editing (hide × and lock Jump-Note names)' : 'Edit mode: rename Jump-Notes & quick-remove linked charts (no confirmation)'}" aria-pressed="${S.studioEdit}">✎</button>
           ${linkedList.length > 0 ? `<div class="vt-seg vt-arrows" role="group" aria-label="Scroll linked charts"><button class="vt-seg-b" data-action="strip-step" data-dir="-1" title="Previous charts">‹</button><button class="vt-seg-b" data-action="strip-step" data-dir="1" title="Next charts">›</button></div>` : ''}
           ${linkedList.length > 6 ? `<div class="vt-seg" role="group" aria-label="Study strip range"><button class="vt-seg-b ${S.stripMode === 'near' ? 'on' : ''}" data-action="strip-mode-set" data-mode="near" title="Show 5 charts nearest to current playhead">Near Now</button><button class="vt-seg-b ${S.stripMode === 'all' ? 'on' : ''}" data-action="strip-mode-set" data-mode="all" title="Show all ${linkedList.length} linked charts as compact icons">All (${linkedList.length})</button></div>` : ''}
           ${linkedList.length ? `<button class="vt-pill" data-action="chart-grid-open" title="Browse all linked charts in a grid">⊞ Grid (${linkedList.length})</button>` : ''}
@@ -5023,6 +5028,21 @@
         if (e.key === 'Escape') t.blur();
         return;
       }
+      if (t.classList.contains('vi-jedit')) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          renameJumpMark(Number(t.dataset.fid), Number(t.dataset.line), t.value);
+          t.blur();
+          render();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          t.blur();
+          render();
+        }
+        return;
+      }
       if (t.id === 'takeBox') {
         if (e.key === 'Escape' || e.key === 'Enter') {
           e.preventDefault();
@@ -5297,12 +5317,28 @@
     toast(on ? 'Marked watched ✓' : 'Unmarked watched');
   }
 
+  function renameJumpMark(fid, lineIdx, newText) {
+    const entry = byId.get(fid);
+    if (!entry) return;
+    const lines = noteText(entry.f).split('\n');
+    const raw = lines[lineIdx];
+    if (raw === undefined) return;
+    const m = raw.match(/^(\s*(?:\d{1,2}:)?\d{1,2}:\d{2})(.*)$/);
+    if (!m) return;
+    const clean = String(newText || '').replace(/\r?\n/g, ' ').trim();
+    const next = clean ? `${m[1]} ${clean}` : m[1];
+    if (next === raw) return;
+    lines[lineIdx] = next;
+    updateVideoNote(fid, lines.join('\n'));
+  }
+
   function openViewer(id) {
     S.zoom = { s: 1, x: 0, y: 0 };
     S.chartPeek = null;
     S.chartGrid = false;
     S.chartPin = null;
     S.stripOffset = 0;
+    S.studioEdit = false;
     S.chartFilter = { cat: null, q: '' };
     S.skipStart = null;
     S.skipIgnoreEnd = null;
@@ -5421,7 +5457,12 @@
       syncVbar();
     }
   });
-  document.addEventListener('change', (e) => { if (e.target && e.target.id === 'vseek') e.target.blur(); });
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'vseek') e.target.blur();
+    if (e.target && e.target.classList && e.target.classList.contains('vi-jedit')) {
+      renameJumpMark(Number(e.target.dataset.fid), Number(e.target.dataset.line), e.target.value);
+    }
+  });
   document.addEventListener('click', async (e) => {
     const zb = e.target.closest && e.target.closest('#zoombox');
     const vp = zb && document.getElementById('player');
@@ -6666,6 +6707,9 @@
       case 'chart-peek-jump':
         S.chartPeek = null;
         return jumpToFile(id);
+      case 'studio-edit-toggle':
+        S.studioEdit = !S.studioEdit;
+        return render();
       case 'strip-mode-set':
         S.stripMode = el.dataset.mode === 'all' ? 'all' : 'near';
         S.stripOffset = 0;
@@ -6733,19 +6777,24 @@
       case 'link-del': {
         const curId = S.viewer && S.viewer.ids[S.viewer.i];
         if (!curId) return;
+        const doRemove = async () => {
+          S.snap = await api.removeLink(curId, id);
+          reindex();
+          if (S.chartPin && S.chartPin.id === id) S.chartPin = null;
+          if (S.chartPeek && S.chartPeek.id === id) S.chartPeek = null;
+          render();
+        };
+        if (S.studioEdit) {
+          try { await doRemove(); } catch (err) { toast('Not removed: ' + err.message, true); }
+          return;
+        }
         const target = byId.get(id);
         S.ask = {
           title: 'Unlink this chart?',
           body: `Remove the link to <b>${esc(target ? target.f.name : 'this item')}</b>? The file itself will not be deleted.`,
           yes: 'Unlink',
           danger: true,
-          run: async () => {
-            S.snap = await api.removeLink(curId, id);
-            reindex();
-            if (S.chartPin && S.chartPin.id === id) S.chartPin = null;
-            if (S.chartPeek && S.chartPeek.id === id) S.chartPeek = null;
-            render();
-          },
+          run: doRemove,
         };
         return render();
       }
@@ -6809,6 +6858,7 @@
         S.chartGrid = false;
         S.chartPin = null;
         S.stripOffset = 0;
+        S.studioEdit = false;
         S.chartFilter = { cat: null, q: '' };
         S.viewer = null;
         return render();
