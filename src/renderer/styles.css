@@ -1772,3 +1772,21 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .nname { font-size: 12px; }
 .note-plain { font-size: 12px; padding: 0 3px; }
 .nblock .mark { padding: 1px 6px; font-size: 12px; }
+
+/* brain page, smaller cards (0.38): 5 per row, name never squeezed, suggestion sits with the words */
+.brain-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+@media (max-width: 1500px) { .brain-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 1150px) { .brain-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 800px) { .brain-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.brain-row { padding: 7px 9px; border-radius: 9px; grid-template-rows: auto 1fr auto; gap: 5px; }
+.brain-row .br-h { gap: 6px; font-size: 12px; }
+.brain-row .br-h b { font-size: 12px; font-weight: 600; }
+.brain-row .br-h .dot { width: 8px; height: 8px; }
+.brain-row .br-h .hint { font-size: 11px; }
+.brain-row .wchips { gap: 4px; margin-top: 0; }
+.brain-row .wchip { font-size: 12px; padding: 0 3px 0 7px; height: 22px; border-radius: 99px; }
+.brain-row .chip.none { max-width: 100%; height: 22px; padding: 0 3px 0 8px; font-size: 12px; display: inline-flex; align-items: center; gap: 3px; border-radius: 99px; }
+.brain-row .hint { font-size: 11px; }
+.brain-row .row { gap: 5px; }
+.brain-row .wordInput { height: 26px !important; font-size: 12px; padding: 0 8px; border-radius: 6px; }
+.brain-row .btn.small { height: 26px; font-size: 12px; padding: 0 9px; }

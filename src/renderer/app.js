@@ -2058,12 +2058,12 @@
     </div>`;
   }
 
-  function wordsBody(c) {
+  function wordsBody(c, extra, short) {
     const ws = (c.words || [])
       .map((w, i) => `<span class="wchip"><span dir="auto">${esc(w.w)}</span><button class="wx" data-action="word-del" data-id="${c.id}" data-i="${i}" aria-label="Remove">×</button></span>`)
       .join('');
-    return `<div class="wchips">${ws || '<span class="hint">No words yet.</span>'}</div>
-      <div class="row"><input class="inp wordInput" data-focus="wordInput-${c.id}" data-id="${c.id}" placeholder="Add words (Persian or English) — several with commas" autocomplete="off" dir="auto" style="height:30px;flex:1"><button class="btn small primary" data-action="word-new" data-id="${c.id}">Add</button></div>`;
+    return `<div class="wchips">${ws}${extra || ''}${ws || extra ? '' : '<span class="hint">No words yet.</span>'}</div>
+      <div class="row"><input class="inp wordInput" data-focus="wordInput-${c.id}" data-id="${c.id}" placeholder="${short ? 'Add words' : 'Add words (Persian or English) — several with commas'}" title="Persian or English, several with commas" autocomplete="off" dir="auto" style="height:30px;flex:1"><button class="btn small primary" data-action="word-new" data-id="${c.id}">Add</button></div>`;
   }
   function wordsEditor(c) {
     return `<div class="tc-words-box"><div class="hint">Words that suggest “${esc(c.name)}” when found in a picture:</div>${wordsBody(c)}</div>`;
@@ -2077,7 +2077,14 @@
       }).catch(() => {});
     }
     const rows = cats()
-      .map((c) => `<div class="brain-row"><div class="br-h"><span class="dot" style="background:${esc(c.color)}"></span><b>${esc(c.name)}</b>${c.noSpell ? `<button class="btn small" data-action="spell-on" data-id="${c.id}" title="Use the automatic Persian spelling of this name again">+ auto spelling</button>` : S.spell[c.id] ? `<span class="chip none autosp" dir="rtl" title="Found automatically: the Persian letter spelling of this name">${esc(S.spell[c.id])}<button class="wx" data-action="spell-off" data-id="${c.id}" aria-label="Remove the automatic spelling" title="Wrong? Remove it and add your own words">×</button></span>` : ''}<span class="spacer"></span><span class="hint">${plural((c.words || []).length, "word")}</span></div>${wordsBody(c)}</div>`)
+      .map((c) => {
+        const auto = c.noSpell
+          ? `<button class="btn small" data-action="spell-on" data-id="${c.id}" title="Use the automatic Persian spelling of this name again">+ auto spelling</button>`
+          : S.spell[c.id]
+            ? `<span class="chip none autosp" dir="rtl" title="Found automatically: the Persian letter spelling of this name">${esc(S.spell[c.id])}<button class="wx" data-action="spell-off" data-id="${c.id}" aria-label="Remove the automatic spelling" title="Wrong? Remove it and add your own words">×</button></span>`
+            : '';
+        return `<div class="brain-row"><div class="br-h"><span class="dot" style="background:${esc(c.color)}"></span><b>${esc(c.name)}</b><span class="spacer"></span><span class="hint">${(c.words || []).length}</span></div>${wordsBody(c, auto, true)}</div>`;
+      })
       .join('');
     return `<div class="panel"><div class="p-title">Brain — the words SmarTag knows</div>
       <div class="hint">SmarTag suggests a theme <b>only</b> when it finds one of that theme's words in a picture. Every theme already knows its own name and, for abbreviations, its Persian letter spelling (grey). Add every spelling you see, in Persian or English — several at once, separated by commas (for example for PSP: <span dir="rtl">پی اس پی، پی‌اس‌پی، بی‌پی‌اس</span>). Spaces, half-spaces and look-alike letters (پ/ب, ی/ي) are treated the same, so you rarely need more than one version. Your tags stay English. New words work at once, also for pictures already read.</div></div>
