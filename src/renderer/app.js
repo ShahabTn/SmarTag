@@ -3278,7 +3278,7 @@
   function renderMarks(f) {
     if (!isVid(f)) return '';
     const note = noteText(f);
-    const marks = timeMarks(note);
+    const marks = timeMarks(note).slice().sort((a, b) => a.t - b.t);
     const skips = window.SmarVideo ? window.SmarVideo.parseSkipLines(note) : [];
     if (!marks.length && !skips.length) return '';
     const markRows = marks.map((m) =>
@@ -3304,7 +3304,7 @@
 
   function renderVideoStudio(v, f, s) {
     const note = noteText(f);
-    const marks = timeMarks(note);
+    const marks = timeMarks(note).slice().sort((a, b) => a.t - b.t);
     const skips = window.SmarVideo ? window.SmarVideo.parseSkipLines(note) : [];
     const mergedSkips = window.SmarVideo ? window.SmarVideo.parseSkipZones(note) : [];
     const pos = vidPosGet(f.id);
@@ -3506,9 +3506,22 @@
         <div><span>Size · Date</span><b>${esc(sizeStr)} · ${esc(dateStr)}</b></div>
       </div>`;
 
-    // Bottom Study Strip (clean, zero-overlap flex cards)
-    const tlMarksHtml = marks.map((m, idx) => `<button class="vt-card note ${idx === activeMarkIdx ? 'active' : ''}" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}"><b>${esc(m.label)}</b><span>${esc(m.text || 'Bookmark')}</span></button>`).join('');
-    const tlSkipsHtml = mergedSkips.map((z) => `<button class="vt-card skip ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" title="Jump to Skip Zone (${fmtTime(z.start)}–${fmtTime(z.end)})"><b>✂ ${fmtTime(z.start)}–${fmtTime(z.end)}</b><span>${esc(z.label || 'Off-topic')}</span></button>`).join('');
+    // Bottom Study Strip — unified chronological timeline (Jump-Notes + Skip Zones + Linked Charts sorted by time)
+    const stripItems = [];
+    marks.forEach((m, idx) => {
+      stripItems.push({
+        t: m.t,
+        ord: 0,
+        html: `<button class="vt-card note ${idx === activeMarkIdx ? 'active' : ''}" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}"><b>${esc(m.label)}</b><span>${esc(m.text || 'Bookmark')}</span></button>`,
+      });
+    });
+    mergedSkips.forEach((z) => {
+      stripItems.push({
+        t: z.start,
+        ord: 1,
+        html: `<button class="vt-card skip ${S.skipMode ? '' : 'off'}" data-action="seek" data-t="${z.start}" title="Jump to Skip Zone (${fmtTime(z.start)}–${fmtTime(z.end)})"><b>✂ ${fmtTime(z.start)}–${fmtTime(z.end)}</b><span>${esc(z.label || 'Off-topic')}</span></button>`,
+      });
+    });
 
     let anchorChartIdx = 0;
     linkedList.forEach(({ parsed }, idx) => {
@@ -3518,13 +3531,16 @@
     const shiftedAnchor = linkedList.length ? Math.max(0, Math.min(linkedList.length - 1, anchorChartIdx + (S.stripOffset || 0))) : 0;
     const nearWin = useNear ? nearChartWindow(linkedList.length, shiftedAnchor, 5) : { start: 0, end: linkedList.length - 1 };
 
-    const linkedCharts = linkedList.map(({ l, en, parsed }, idx) => {
+    linkedList.forEach(({ l, en, parsed }, idx) => {
       const cf = en.f;
       const tAttr = parsed ? `data-t="${parsed.t}"` : '';
       const isAct = parsed && parsed.t <= curT + 2 && idx === anchorChartIdx;
       const isFar = useNear && (idx < nearWin.start || idx > nearWin.end);
       const firstCat = cf.categories.map(cat).filter(Boolean)[0];
-      return `<div class="vt-lchart ${isAct ? 'active' : ''} ${isFar ? 'vt-far' : ''}" data-idx="${idx}" ${tAttr}>
+      stripItems.push({
+        t: parsed ? parsed.t : Infinity,
+        ord: 2,
+        html: `<div class="vt-lchart ${isAct ? 'active' : ''} ${isFar ? 'vt-far' : ''}" data-idx="${idx}" ${tAttr}>
         <img class="vt-lc-img" alt="" loading="lazy" src="kimg://grid/${cf.id}?v=${encodeURIComponent(cf.modified || 0)}">
         ${firstCat ? `<span class="vt-lc-tag" style="color:${firstCat.color}">${esc(firstCat.name)}</span>` : ''}
         ${parsed ? `<span class="vt-lc-badge">${esc(parsed.timeLabel)}</span>` : `<span class="vt-lc-badge muted">Chart</span>`}
@@ -3535,8 +3551,11 @@
           <button class="vt-lc-half vpin full-bot" data-action="chart-pin" data-id="${cf.id}" title="Pin in right panel parallel to video"><b>◫</b><span>Side</span></button>`}
         </div>
         ${S.studioEdit ? `<button class="vt-lc-x" data-action="link-del" data-id="${cf.id}" title="Unlink immediately" aria-label="Unlink">×</button>` : ''}
-      </div>`;
-    }).join('');
+      </div>`,
+      });
+    });
+    stripItems.sort((a, b) => (a.t !== b.t ? a.t - b.t : a.ord - b.ord));
+    const stripHtml = stripItems.map((x) => x.html).join('');
 
     const catCounts = new Map();
     linkedList.forEach(({ en }) => {
@@ -3669,7 +3688,7 @@
         </div>
         ${tlOpen ? `
         <div class="vt-strip ${S.stripMode === 'all' && linkedList.length > 6 ? 'vt-icons' : ''}">
-          ${tlMarksHtml || tlSkipsHtml || linkedCharts ? `${tlMarksHtml}${tlSkipsHtml}${linkedCharts}` : '<span class="vt-empty">No jump-notes, skip zones, or linked charts yet — press <b>N</b> to stamp a jump-note.</span>'}
+          ${stripHtml || '<span class="vt-empty">No jump-notes, skip zones, or linked charts yet — press <b>N</b> to stamp a jump-note.</span>'}
         </div>` : ''}
       </div>
     </div>`;
