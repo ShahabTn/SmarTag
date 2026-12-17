@@ -1599,7 +1599,9 @@ html[data-look="paper"] {
 .top.top-ribbon .home-right .btn,
 .top.top-ribbon .insp-tog { height: 28px; padding: 0 11px; border-radius: 7px; font-size: 11.5px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
 .top.top-ribbon .keys-toggle { height: 28px; padding: 0 10px; border-radius: 7px; font-size: 11.5px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; gap: 5px; }
-.top.top-ribbon .lock-btn { height: 28px; width: 28px; padding: 0; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; }
+.top.top-ribbon .lock-btn { height: 28px; width: 28px; padding: 0; border-radius: 7px; border: 1px solid var(--line2); display: inline-flex; align-items: center; justify-content: center; }
+.top.top-ribbon .lock-btn svg { width: 16px; height: 16px; }
+.top.top-ribbon .lock-btn.on { border-color: var(--accent); }
 .top.top-ribbon .tr-lbl { height: 28px; padding: 0 10px; border-radius: 7px; font-size: 11.5px; font-weight: 600; line-height: 1; color: var(--accent); background: rgba(232,185,74,.12); border: 1px solid rgba(232,185,74,.4); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .top.top-ribbon .topics-row { margin: 0; padding-top: 2px; }
 .content.home { padding-top: 12px; }
