@@ -107,6 +107,14 @@
     const p = t.split(':').map(Number);
     return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
   }
+  function fmtHM(sec) {
+    sec = Math.max(0, Math.round(Number(sec) || 0));
+    if (!sec) return '';
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+    return `${Math.max(1, m)}m`;
+  }
   function fmtTime(sec) {
     sec = Math.max(0, Math.floor(Number(sec) || 0));
     const h = Math.floor(sec / 3600);
@@ -1983,7 +1991,12 @@
         ${suggFor(f).length ? `<span class="sgb" title="Suggested themes from the text in this picture">✦${suggFor(f).length}</span>` : ''}
         <button class="starb ${f.star ? 'on' : ''}" data-action="star-toggle" data-id="${f.id}" title="${f.star ? 'Important — click to unmark (i)' : 'Mark important (i)'}" aria-pressed="${!!f.star}">★</button>
         <button class="askb ${f.ask ? 'on' : ''}" data-action="ask-toggle" data-id="${f.id}" title="${f.ask ? 'Question — click to unmark (q)' : 'Mark as a question to clear up later (q)'}" aria-pressed="${!!f.ask}">?</button>
-        ${isVid(f) ? '<span class="vbadge" aria-label="Video"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>VIDEO</span>' : (() => {
+        ${isVid(f) ? (() => {
+          const vp = vidPosGet(f.id);
+          const vdur = (vp && vp.d) || vidDurGet(f.id) || 0;
+          const hm = fmtHM(vdur);
+          return `<span class="vbadge" aria-label="Video${hm ? ' ' + hm : ''}"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>VIDEO${hm ? `<span class="vbadge-dur">· ${hm}</span>` : ''}</span>`;
+        })() : (() => {
           const lv = findLinkedVideo(f);
           if (!lv) return '';
           const lbl = lv.parsed ? `▶ ${lv.parsed.timeLabel}` : '▶ Video';

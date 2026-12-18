@@ -337,6 +337,7 @@ ol.how { margin: 0; padding-left: 20px; color: var(--c-c9cbd0); line-height: 1.7
 .root-head { font-size: 11px; color: var(--accent); padding: 8px 8px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vbadge { position: absolute; left: 6px; bottom: 6px; z-index: 2; display: flex; align-items: center; gap: 4px; background: rgba(0,0,0,.72);
   color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .05em; border-radius: 6px; padding: 3px 7px; }
+.vbadge-dur { color: var(--accent); letter-spacing: 0; font-variant-numeric: tabular-nums; margin-left: 1px; }
 .note-line { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--c-c9cbd0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .note-line svg { flex: none; color: var(--accent); }
 .note-box { width: 100%; min-height: 150px; resize: vertical; background: var(--bg); border: 1px solid var(--line2); border-radius: 8px;
