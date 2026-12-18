@@ -1796,10 +1796,13 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .vside-rail:not(.vid-rail) { align-items: flex-start; padding: 14px 0 0; }
 .vside-rail:not(.vid-rail) .rail-btn { width: 22px; height: 26px; font-size: 14px; border-radius: 7px; }
 
-.top.top-ribbon .home-right .btn.lastvid { background: rgba(91,141,239,.18); border-color: #5b8def; color: #a9c3f7; }
-.top.top-ribbon .home-right .btn.lastvid:hover { background: rgba(91,141,239,.3); }
-.top.top-ribbon .home-right .btn.lastpic { background: rgba(79,195,184,.16); border-color: #4fc3b8; color: #8fdcd3; }
-.top.top-ribbon .home-right .btn.lastpic:hover { background: rgba(79,195,184,.28); }
+.top.top-ribbon .home-right .btn.lastvid,
+.top.top-ribbon .home-right .btn.lastpic { max-width: 280px; justify-content: flex-start; }
+.top.top-ribbon .home-right .lv-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.top.top-ribbon .home-right .btn.lastvid { background: rgba(232,185,74,.16); border-color: var(--accent); color: var(--accent); }
+.top.top-ribbon .home-right .btn.lastvid:hover { background: rgba(232,185,74,.28); }
+.top.top-ribbon .home-right .btn.lastpic { background: rgba(74,222,128,.14); border-color: #4ade80; color: #86efac; }
+.top.top-ribbon .home-right .btn.lastpic:hover { background: rgba(74,222,128,.25); }
 
 /* all notes, compact (0.38) */
 .kpills { gap: 5px; margin: 2px 0 8px; }

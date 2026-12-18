@@ -1556,7 +1556,7 @@
     const right = `<div class="seg" role="group" aria-label="Start page look" title="Start page: session tiles or a plain page">
         <button class="seg-b ${tilesOn ? 'on' : ''}" data-action="${tilesOn ? '' : 'home-tiles'}" aria-pressed="${tilesOn}" aria-label="Show sessions"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
         <button class="seg-b ${tilesOn ? '' : 'on'}" data-action="${tilesOn ? 'home-tiles' : ''}" aria-pressed="${!tilesOn}" aria-label="Plain page"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
-      </div>` + (last ? `<button class="btn primary" data-action="open-session" data-id="${last.id}">▶ Continue: ${esc(last.name)}</button>` : '') +
+      </div>` +
       lastVidBtn() + lastPicBtn() +
       (S.back && S.back.view ? `<button class="btn" data-action="go-back">← Back</button>` : '');
     const rightBox = `<div class="home-right">${right}</div>`;
@@ -3833,7 +3833,7 @@
     if (!en || !isVid(en.f)) return '';
     const pos = vidPosGet(lv.id);
     const nm = String(en.f.name || '').replace(/\.[a-z0-9]{2,4}$/i, '');
-    return `<button class="btn lastvid" data-action="open-linked-vid" data-id="${esc(lv.id)}" data-t="${pos ? pos.t : ''}" title="${esc('Last video: ' + nm + (pos ? ' · resumes at ' + fmtTime(pos.t) : ''))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 4l13 8-13 8z"/></svg>Last video: ${esc(nm)}${pos ? ' · ' + fmtTime(pos.t) : ''}</button>`;
+    return `<button class="btn lastvid" data-action="open-linked-vid" data-id="${esc(lv.id)}" data-t="${pos ? pos.t : ''}" title="${esc('Last video: ' + nm + (pos ? ' · resumes at ' + fmtTime(pos.t) : ''))}"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="flex:none;margin-right:5px"><path d="M7 4l13 8-13 8z"/></svg><span class="lv-lbl">Last video: ${esc(nm)}${pos ? ' · ' + fmtTime(pos.t) : ''}</span></button>`;
   }
 
   // "where I stopped" for pictures: the last picture opened in the viewer
@@ -3845,7 +3845,7 @@
     const fs = S.snap.files[en.sid] || [];
     const n = fs.findIndex((x) => x.id === lp.id) + 1;
     const ss = session(en.sid);
-    return `<button class="btn lastpic" data-action="open-last-pic" data-id="${esc(lp.id)}" title="Open the last picture you looked at"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/></svg>Last picture: ${esc(ss ? ss.name : '')}${n ? ' · pic ' + n : ''}</button>`;
+    return `<button class="btn lastpic" data-action="open-last-pic" data-id="${esc(lp.id)}" title="Open the last picture you looked at"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-right:5px"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/></svg><span class="lv-lbl">Last picture: ${esc(ss ? ss.name : '')}${n ? ' · pic ' + n : ''}</span></button>`;
   }
 
   function renderViewer() {
