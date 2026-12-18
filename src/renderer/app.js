@@ -2960,6 +2960,10 @@
     const p = document.getElementById('zoomPct');
     if (p) p.textContent = Math.round(S.zoom.s * 100) + '%';
   }
+  function zoomStep(dir) {
+    const cur = Math.round(S.zoom.s * 4) / 4;
+    zoomTo(Math.round((cur + dir * 0.25) * 100) / 100);
+  }
   // zoom to scale s, keeping the point (cx, cy) inside the box where it is
   function zoomTo(s, cx, cy) {
     const box = document.getElementById('zoombox');
@@ -4370,10 +4374,25 @@
     if (curFile && isVid(curFile)) {
       const pl = document.querySelector('#vidslot #player');
       if (pl && pl.currentTime > 0) preLabel = fmtTime(pl.currentTime);
-      if (window.SmarVideo) {
-        const match = (S.snap.sessions || []).find((s) => s.videos !== s.count && window.SmarVideo.matchVideoSessionName(curFile.name, s.name));
-        if (match) autoBrowse = match.id;
+      const norm = (x) => String(x || '').replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const vn = norm(curFile.name);
+      const picSessions = (S.snap.sessions || []).filter((s) => s.count > (s.videos || 0));
+      let match = picSessions.find((s) => norm(s.name) === vn);
+      if (!match && vn.length >= 4) {
+        const subs = picSessions
+          .map((s) => ({ s, sn: norm(s.name) }))
+          .filter(({ sn }) => sn.length >= 4 && (vn.includes(sn) || sn.includes(vn)))
+          .sort((a, b) => b.sn.length - a.sn.length);
+        if (subs.length) match = subs[0].s;
       }
+      if (!match) {
+        const dm = String(curFile.name || '').match(/(?:^|[^0-9])(\d{6})(?:[^0-9]|$)/);
+        if (dm) {
+          const hits = picSessions.filter((s) => String(s.name || '').includes(dm[1]));
+          if (hits.length === 1) match = hits[0];
+        }
+      }
+      if (match) autoBrowse = match.id;
     }
     S.lp = { q: '', label: preLabel, sel: 0, items: [], browse: autoBrowse, mode: 'folders', sourceId: srcId };
     render();
@@ -5503,9 +5522,9 @@
         S.zoom = { s: 1, x: 0, y: 0 };
         render();
       } else if (!player && (e.key === '+' || e.key === '=')) {
-        zoomTo(S.zoom.s * 1.5);
+        zoomStep(1);
       } else if (!player && (e.key === '-' || e.key === '_')) {
-        zoomTo(S.zoom.s / 1.5);
+        zoomStep(-1);
       } else if (!player && e.key === '0' && !keyBuf) {
         zoomTo(1);
       } else if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
@@ -7279,9 +7298,9 @@
         S.zoom = { s: 1, x: 0, y: 0 };
         return render();
       case 'zoom-in':
-        return zoomTo(S.zoom.s * 1.5);
+        return zoomStep(1);
       case 'zoom-out':
-        return zoomTo(S.zoom.s / 1.5);
+        return zoomStep(-1);
       case 'zoom-fit':
         return zoomTo(1);
       case 'toggle-ocr':
@@ -7563,7 +7582,7 @@
   });
   document.addEventListener('dblclick', (e) => {
     const box = e.target.closest && e.target.closest('#zoombox');
-    if (!box) return;
+    if (!box || box.classList.contains('vidbox')) return;
     clearTimeout(playTap);
     const r = box.getBoundingClientRect();
     zoomTo(S.zoom.s > 1 ? 1 : 2.5, e.clientX - r.left, e.clientY - r.top);
