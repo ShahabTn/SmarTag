@@ -971,6 +971,11 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 .sub .sep { margin: 0 8px; opacity: .45; }
 .topics-tog { padding: 0 2px 0 0; line-height: 1; }
 .topics-row .chips { flex: 1 0 100%; }
+.topics-row .chips.has-filter .chip-btn:not(.on):not(.chip-clear) { opacity: .55; }
+.topics-row .chips.has-filter .chip-btn:not(.on):not(.chip-clear):hover { opacity: 1; }
+.topics-row .chip-btn.on .ccnt { background: rgba(0,0,0,.22); color: #131416; }
+.topics-row .chip-clear { background: transparent; border: 1px solid var(--line2); color: var(--muted); }
+.topics-row .chip-clear:hover { border-color: var(--accent); color: var(--accent); }
 
 .topics-tog { color: var(--muted); }
 .sub.subline { gap: 0; }

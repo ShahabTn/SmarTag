@@ -18,6 +18,7 @@
     view: 'home', // home | session | theme | untagged | star | ask | manage | settings
     onlyStar: false, // inside a session: show only the important ones
     onlyAsk: false, //  "     "      "  : show only the questions
+    sessTids: [], // inside a session: filter by clicked topic chip(s) in this folder only
     sid: null,
     tids: [],
     sel: new Set(),
@@ -1009,6 +1010,9 @@
         const asked = list.filter((f) => f.ask);
         if (asked.length) list = asked;
       }
+      if (S.sessTids && S.sessTids.length) {
+        list = list.filter((f) => S.sessTids.every((tid) => f.categories.includes(tid)));
+      }
       return [{ head: null, files: list }];
     }
     const vis = new Set(visCats().map((c) => c.id));
@@ -1070,16 +1074,20 @@
       const askChip = asksHere
         ? `<button class="chip chip-btn chip-ask ${S.onlyAsk ? 'on' : ''}" data-action="only-ask" aria-pressed="${!!S.onlyAsk}" title="${S.onlyAsk ? 'Showing only the questions — click to show all' : 'Show only the questions of this session'}">? Questions <b>${asksHere}</b></button>`
         : '';
+      const activeSessTids = new Set(S.sessTids || []);
       const chips = [...used.keys()]
         .map(cat)
         .filter((c) => c && isVisible(c))
         .map(
-          (c) =>
-            `<button class="chip chip-btn" style="${chipStyle(c)}" data-action="chip-theme" data-id="${c.id}" title="${sel ? 'Tag the ' + plural(sel, 'selected item') + ' as ' + esc(c.name) : 'Show everything tagged ' + esc(c.name)}">${esc(c.name)} <span class="ccnt">${used.get(c.id)}</span></button>`
+          (c) => {
+            const on = activeSessTids.has(c.id);
+            return `<button class="chip chip-btn ${on ? 'on' : ''}" style="${on ? `background:${c.color};color:#131416;border-color:${c.color}` : chipStyle(c)}" data-action="chip-theme" data-id="${c.id}" aria-pressed="${on}" title="${sel ? 'Tag the ' + plural(sel, 'selected item') + ' as ' + esc(c.name) : on ? 'Filtering this folder by ' + esc(c.name) + ' — click to clear' : 'Filter this folder by ' + esc(c.name)}">${esc(c.name)} <span class="ccnt">${used.get(c.id)}</span></button>`;
+          }
         )
         .join('');
+      const clearChip = activeSessTids.size ? `<button class="chip chip-btn chip-clear" data-action="sess-tids-clear" title="Clear tag filter">× All</button>` : '';
       right = chips || starChip || askChip
-        ? (subPre = `<button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><svg class="hc-tri ${topicsShut() && !sel ? 'shut' : ''}" width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M1.8 3.2L5 7l3.2-3.8z"/></svg><span>${sel ? plural(sel, 'item') + ' selected:' : 'Topics'}</span></button><span class="sep">|</span>`, topicsShut() && !sel ? '' : `<div class="row topics-row"><div class="chips">${starChip}${askChip}${chips}</div></div>`)
+        ? (subPre = `<button class="topics-tog" data-action="toggle-topics" aria-expanded="${!topicsShut() || !!sel || !!activeSessTids.size}" title="${topicsShut() ? 'Show the topics' : 'Hide the topics'}"><svg class="hc-tri ${topicsShut() && !sel && !activeSessTids.size ? 'shut' : ''}" width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M1.8 3.2L5 7l3.2-3.8z"/></svg><span>${sel ? plural(sel, 'item') + ' selected:' : 'Topics'}</span></button><span class="sep">|</span>`, topicsShut() && !sel && !activeSessTids.size ? '' : `<div class="row topics-row"><div class="chips ${activeSessTids.size ? 'has-filter' : ''}">${starChip}${askChip}${chips}${clearChip}</div></div>`)
         : '';
     } else if (S.view === 'star') {
       title = '★ Important';
@@ -4083,7 +4091,10 @@
   }
 
   function openView(view, extra) {
-    if (view !== 'session' || (extra && extra.sid !== undefined && extra.sid !== S.sid)) S.onlyStar = S.onlyAsk = false; // another place starts unfiltered
+    if (view !== 'session' || (extra && extra.sid !== undefined && extra.sid !== S.sid)) {
+      S.onlyStar = S.onlyAsk = false; // another place starts unfiltered
+      S.sessTids = [];
+    }
     S.view = view;
     Object.assign(S, extra || {});
     S.sel = new Set();
@@ -6054,7 +6065,15 @@
         return applyTheme(id, [...S.sel]);
       case 'chip-theme':
         if (S.sel.size) return applyTheme(id, [...S.sel]);
+        if (S.view === 'session') {
+          const cur = S.sessTids || [];
+          S.sessTids = cur.includes(id) ? cur.filter((x) => x !== id) : cur.concat([id]);
+          return render();
+        }
         return openView('theme', { tids: [id] });
+      case 'sess-tids-clear':
+        S.sessTids = [];
+        return render();
       case 'open-picker':
         return openPicker();
       case 'select-all':
