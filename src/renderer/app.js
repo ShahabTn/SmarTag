@@ -913,7 +913,7 @@
       const allVid = s.count > 0 && s.videos === s.count;
       const note = sessNoteText(s);
       const tip = s.name + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
-      return `<button class="nav sess sdrag ${allVid ? 'is-vid' : ''} ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" draggable="true" data-ord="${esc(ordKey)}" style="--c:${col}" title="${esc(tip)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${s.stars ? `<span class="snmark st-star" aria-label="${s.stars} important">★${s.stars}</span>` : ''}${note ? '<span class="snmark" aria-label="has a note">✎</span>' : ''}<span class="n">${s.count}</span></button>`;
+      return `<button class="nav sess sdrag ${allVid ? 'is-vid' : ''} ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" draggable="true" data-ord="${esc(ordKey)}" style="--c:${col}" title="${esc(tip)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${s.asks ? `<span class="st-ask-wrap"><span class="st-ask" aria-label="${s.asks} questions">?${s.asks}</span></span>` : ''}${s.stars ? `<span class="snmark st-star" aria-label="${s.stars} important">★${s.stars}</span>` : ''}${note ? '<span class="snmark" aria-label="has a note">✎</span>' : ''}<span class="n">${s.count}</span></button>`;
     };
     // the folders of a bunch of sessions, as they really sit in the drive
     const folderHtml = (list, depth) => {
