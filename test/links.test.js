@@ -296,5 +296,38 @@ assert.ok(toHtml(rows).includes('CISD + FVG entry'), 'HTML/PDF Databook includes
   await lib2.refresh();
   assert.deepStrictEqual(calls, [1], 'after restart, unchanged leaf sessions 2 & 3 are skipped (0 API calls)');
   assert.strictEqual(lib2.data.sessions.length, 2, 'both sessions preserved from cache');
+
+  // 9. Renaming/moving a folder inside kDrive immediately updates and saves file paths, link toPath, and session note path
+  const s11 = new ThemeStore({ file: path.join(dir, 't11.json'), backupDir: path.join(dir, 'b11') }).load();
+  let saveCalls = 0;
+  s11.onChange = () => { saveCalls++; };
+  const t11 = s11.create('SMT', '#5fd17a');
+  const pic11 = { id: 801, name: 'chart.png', session: '01', path: 'Trading / LEVEL-02-A / 01 / chart.png' };
+  const vid11 = { id: 802, name: 'lec.mp4', session: 'Videos', path: 'Trading / LEVEL-02-A / Videos / lec.mp4' };
+  s11.set(t11.id, [pic11], true);
+  s11.addLink(vid11, pic11, '12:34');
+  s11.setSessionNote({ id: 901, name: '01', path: 'Trading / LEVEL-02-A / 01' }, 'Folder 01 note');
+  saveCalls = 0;
+
+  // Rename folder 01 -> 01_261210 inside kDrive (same IDs 801 & 901)
+  const pic11Renamed = { id: 801, name: 'chart.png', session: '01_261210', path: 'Trading / LEVEL-02-A / 01_261210 / chart.png' };
+  s11.relink([pic11Renamed, vid11]);
+  assert.strictEqual(saveCalls, 1, 'real rename/move in kDrive triggers save() immediately');
+  assert.strictEqual(s11.data.pictures[801].path, 'Trading / LEVEL-02-A / 01_261210 / chart.png');
+  assert.strictEqual(s11.data.pictures[801].prev, 'Trading / LEVEL-02-A / 01 / chart.png');
+  assert.strictEqual(s11.data.pictures[802].links[0].toPath, 'Trading / LEVEL-02-A / 01_261210 / chart.png');
+
+  // Subsequent unchanged refresh triggers 0 saves
+  saveCalls = 0;
+  s11.relink([pic11Renamed, vid11]);
+  assert.strictEqual(saveCalls, 0, 'unchanged refresh triggers 0 saves');
+
+  // Session note path updates on rename too
+  const sessChanged = s11.fillSessionPaths([{ id: 901, name: '01_261210', path: 'Trading / LEVEL-02-A / 01_261210' }]);
+  assert.strictEqual(sessChanged, 1, 'renamed session note path & name updated');
+  assert.strictEqual(s11.data.sessions[901].path, 'Trading / LEVEL-02-A / 01_261210');
+  assert.strictEqual(s11.data.sessions[901].name, '01_261210');
+  assert.strictEqual(saveCalls, 1, 'renamed session note triggers save()');
+
   console.log('links tests passed');
 })().catch((err) => { console.error(err); process.exit(1); });

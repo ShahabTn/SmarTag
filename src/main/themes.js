@@ -418,10 +418,17 @@ class ThemeStore {
     let n = 0;
     for (const s of sessions || []) {
       const x = this.data.sessions && this.data.sessions[s.id];
-      if (x && !x.path && s.path) {
+      if (!x) continue;
+      let ch = false;
+      if (s.path && x.path !== String(s.path)) {
         x.path = String(s.path);
-        n++;
+        ch = true;
       }
+      if (s.name && x.name !== s.name) {
+        x.name = s.name;
+        ch = true;
+      }
+      if (ch) n++;
     }
     if (n) this.save();
     return n;
@@ -558,17 +565,22 @@ class ThemeStore {
       return null;
     };
     let touched = false;
+    let renamed = false;
     const moves = [];
     for (const [fid, p] of Object.entries(this.data.pictures)) {
       const live = byId.get(fid);
       if (live) {
-        // the path is written down every time we see the file, so renaming a folder costs nothing
+        // the path is written down every time we see the file, so renaming/moving a folder costs nothing
         if (live.path && live.path !== p.path) {
-          if (p.path) p.prev = p.path;
+          if (p.path) {
+            p.prev = p.path;
+            renamed = true;
+          }
           p.path = live.path;
           touched = true;
         }
         if (live.name !== p.name || live.session !== p.session || (live.size > 0 && live.size !== p.size)) {
+          if ((p.name && live.name !== p.name) || (p.session && live.session !== p.session)) renamed = true;
           p.name = live.name;
           p.session = live.session;
           if (live.size > 0) p.size = live.size;
@@ -590,9 +602,12 @@ class ThemeStore {
       }
       this._remapLinks(idMap, allFiles);
       this.save();
+    } else if (renamed || linkPreview.pathChanged) {
+      this._remapLinks(idMap, allFiles);
+      this.save(); // real rename/move inside kDrive: sync updated paths to kDrive / Google Drive right away
     } else if (touched || linkPreview.stamped) {
       this._remapLinks(idMap, allFiles);
-      this._write(); // names / toPath stamp only: no new timestamp, no upload needed
+      this._write(); // initial blank path / toPath stamp only: no new timestamp, no upload needed
     }
     return moves.length;
   }
@@ -625,6 +640,7 @@ class ThemeStore {
     };
     let remapped = false;
     let stamped = false;
+    let pathChanged = false;
     for (const [fid, p] of Object.entries(this.data.pictures)) {
       if (!Array.isArray(p.links) || !p.links.length) continue;
       const next = [];
@@ -646,6 +662,7 @@ class ThemeStore {
         if (String(to) === String(fid)) { remapped = true; continue; }
         const liveTarget = liveById.get(String(to));
         if (liveTarget && liveTarget.path && liveTarget.path !== toPath) {
+          if (toPath) pathChanged = true;
           toPath = String(liveTarget.path);
           stamped = true;
         }
@@ -659,7 +676,7 @@ class ThemeStore {
       }
       if (!dryRun) p.links = next;
     }
-    return { remapped, stamped };
+    return { remapped, stamped, pathChanged };
   }
 
   // the entry for an old id now belongs to this live file

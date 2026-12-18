@@ -3026,6 +3026,10 @@
   function vidPosGet(id) {
     const all = vidPosAll();
     const pk = vidPathKey(id);
+    if (pk && !all[pk] && all[id]) {
+      all[pk] = all[id];
+      try { localStorage.setItem('vidPos', JSON.stringify(all)); } catch (e) { /* ignore */ }
+    }
     const r = (pk && all[pk]) || all[id];
     return r && r[0] > 5 && r[1] > 0 && r[0] < r[1] - 10 ? { t: r[0], d: r[1] } : null;
   }
@@ -3058,6 +3062,10 @@
   function vidWatchedGet(id) {
     const all = vidWatchedAll();
     const pk = vidPathKey(id);
+    if (pk && !all[pk] && all[id]) {
+      all[pk] = all[id];
+      try { localStorage.setItem('vidWatched', JSON.stringify(all)); } catch (e) { /* ignore */ }
+    }
     return !!((pk && all[pk]) || all[id]);
   }
   function vidWatchedSet(id, on) {
@@ -3086,14 +3094,24 @@
     }
     return vidDurMemo;
   }
-  function vidDurGet(id) { return Number(vidDurAll()[id]) || 0; }
+  function vidDurGet(id) {
+    const all = vidDurAll();
+    const pk = vidPathKey(id);
+    if (pk && !all[pk] && all[id]) {
+      all[pk] = all[id];
+      try { localStorage.setItem('vidDur', JSON.stringify(all)); } catch (e) { /* ignore */ }
+    }
+    return Number((pk && all[pk]) || all[id]) || 0;
+  }
   function vidDurSet(id, d) {
     const sec = Math.floor(Number(d) || 0);
     if (sec <= 0) return;
     try {
       const all = vidDurAll();
-      if (all[id] === sec) return;
+      const pk = vidPathKey(id);
+      if (all[id] === sec && (!pk || all[pk] === sec)) return;
       all[id] = sec;
+      if (pk) all[pk] = sec;
       localStorage.setItem('vidDur', JSON.stringify(all));
     } catch (e) { /* ignore */ }
   }
