@@ -3622,7 +3622,7 @@
       stripItems.push({
         t: m.t,
         ord: 0,
-        html: `<button class="vt-card note ${idx === activeMarkIdx ? 'active' : ''}" data-action="seek" data-t="${m.t}" title="Jump to ${esc(m.label)}"><b>${esc(m.label)}</b><span>${esc(m.text || 'Bookmark')}</span></button>`,
+        html: `<button class="vt-card note ${idx === activeMarkIdx ? 'active' : ''}" data-action="seek" data-t="${m.t}" data-tip="⚑ ${esc(m.label)}${m.text ? ' · ' + esc(m.text) : ''}" aria-label="Jump to ${esc(m.label)}"><b>⚑</b><i></i></button>`,
       });
     });
     mergedSkips.forEach((z) => {
@@ -4830,7 +4830,7 @@
     }
   });
   document.addEventListener('mouseover', (e) => {
-    const btn = e.target && e.target.closest && e.target.closest('.vt-card.skip[data-tip]');
+    const btn = e.target && e.target.closest && e.target.closest('.vt-card[data-tip]');
     if (!btn) return;
     if (!skipTipEl) {
       skipTipEl = document.createElement('div');
@@ -4845,7 +4845,7 @@
   });
   document.addEventListener('mouseout', (e) => {
     if (e.target && e.target.id === 'vseek') hideSeekPop();
-    const btn = e.target && e.target.closest && e.target.closest('.vt-card.skip[data-tip]');
+    const btn = e.target && e.target.closest && e.target.closest('.vt-card[data-tip]');
     if (btn && skipTipEl && (!e.relatedTarget || !btn.contains(e.relatedTarget))) skipTipEl.classList.remove('on');
   });
   document.addEventListener('click', () => {
