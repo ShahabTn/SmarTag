@@ -2837,17 +2837,17 @@
     } else if (tab === 'tags') {
       body = renderCategoriesPanel();
     } else if (tab === 'look') {
-      const looks = [
-        ['dark', 'Dark', 'The dark look', ['#131417', '#1d1e22', '#e8b94a', '#e9eaee']],
-        ['light', 'Light', 'The dark look turned around', ['#f4f5f7', '#ffffff', '#3b6fd8', '#1b1c20']],
-        ['paper', 'Paper', 'Warm cream paper, dark ink and gold', ['#F3EFE6', '#FDFBF7', '#B47B2B', '#1F1B16']],
-      ];
+      const cur = skinNow();
+      const renderSkinBtn = (sk) => `<button class="skin-btn ${cur === sk.id ? 'on' : ''}" data-action="set-skin" data-skin="${sk.id}" aria-pressed="${cur === sk.id}" title="${esc(sk.name)} (${sk.base})"><span class="skin-dots"><span class="skin-dot" style="background:${sk.background}"></span><span class="skin-dot" style="background:${sk.accent}"></span></span><span class="skin-name">${esc(sk.name)}</span></button>`;
+      const darkSkins = SKINS.filter((s) => s.base === 'dark').map(renderSkinBtn).join('');
+      const lightSkins = SKINS.filter((s) => s.base === 'light').map(renderSkinBtn).join('');
       body = `
       <div class="panel">
-        <div class="p-title">Theme</div>
-        <div class="look-cards">${looks
-          .map(([k, l, d, c]) => `<button class="look-card ${lookNow() === k ? 'on' : ''}" data-action="set-look" data-look="${k}" aria-pressed="${lookNow() === k}"><span class="lc-pv" style="background:${c[0]}"><span style="background:${c[1]}"></span><span style="background:${c[1]}"></span><i style="background:${c[2]}"></i><b style="background:${c[3]}"></b></span><span class="lc-t">${l}</span><span class="hint">${d}</span></button>`)
-          .join('')}</div>
+        <div class="p-title">Theme Skins</div>
+        <div class="skin-group-lbl">Dark</div>
+        <div class="skin-grid">${darkSkins}</div>
+        <div class="skin-group-lbl">Light</div>
+        <div class="skin-grid">${lightSkins}</div>
       </div>`;
     } else if (tab === 'brain') {
       body = renderBrain();
@@ -6071,14 +6071,24 @@
         return openView('star');
       case 'open-ask':
         return openView('ask');
-      case 'set-look':
-        try {
-          localStorage.setItem('look', ['dark', 'light', 'paper'].indexOf(el.dataset.look) >= 0 ? el.dataset.look : 'dark');
-        } catch (err) {
-          /* ignore */
+      case 'set-skin': {
+        const next = el.dataset.skin;
+        if (SKINS.some((s) => s.id === next)) {
+          try { localStorage.setItem('skin', next); } catch (err) { /* ignore */ }
         }
-        applyLook();
+        applySkin();
         return render();
+      }
+      case 'set-look': {
+        const map = { dark: 'classic-charcoal', light: 'nordic-slate', paper: 'classic-paper' };
+        const next = map[el.dataset.look] || 'classic-charcoal';
+        try {
+          localStorage.setItem('skin', next);
+          localStorage.setItem('look', el.dataset.look);
+        } catch (err) { /* ignore */ }
+        applySkin();
+        return render();
+      }
       case 'mgfind-clear':
         S.mgFind = '';
         render();
@@ -7766,17 +7776,57 @@
     }
   });
 
-  function lookNow() {
+  // Single source of truth for all theme skins (to remove a theme, delete 1 entry here and 1 [data-skin] block in styles.css)
+  const SKINS = [
+    { id: 'obsidian-gold',      name: 'Obsidian Gold',      base: 'dark',  background: '#0B0D11', panel: '#13161D', accent: '#E5B84B' },
+    { id: 'tradingview-carbon', name: 'TradingView Carbon', base: 'dark',  background: '#131722', panel: '#1E222D', accent: '#2962FF' },
+    { id: 'deep-sapphire',      name: 'Deep Sapphire',      base: 'dark',  background: '#080E1C', panel: '#0F172A', accent: '#38BDF8' },
+    { id: 'terminal-graphite',  name: 'Terminal Graphite',  base: 'dark',  background: '#090B0E', panel: '#101318', accent: '#22D3EE' },
+    { id: 'classic-charcoal',   name: 'Classic Charcoal',   base: 'dark',  background: '#131416', panel: '#1A1B1E', accent: '#E8B94A' },
+    { id: 'classic-midnight',   name: 'Classic Midnight',   base: 'dark',  background: '#0C101F', panel: '#121829', accent: '#4590F7' },
+    { id: 'aurora-violet',      name: 'Aurora Violet',      base: 'dark',  background: '#0D0A18', panel: '#151126', accent: '#A78BFA' },
+    { id: 'copper-ember',       name: 'Copper Ember',       base: 'dark',  background: '#110C09', panel: '#1A130F', accent: '#E8894A' },
+    { id: 'onyx-champagne',     name: 'Onyx Champagne',     base: 'dark',  background: '#09090A', panel: '#121214', accent: '#D9C59B' },
+    { id: 'rose-noir',          name: 'Rose Noir',          base: 'dark',  background: '#110A0E', panel: '#1A1017', accent: '#F27A9F' },
+    { id: 'arctic-mint',        name: 'Arctic Mint',        base: 'dark',  background: '#07110F', panel: '#0E1B18', accent: '#5EEAD4' },
+    { id: 'smartag-bronze',     name: 'SmarTag Bronze',     base: 'dark',  background: '#15120E', panel: '#1D1914', accent: '#E3B454' },
+    { id: 'creative-lagoon',    name: 'Creative Lagoon',    base: 'dark',  background: '#1D4F5F', panel: '#163F4D', accent: '#6CF5C2' },
+    { id: 'core-dark',          name: 'Core Dark',          base: 'dark',  background: '#0B1F3D', panel: '#112B4D', accent: '#7E96AE' },
+    { id: 'nordic-slate',       name: 'Nordic Slate',       base: 'light', background: '#F3F5F9', panel: '#FFFFFF', accent: '#2563EB' },
+    { id: 'warm-ivory',         name: 'Warm Ivory',         base: 'light', background: '#F3EFE6', panel: '#FDFBF7', accent: '#B47B2B' },
+    { id: 'classic-paper',      name: 'Classic Paper',      base: 'light', background: '#ECE7DA', panel: '#E5DEC9', accent: '#268BD2' },
+    { id: 'sage-linen',         name: 'Sage Linen',         base: 'light', background: '#EBEFE6', panel: '#FAFBF7', accent: '#3F7A55' },
+    { id: 'blush-porcelain',    name: 'Blush Porcelain',    base: 'light', background: '#F6EDEC', panel: '#FFFBFA', accent: '#B8465E' },
+    { id: 'sky-frost',          name: 'Sky Frost',          base: 'light', background: '#E8F0F6', panel: '#FFFFFF', accent: '#0B76B8' },
+    { id: 'lavender-mist',      name: 'Lavender Mist',      base: 'light', background: '#EEEBF7', panel: '#FFFFFF', accent: '#6445D6' },
+    { id: 'siltstone',          name: 'Siltstone',          base: 'light', background: '#EFE8C8', panel: '#FFFBE3', accent: '#9A6B1F' },
+    { id: 'core-light',         name: 'Core Light',         base: 'light', background: '#F2F2EA', panel: '#FBFBF8', accent: '#365970' },
+  ];
+
+  function skinNow() {
     try {
-      const v = localStorage.getItem('look');
-      return v === 'light' || v === 'paper' ? v : 'dark';
-    } catch (e) {
-      return 'dark';
-    }
+      const s = localStorage.getItem('skin');
+      if (s && SKINS.some((x) => x.id === s)) return s;
+      const legacy = localStorage.getItem('look');
+      if (legacy === 'paper') return 'classic-paper';
+      if (legacy === 'light') return 'nordic-slate';
+    } catch (e) { /* ignore */ }
+    return 'classic-charcoal';
   }
-  function applyLook() {
-    document.documentElement.setAttribute('data-look', lookNow());
+  function skinObj() {
+    const id = skinNow();
+    return SKINS.find((x) => x.id === id) || SKINS[4];
   }
+  function lookNow() {
+    return skinObj().base;
+  }
+  function applySkin() {
+    const s = skinObj();
+    document.documentElement.setAttribute('data-skin', s.id);
+    document.documentElement.setAttribute('data-theme', s.base);
+    document.documentElement.removeAttribute('data-look');
+  }
+  const applyLook = applySkin;
 
   async function boot() {
     applyLook();
