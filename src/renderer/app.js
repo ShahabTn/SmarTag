@@ -1031,7 +1031,7 @@
       .map((s) => {
         const files = (S.snap.files[s.id] || []).filter(match);
         const d = sessionDate(s.name);
-        return { head: { title: s.name, meta: (d ? d + ' · ' : '') + countLabel(files) }, files };
+        return { head: { sid: s.id, title: s.name, meta: (d ? d + ' · ' : '') + countLabel(files) }, files };
       })
       .filter((g) => g.files.length);
   }
@@ -1220,7 +1220,7 @@
         if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
       } else {
         body = shown
-          .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span></div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
+          .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
           .join('');
         if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
       }
@@ -1228,7 +1228,7 @@
       body = `<div class="empty">${S.view === 'session' ? (S.snap.sessions.length ? 'Nothing in this session.' : 'No sessions found in this folder.<br><br><button class="btn primary" data-action="change-folder">Change folder</button>') : 'Nothing here yet.'}</div>`;
     } else {
       body = shown
-        .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span></div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
+        .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
         .join('');
       if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
     }
