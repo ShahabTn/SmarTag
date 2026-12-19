@@ -763,9 +763,9 @@
   function renderApp() {
     const mini = renderMiniPlayer();
     if (sideHidden()) {
-      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.chartGrid ? renderChartGrid() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
+      return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main>${renderDtab()}</div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.chartGrid ? renderChartGrid() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main></div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.chartGrid ? renderChartGrid() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main>${renderDtab()}</div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.chartGrid ? renderChartGrid() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
   }
 
   function statusText() {
@@ -1963,6 +1963,84 @@
     return `<button class="keys-toggle ${on ? 'on' : ''}" data-action="toggle-keys" aria-pressed="${on}" title="${on ? 'Number keys tag the selected pictures. Click to turn off.' : 'Number keys are off. Click to turn on.'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Keys <b>${on ? 'ON' : 'OFF'}</b></button>`;
   }
 
+
+  // ---- side tab (test branch): opens when a picture is selected --------------------------------
+  function sideTabStyle() {
+    try {
+      const v = localStorage.getItem('sideTab');
+      return v === 'float' || v === 'off' ? v : 'docked';
+    } catch (e) {
+      return 'docked';
+    }
+  }
+  function sideTabShown() {
+    return sideTabStyle() !== 'off' && !!S.tabOpen && !S.viewer && S.mode === 'app' && S.sel.size > 0 && S.view !== 'home' && S.view !== 'settings';
+  }
+  function dtabHtml() {
+    const ids = [...S.sel].filter((i) => byId.has(i));
+    if (!ids.length) return '';
+    const fs = ids.map((i) => byId.get(i).f);
+    const one = fs.length === 1 ? fs[0] : null;
+    const enOne = one ? byId.get(one.id) : null;
+    const allHave = (cid) => fs.every((f) => (f.categories || []).indexOf(cid) >= 0);
+    const tb = ({ c, n }) => {
+      const on = allHave(c.id);
+      const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${inkOf(c.color)};border:1px solid ${c.color}66`;
+      return `<button class="tb" style="${style}" data-action="dtab-apply" data-id="${c.id}" ${S.busy ? 'disabled' : ''}><span class="k">${n}</span>${esc(c.name)}</button>`;
+    };
+    const applied = visCats().map((c, i) => ({ c, n: i + 1 })).filter((x) => allHave(x.c.id)).map(tb).join('');
+    const skip = new Set(visCats().filter((c) => allHave(c.id)).map((c) => c.id));
+    const q = (S.tabFind || '').trim();
+    const list = (q ? catsInView(S.tabFind) : usualCats(skip, 8)).map(tb).join('');
+    const style = sideTabStyle();
+    const sw = (v, label) => `<button class="link ${style === v ? 'on' : ''}" data-action="dtab-style" data-v="${v}">${label}</button>`;
+    const head = one
+      ? `<div class="dt-title"><b title="${esc(one.name)}">${esc(one.name)}</b><span>${esc(enOne && session(enOne.sid) ? session(enOne.sid).name : '')}${one.sub ? ' / ' + esc(one.sub) : ''}</span></div>
+         <button class="btn small" data-action="view" data-id="${one.id}" title="Open the large view" aria-label="Open the large view">⤢</button>`
+      : `<div class="dt-title"><b>${plural(fs.length, 'item')} selected</b><span>Tags go on all of them</span></div>
+         <button class="btn small" data-action="clear-sel" title="Clear the selection">Clear</button>`;
+    const single = one
+      ? `<div class="dt-pic"><img alt="" src="kimg://grid/${one.id}?v=${encodeURIComponent(one.modified || 0)}" data-action="view" data-id="${one.id}" title="Open the large view"></div>
+         <div class="dt-acts"><button class="btn small ${one.star ? 'primary' : ''}" data-action="star-toggle" data-id="${one.id}" aria-pressed="${!!one.star}">★ Important</button><button class="btn small ${one.ask ? 'primary' : ''}" data-action="ask-toggle" data-id="${one.id}" aria-pressed="${!!one.ask}">? Question</button></div>`
+      : '';
+    const takeNote = one
+      ? `<div class="dt-h">TAKEAWAY</div>
+         <input class="take-box" id="takeBox" type="text" data-focus="take-${one.id}" data-id="${one.id}" maxlength="240" value="${esc(takeText(one))}" placeholder="One-line takeaway…" autocomplete="off">
+         <div class="dt-h">NOTES</div>
+         <textarea id="noteBox" data-focus="note-${one.id}" data-id="${one.id}" class="note-box" placeholder="Longer notes about this picture…">${esc(noteText(one))}</textarea>`
+      : '';
+    return `<aside class="dtab ${style === 'float' ? 'float' : ''}" aria-label="Picture details">
+      <div class="dt-head">${head}<button class="btn small" data-action="dtab-close" title="Hide this tab" aria-label="Hide this tab">»</button></div>
+      <div class="dt-body">
+        ${single}
+        <div class="dt-h">${one ? 'ON THIS PICTURE' : 'ON ALL SELECTED'}</div>
+        <div class="dt-chips">${applied || '<span class="hint">No tag yet</span>'}</div>
+        <div class="dt-h">${one ? 'ADD A TAG' : 'TAG ALL ' + fs.length}</div>
+        <input class="tbfind" type="search" id="dtFind" data-focus="dtfind" value="${esc(S.tabFind || '')}" placeholder="Find a tag…" aria-label="Find a tag" autocomplete="off" spellcheck="false">
+        <div class="dt-chips" id="dtTags">${list}</div>
+        ${takeNote}
+      </div>
+      <div class="dt-foot">Side tab: ${sw('docked', 'Docked')} · ${sw('float', 'Floating')} · ${sw('off', 'Off')}</div>
+    </aside>${style === 'float' ? '<div class="dt-dim" data-action="dtab-close"></div>' : ''}`;
+  }
+  function refreshDtabTags(box) {
+    const html = dtabHtml();
+    const m = html.match(/<div class="dt-chips" id="dtTags">([\s\S]*?)<\/div>/);
+    if (m) box.innerHTML = m[1];
+  }
+  function renderDtab() {
+    return `<div id="dtabWrap" class="dtab-wrap">${sideTabShown() ? dtabHtml() : ''}</div>`;
+  }
+  function refreshDtab() {
+    const w = document.getElementById('dtabWrap');
+    if (!w) return;
+    const body = w.querySelector('.dt-body');
+    const top = body ? body.scrollTop : 0;
+    w.innerHTML = sideTabShown() ? dtabHtml() : '';
+    const b2 = w.querySelector('.dt-body');
+    if (b2) b2.scrollTop = top;
+  }
+
   function renderToolbar() {
     const n = S.sel.size;
     return `<div class="tr-tools ${tagsLocked() ? 'is-locked' : ''}" id="tbwrap">
@@ -2848,6 +2926,11 @@
         <div class="skin-grid">${darkSkins}</div>
         <div class="skin-group-lbl">Light</div>
         <div class="skin-grid">${lightSkins}</div>
+      </div>
+      <div class="panel">
+        <div class="p-title">Side tab</div>
+        <div class="hint">Opens when you click a picture in a grid. The grey area of a card still opens the large view.</div>
+        <div class="row">${[['docked', 'Docked'], ['float', 'Floating'], ['off', 'Off']].map(([v, l]) => `<button class="btn small ${sideTabStyle() === v ? 'primary' : ''}" data-action="dtab-style" data-v="${v}" aria-pressed="${sideTabStyle() === v}">${l}</button>`).join('')}</div>
       </div>`;
     } else if (tab === 'brain') {
       body = renderBrain();
@@ -5122,6 +5205,10 @@
     if (t.id === 'sessNoteBox' || t.id === 'sessNoteInline') {
       onSessNoteInput(t);
       if (t.id === 'sessNoteInline') t.rows = noteRows(t.value, 1, 10);
+    } else if (t.id === 'dtFind') {
+      S.tabFind = t.value;
+      const box = document.getElementById('dtTags');
+      if (box) refreshDtabTags(box);
     } else if (t.id === 'noteBox') {
       onNoteInput(t);
     } else if (t.id === 'vidProseBox') {
@@ -5800,6 +5887,7 @@
   function updateSelection() {
     const wrap = document.getElementById('tbwrap');
     if (!wrap) return render();
+    refreshDtab();
     root.querySelectorAll('.card').forEach((el) => {
       const on = S.sel.has(Number(el.dataset.id));
       el.classList.toggle('sel', on);
@@ -5949,7 +6037,10 @@
       case 'card':
         if (picInspOpen()) S.inspId = id;
         // picture = select / unselect; grey area around it = open
-        if (e.target.closest('.thumb')) return pick(id, e);
+        if (e.target.closest('.thumb')) {
+          if (sideTabStyle() !== 'off') S.tabOpen = true;
+          return pick(id, e);
+        }
         return openViewer(id);
       case 'view':
         e.stopPropagation();
@@ -6843,6 +6934,17 @@
       }
       case 'vid-tab': {
         S.vidTab = el.dataset.tab === 'skips' ? 'skips' : el.dataset.tab === 'charts' ? 'charts' : 'notes';
+        return render();
+      }
+      case 'dtab-apply':
+        S.tabFind = '';
+        return applyTheme(id, [...S.sel]);
+      case 'dtab-close':
+        S.tabOpen = false;
+        return refreshDtab();
+      case 'dtab-style': {
+        try { localStorage.setItem('sideTab', el.dataset.v); } catch (err) { /* ignore */ }
+        S.tabOpen = el.dataset.v !== 'off' && S.sel.size > 0;
         return render();
       }
       case 'toggle-pic-insp': {
