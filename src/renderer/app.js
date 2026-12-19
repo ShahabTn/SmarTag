@@ -4218,6 +4218,44 @@
     if (f === 'All' || f === 'Views') views.forEach((v) => {
       if (!lq || (v.label + ' ' + v.words).toLowerCase().includes(lq)) out.push({ g: 'Views', ic: v.ic, label: v.label, hint: v.hint, run: v.run });
     });
+    if (f === 'Notes' || (f === 'All' && lq)) {
+      const cap = f === 'Notes' ? 80 : 20;
+      let added = 0;
+      for (const s of S.snap.sessions) {
+        if (added >= cap) break;
+        const sn = (s.note || '').trim();
+        if (sn && (!lq || sn.toLowerCase().includes(lq) || s.name.toLowerCase().includes(lq))) {
+          out.push({
+            g: 'Notes',
+            ic: '✎',
+            label: sn.replace(/\s+/g, ' ').slice(0, 90),
+            hint: 'Session note · ' + s.name,
+            run: () => { lockNotes(); S.sessNote = null; openView('session', { sid: s.id }); },
+          });
+          added++;
+        }
+        for (const file of S.snap.files[s.id] || []) {
+          if (added >= cap) break;
+          const nt = (file.note || '').trim();
+          if (!nt) continue;
+          if (!lq || nt.toLowerCase().includes(lq) || (f === 'Notes' && (file.name.toLowerCase().includes(lq) || s.name.toLowerCase().includes(lq)))) {
+            out.push({
+              g: 'Notes',
+              ic: isVid(file) ? '▶' : '✎',
+              label: nt.replace(/\s+/g, ' ').slice(0, 90),
+              hint: s.name + ' · ' + file.name,
+              run: () => {
+                lockNotes();
+                S.sessNote = null;
+                openView('session', { sid: s.id });
+                openViewer(file.id);
+              },
+            });
+            added++;
+          }
+        }
+      }
+    }
     // a words-in-notes search always comes last, so Enter picks the best direct match first (⇧↵ goes straight to notes)
     if (q.length >= 2) out.push({ g: 'Notes', ic: '✎', label: 'Notes containing “' + q + '”', hint: 'notes and file names · ⇧↵', q: true, run: () => runNotesSearch(q, true) });
     S.jump.items = out;
@@ -4225,7 +4263,7 @@
     return out;
   }
 
-  const JUMP_PILLS = ['All', 'Themes', 'Sessions', 'Takeaways', 'Views'];
+  const JUMP_PILLS = ['All', 'Themes', 'Sessions', 'Takeaways', 'Notes', 'Views'];
   function jumpPillsHtml() {
     return JUMP_PILLS.map((p) => `<button class="jp-pill ${p === (S.jump.f || 'All') ? 'on' : ''}" data-action="jump-pill" data-p="${p}" tabindex="-1">${p}</button>`).join('');
   }
@@ -4250,7 +4288,7 @@
       <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jumpInput" data-focus="jump" value="${esc(S.jump.q)}" placeholder="Theme (psp · psp + smt), session, takeaway, or words in your notes" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
       <div class="jp-pills" id="jumpPills">${jumpPillsHtml()}</div>
       <div class="jp-list" id="jumpList" role="listbox">${jumpListHtml()}</div>
-      <div class="jp-ft">↑ ↓ move · ↵ open · Tab Themes / Sessions / Takeaways / Views · ⇧↵ notes · Esc close</div>
+      <div class="jp-ft">↑ ↓ move · ↵ open · Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ notes · Esc close</div>
     </div>`;
   }
 
