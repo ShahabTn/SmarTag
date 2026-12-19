@@ -5880,6 +5880,10 @@
         const [lo, hi] = a < b ? [a, b] : [b, a];
         for (let i = lo; i <= hi; i++) S.sel.add(S.visibleIds[i]);
       }
+    } else if (sideTabStyle() !== 'off' && !e.metaKey && !e.ctrlKey) {
+      // With the side tab a plain click selects just this picture; Cmd/Ctrl adds or removes, Shift selects a range.
+      S.sel.clear();
+      S.sel.add(id);
     } else if (S.sel.has(id)) S.sel.delete(id);
     else S.sel.add(id);
     S.anchor = id;
