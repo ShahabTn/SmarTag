@@ -1968,9 +1968,9 @@
   function sideTabStyle() {
     try {
       const v = localStorage.getItem('sideTab');
-      return v === 'float' || v === 'off' ? v : 'docked';
+      return v === 'docked' || v === 'off' ? v : 'float';
     } catch (e) {
-      return 'docked';
+      return 'float';
     }
   }
   function sideTabShown() {
@@ -2036,7 +2036,10 @@
     if (!w) return;
     const body = w.querySelector('.dt-body');
     const top = body ? body.scrollTop : 0;
+    const had = !!w.firstElementChild;
     w.innerHTML = sideTabShown() ? dtabHtml() : '';
+    const nt = w.querySelector('.dtab');
+    if (nt && !had) nt.classList.add('enter');
     const b2 = w.querySelector('.dt-body');
     if (b2) b2.scrollTop = top;
   }
