@@ -1240,19 +1240,10 @@
         body = `<section><div class="group-head"><b>Session notes</b><span>${plural(hits.length, 'session')}</span></div>${list}</section>` + (total ? body : '');
       }
     }
-    const showPicInsp = S.view === 'session' && !isVideoOnly && picInspOpen();
-    if (S.view === 'session' && !isVideoOnly) {
-      const inspBtn = `<button class="btn small insp-tog ${showPicInsp ? 'on' : ''}" data-action="toggle-pic-insp" title="${showPicInsp ? 'Hide Study Inspector' : 'Show Study Inspector (linked video & notes)'}">${showPicInsp ? '» Hide Inspector' : '« Inspector'}</button>`;
-      subPre = `${inspBtn}<span class="sep">|</span>` + subPre;
-    }
-    const inspTarget = showPicInsp ? (S.inspId && byId.get(S.inspId) ? byId.get(S.inspId).f : (shown[0] && shown[0].files[0]) || null) : null;
-    const inspHtml = showPicInsp && inspTarget ? renderPicInspector(inspTarget) : '';
     const backBtn = S.view === 'session' && S.searchBack
       ? `<button class="gh-jump gh-back" data-action="search-back" title="Back to ${esc(S.searchBack.label || 'search')}" aria-label="Back to ${esc(S.searchBack.label || 'search')}"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M7.5 1.5l-5 3.5 5 3.5z"/></svg></button>`
       : (S.view === 'notes' || S.view === 'untagged' || S.view === 'star' || S.view === 'ask' ? `<button class="btn small" data-action="go-home">← Back (Esc)</button>` : '');
-    const mainArea = showPicInsp
-      ? `<div class="main-with-insp"><div class="content" id="content">${body}</div>${inspHtml}</div>`
-      : `<div class="content" id="content">${body}</div>`;
+    const mainArea = `<div class="content" id="content">${body}</div>`;
     return renderTop(title, sub, `<div class="rh-right">${backBtn}${renderToolbar()}</div>`, subPre, right) + mainArea;
   }
 
