@@ -1220,7 +1220,7 @@
         if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
       } else {
         body = shown
-          .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
+          .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="gh-open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
           .join('');
         if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
       }
@@ -1228,7 +1228,7 @@
       body = `<div class="empty">${S.view === 'session' ? (S.snap.sessions.length ? 'Nothing in this session.' : 'No sessions found in this folder.<br><br><button class="btn primary" data-action="change-folder">Change folder</button>') : 'Nothing here yet.'}</div>`;
     } else {
       body = shown
-        .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
+        .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="gh-open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
         .join('');
       if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
     }
@@ -1247,7 +1247,9 @@
     }
     const inspTarget = showPicInsp ? (S.inspId && byId.get(S.inspId) ? byId.get(S.inspId).f : (shown[0] && shown[0].files[0]) || null) : null;
     const inspHtml = showPicInsp && inspTarget ? renderPicInspector(inspTarget) : '';
-    const backBtn = S.view === 'notes' || S.view === 'untagged' || S.view === 'star' || S.view === 'ask' ? `<button class="btn small" data-action="go-home">← Back (Esc)</button>` : '';
+    const backBtn = S.view === 'session' && S.searchBack
+      ? `<button class="gh-jump gh-back" data-action="search-back" title="Back to ${esc(S.searchBack.label || 'search')}" aria-label="Back to ${esc(S.searchBack.label || 'search')}"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M7.5 1.5l-5 3.5 5 3.5z"/></svg></button>`
+      : (S.view === 'notes' || S.view === 'untagged' || S.view === 'star' || S.view === 'ask' ? `<button class="btn small" data-action="go-home">← Back (Esc)</button>` : '');
     const mainArea = showPicInsp
       ? `<div class="main-with-insp"><div class="content" id="content">${body}</div>${inspHtml}</div>`
       : `<div class="content" id="content">${body}</div>`;
@@ -4091,6 +4093,9 @@
   }
 
   function openView(view, extra) {
+    const keepBack = extra && extra._keepSearchBack;
+    if (extra && extra._keepSearchBack) { extra = Object.assign({}, extra); delete extra._keepSearchBack; }
+    if (!keepBack) S.searchBack = null;
     if (view !== 'session' || (extra && extra.sid !== undefined && extra.sid !== S.sid)) {
       S.onlyStar = S.onlyAsk = false; // another place starts unfiltered
       S.sessTids = [];
@@ -5992,6 +5997,39 @@
       case 'keys-close':
         S.keys = false;
         return render();
+      case 'gh-open-session': {
+        lockNotes();
+        S.sessNote = null;
+        const cEl = document.getElementById('content');
+        const lbl = S.view === 'theme'
+          ? (S.tids || []).map((tid) => (cat(tid) || {}).name).filter(Boolean).join(' + ') || 'theme'
+          : S.view === 'star' ? '★ Important'
+          : S.view === 'ask' ? '? Questions'
+          : S.view === 'untagged' ? 'Untagged'
+          : S.view === 'notes' ? `Notes${S.noteQ ? ': ' + S.noteQ : ''}`
+          : 'search';
+        S.searchBack = {
+          view: S.view,
+          tids: (S.tids || []).slice(),
+          noteQ: S.noteQ || '',
+          noteKind: S.noteKind || 'all',
+          q: S.q || '',
+          label: lbl,
+          scroll: cEl ? cEl.scrollTop : 0,
+        };
+        return openView('session', { sid: id, _keepSearchBack: true });
+      }
+      case 'search-back': {
+        const b = S.searchBack;
+        if (!b) return;
+        S.searchBack = null;
+        openView(b.view, { tids: b.tids, noteQ: b.noteQ, noteKind: b.noteKind, q: b.q });
+        setTimeout(() => {
+          const cEl = document.getElementById('content');
+          if (cEl && b.scroll) cEl.scrollTop = b.scroll;
+        }, 0);
+        return;
+      }
       case 'open-session':
         lockNotes();
         S.sessNote = null;

@@ -232,6 +232,7 @@ html[data-look="light"] img, html[data-look="light"] video, html[data-look="ligh
 .group-head span { font-size: 12px; color: var(--muted); }
 .gh-jump { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; padding: 0; border-radius: 5px; border: 1px solid var(--line2); background: var(--card); color: var(--muted); cursor: pointer; flex: none; transition: border-color .12s, color .12s, background .12s; }
 .gh-jump:hover { border-color: var(--accent); color: var(--accent); background: rgba(232,185,74,.12); }
+.top.top-ribbon .gh-back { width: 28px; height: 28px; border-radius: 7px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px;
   display: flex; flex-direction: column; gap: 7px; cursor: pointer; outline: 2px solid transparent;
