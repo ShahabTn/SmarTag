@@ -2084,7 +2084,7 @@
           const lbl = lv.parsed ? `▶ ${lv.parsed.timeLabel}` : '▶ Video';
           return `<button class="vlink-badge" data-action="open-linked-vid" data-id="${lv.f.id}" data-t="${lv.parsed ? lv.parsed.t : ''}" title="Open ${esc(lv.f.name)}${lv.parsed ? ' at ' + lv.parsed.timeLabel : ''}">${esc(lbl)}</button>`;
         })()}
-        ${'<span class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#131416" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>'}
+        ${sideTabStyle() !== 'off' ? '' : '<span class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#131416" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>'}
         <button class="open" data-action="view" data-id="${f.id}" aria-label="Open large"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
       </div>
       <div class="fname" title="${esc(where ? f.name + ' · ' + where : f.name)}">${esc(f.name)}${where ? ` <small>· ${esc(where)}</small>` : ''}</div>
