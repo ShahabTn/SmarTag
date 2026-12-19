@@ -6037,6 +6037,12 @@
     }
     const el = e.target.closest('[data-action]');
     if (!el && e.target.closest('aside.side') && !e.target.closest('.side-foot, .tools-pop, .side-grip, input, select, textarea, label, a')) return goHome(); // free space on the left = start page
+    if (!el && S.sel.size && sideTabStyle() !== 'off' && !S.viewer && e.target.closest('.main') && !e.target.closest('.card, .tbwrap, #tbwrap, button, input, select, textarea, label, a, .top, .group-head')) {
+      // blank area of the grid = unselect and hide the side tab
+      S.tabOpen = false;
+      S.sel.clear();
+      return updateSelection();
+    }
     if (!el || el.disabled) return;
     const a = el.dataset.action;
     const id = el.dataset.id !== undefined ? Number(el.dataset.id) : null;
@@ -6047,6 +6053,11 @@
         if (e.target.closest('.thumb')) {
           if (sideTabStyle() !== 'off') S.tabOpen = true;
           return pick(id, e);
+        }
+        if (sideTabStyle() !== 'off' && S.sel.size) {
+          S.tabOpen = false;
+          S.sel.clear();
+          updateSelection();
         }
         return openViewer(id);
       case 'view':
