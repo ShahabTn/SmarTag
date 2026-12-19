@@ -6948,7 +6948,8 @@
         return applyTheme(id, [...S.sel]);
       case 'dtab-close':
         S.tabOpen = false;
-        return refreshDtab();
+        S.sel.clear();
+        return updateSelection();
       case 'dtab-style': {
         try { localStorage.setItem('sideTab', el.dataset.v); } catch (err) { /* ignore */ }
         S.tabOpen = el.dataset.v !== 'off' && S.sel.size > 0;
