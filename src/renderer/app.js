@@ -5759,6 +5759,21 @@
       } else if (e.key === 'r' || e.key === 'R') copyPrevThemes();
       return;
     }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && S.view === 'session' && !S.picker && !S.kpick && !S.toolsOpen) {
+      // in a session: Up / Down go to the previous / next session of the left list (the way it is shown)
+      const items = [...document.querySelectorAll('.side .nav.sess[data-action="open-session"]')].filter((b) => b.offsetParent !== null);
+      const at = items.findIndex((b) => b.classList.contains('on'));
+      const next = items[at + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (at >= 0) e.preventDefault();
+      if (next) {
+        lockNotes();
+        S.sessNote = null;
+        openView('session', { sid: Number(next.dataset.id) });
+        const cur = document.querySelector('.side .nav.sess.on');
+        if (cur) cur.scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && S.view === 'settings') {
       e.preventDefault();
       bagUndo();
