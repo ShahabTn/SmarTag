@@ -3414,7 +3414,10 @@
     const initVal = S.pendingRangeVal !== null && S.pendingRangeVal !== undefined
       ? S.pendingRangeVal
       : (pl && dur && Number(pl.dataset.id) === (f && f.id) ? Math.round(((pl.currentTime || 0) / dur) * 1000) : 0);
-    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><button class="vb vb-sm" data-action="vid-jump-back20" title="Back 20s (Shift+←)">↺20</button><button class="vb vb-sm" data-action="vid-jump-back" title="Back 10s (←)">↺10</button><button class="vb vb-sm" data-action="vid-jump-fwd" title="Forward 10s (→)">10↻</button><button class="vb vb-sm" data-action="vid-jump-fwd20" title="Forward 20s (Shift+→)">20↻</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="${initVal}" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
+    const ICON_FS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
+    const ICON_FS_EXIT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
+    const isFs = !!document.fullscreenElement;
+    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><button class="vb vb-sm" data-action="vid-jump-back20" title="Back 20s (Shift+←)">↺20</button><button class="vb vb-sm" data-action="vid-jump-back" title="Back 10s (←)">↺10</button><button class="vb vb-sm" data-action="vid-jump-fwd" title="Forward 10s (→)">10↻</button><button class="vb vb-sm" data-action="vid-jump-fwd20" title="Forward 20s (Shift+→)">20↻</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="${initVal}" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span><button class="vb vb-fs" data-action="vid-fullscreen" id="vbFs" title="${isFs ? 'Exit full screen (Esc)' : 'Full screen'}" aria-label="${isFs ? 'Exit full screen' : 'Full screen'}">${isFs ? ICON_FS_EXIT : ICON_FS}</button></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
   }
   function syncActiveJumpNote(p, overrideT) {
     const t = overrideT !== undefined ? overrideT : (p.currentTime || 0);
@@ -5087,6 +5090,16 @@
   });
   document.addEventListener('scroll', hideSessNoteHover, true);
   document.addEventListener('contextmenu', hideSessNoteHover, true);
+  document.addEventListener('fullscreenchange', () => {
+    const btn = document.getElementById('vbFs');
+    if (!btn) return;
+    const isFs = !!document.fullscreenElement;
+    btn.title = isFs ? 'Exit full screen (Esc)' : 'Full screen';
+    btn.setAttribute('aria-label', isFs ? 'Exit full screen' : 'Full screen');
+    btn.innerHTML = isFs
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
+  });
 
   // right-click a session in the left column: its note; right-click a picture in Link Picker: maximize preview
   document.addEventListener('contextmenu', (e) => {
@@ -6951,6 +6964,20 @@
       case 'vid-mute': {
         const pl = document.getElementById('player');
         if (pl) { pl.muted = !pl.muted; showVol(pl); }
+        return;
+      }
+      case 'vid-fullscreen': {
+        const slot = document.getElementById('vidslot');
+        const pl = document.getElementById('player');
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else if (slot && slot.requestFullscreen) {
+          slot.requestFullscreen().catch(() => {
+            if (pl && pl.requestFullscreen) pl.requestFullscreen().catch(() => {});
+          });
+        } else if (pl && pl.requestFullscreen) {
+          pl.requestFullscreen().catch(() => {});
+        }
         return;
       }
       case 'vid-skip-mark': {
