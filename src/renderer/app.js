@@ -921,12 +921,12 @@
       const on = S.view === 'session' && S.sid === s.id;
       const allVid = s.count > 0 && s.videos === s.count;
       const note = sessNoteText(s);
-      const tip = s.name + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
+      const tip = note && sessNoteHoverOn() ? '' : s.name + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
       const mp = [];
       if (s.asks) mp.push(`<span class="sm-q" aria-label="${s.asks} questions">?${s.asks}</span>`);
       if (s.stars) mp.push(`<span class="sm-s" aria-label="${s.stars} important">★${s.stars}</span>`);
       if (note) mp.push('<span class="sm-p" aria-label="has a note">✎</span>');
-      return `<button class="nav sess sdrag ${allVid ? 'is-vid' : ''} ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" draggable="true" data-ord="${esc(ordKey)}" style="--c:${col}" title="${esc(tip)}"><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${mp.length ? `<span class="smeta-pill">${mp.join('')}</span>` : ''}<span class="n">${s.count}</span></button>`;
+      return `<button class="nav sess sdrag ${allVid ? 'is-vid' : ''} ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" draggable="true" data-ord="${esc(ordKey)}" style="--c:${col}"${tip ? ` title="${esc(tip)}"` : ''}><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${mp.length ? `<span class="smeta-pill">${mp.join('')}</span>` : ''}<span class="n">${s.count}</span></button>`;
     };
     // the folders of a bunch of sessions, as they really sit in the drive
     const folderHtml = (list, depth) => {
@@ -2934,6 +2934,11 @@
         <div class="p-title">Side tab</div>
         <div class="hint">Opens when you click a picture in a grid. The grey area of a card still opens the large view.</div>
         <div class="row">${[['docked', 'Docked'], ['float', 'Floating'], ['off', 'Off']].map(([v, l]) => `<button class="btn small ${sideTabStyle() === v ? 'primary' : ''}" data-action="dtab-style" data-v="${v}" aria-pressed="${sideTabStyle() === v}">${l}</button>`).join('')}</div>
+      </div>
+      <div class="panel">
+        <div class="p-title">Sidebar</div>
+        <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="toggle-snote-hover" ${sessNoteHoverOn() ? 'checked' : ''}> Show session note popup on hover</label>
+        <div class="hint">When you hover over a folder in the left sidebar that has a saved note, a preview card pops up beside it. Right-click the folder anytime to edit.</div>
       </div>`;
     } else if (tab === 'brain') {
       body = renderBrain();
@@ -5010,7 +5015,41 @@
       seekPopEl.classList.add('on');
     }
   });
+  let snoteHoverEl = null;
+  function hideSessNoteHover() {
+    if (snoteHoverEl) snoteHoverEl.classList.remove('on');
+  }
+  function showSessNoteHover(row) {
+    if (!sessNoteHoverOn() || S.sessNote || !row) return hideSessNoteHover();
+    const s = session(Number(row.dataset.id));
+    const note = s ? sessNoteText(s) : '';
+    if (!s || !note.trim()) return hideSessNoteHover();
+    if (!snoteHoverEl) {
+      snoteHoverEl = document.createElement('div');
+      snoteHoverEl.className = 'snote-hover-pop';
+      snoteHoverEl.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(snoteHoverEl);
+    }
+    const stats = [];
+    if (s.asks) stats.push(`?${s.asks}`);
+    if (s.stars) stats.push(`★${s.stars}`);
+    stats.push(`${s.count} ${s.count === 1 ? 'file' : 'files'}`);
+    snoteHoverEl.innerHTML =
+      `<div class="snote-hover-head"><b>${esc(s.name)}</b><span>✎ Session Note</span></div>` +
+      `<div class="snote-hover-body" dir="auto">${esc(note)}</div>` +
+      `<div class="snote-hover-foot"><span>${esc(stats.join(' · '))}</span><span>Right-click to edit</span></div>`;
+    const r = row.getBoundingClientRect();
+    const left = Math.min(Math.round(r.right + 10), Math.max(12, window.innerWidth - 322));
+    snoteHoverEl.style.left = left + 'px';
+    snoteHoverEl.style.top = '12px';
+    snoteHoverEl.classList.add('on');
+    const ph = snoteHoverEl.offsetHeight || 160;
+    const top = Math.max(10, Math.min(Math.round(r.top - 8), window.innerHeight - ph - 12));
+    snoteHoverEl.style.top = top + 'px';
+  }
   document.addEventListener('mouseover', (e) => {
+    const sessRow = e.target && e.target.closest && e.target.closest('.side .nav.sess');
+    if (sessRow) showSessNoteHover(sessRow);
     const btn = e.target && e.target.closest && e.target.closest('.vt-card[data-tip]');
     if (!btn) return;
     if (!skipTipEl) {
@@ -5026,13 +5065,18 @@
   });
   document.addEventListener('mouseout', (e) => {
     if (e.target && e.target.id === 'vseek') hideSeekPop();
+    const sessRow = e.target && e.target.closest && e.target.closest('.side .nav.sess');
+    if (sessRow && (!e.relatedTarget || !sessRow.contains(e.relatedTarget))) hideSessNoteHover();
     const btn = e.target && e.target.closest && e.target.closest('.vt-card[data-tip]');
     if (btn && skipTipEl && (!e.relatedTarget || !btn.contains(e.relatedTarget))) skipTipEl.classList.remove('on');
   });
   document.addEventListener('click', () => {
     if (skipTipEl) skipTipEl.classList.remove('on');
     hideSeekPop();
+    hideSessNoteHover();
   });
+  document.addEventListener('scroll', hideSessNoteHover, true);
+  document.addEventListener('contextmenu', hideSessNoteHover, true);
 
   // right-click a session in the left column: its note; right-click a picture in Link Picker: maximize preview
   document.addEventListener('contextmenu', (e) => {
@@ -7555,6 +7599,10 @@
         return setOcr(!ocrOn());
       case 'ocr-toggle':
         return setOcr(el.checked);
+      case 'toggle-snote-hover':
+        try { localStorage.setItem('smartag.sessNoteHover', el.checked ? '1' : '0'); } catch (e) { /* ignore */ }
+        if (!el.checked) hideSessNoteHover();
+        return render();
       case 'sugg-accept': {
         const f = S.viewer && (byId.get(S.viewer.ids[S.viewer.i]) || {}).f;
         return f && applyTheme(id, [f.id], { force: true });
@@ -7924,6 +7972,9 @@
     { id: 'core-light',         name: 'Core Light',         base: 'light', background: '#F2F2EA', panel: '#FBFBF8', accent: '#365970' },
   ];
 
+  function sessNoteHoverOn() {
+    try { return localStorage.getItem('smartag.sessNoteHover') !== '0'; } catch (e) { return true; }
+  }
   function skinNow() {
     try {
       const s = localStorage.getItem('skin');

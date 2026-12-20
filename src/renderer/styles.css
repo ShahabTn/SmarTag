@@ -1954,3 +1954,44 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .dt-foot { padding: 7px 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
 .dt-foot .link { font-size: 11px; }
 .dt-foot .link.on { color: var(--text); font-weight: 600; }
+
+/* Session note hover popover (Option 1) */
+.snote-hover-pop {
+  position: fixed;
+  z-index: 65;
+  width: 310px;
+  max-width: calc(100vw - 32px);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+  padding: 12px 14px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 110ms ease, transform 110ms ease;
+}
+.snote-hover-pop.on { opacity: 1; transform: translateX(0); }
+.snote-hover-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding-bottom: 7px; margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.snote-hover-head b {
+  font-size: 13px; color: var(--text); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.snote-hover-head span {
+  font-size: 11px; font-weight: 600; color: var(--accent); flex: none;
+}
+.snote-hover-body {
+  font-size: 12.5px; line-height: 1.5; color: var(--text);
+  white-space: pre-line; word-break: break-word;
+  max-height: 240px; overflow: hidden;
+}
+.snote-hover-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 9px; padding-top: 7px;
+  border-top: 1px solid var(--border);
+  font-size: 11px; color: var(--text-muted);
+}
