@@ -178,8 +178,9 @@ class Library {
         const prev = prevTree[String(dir.id)];
         // A folder that holds only pictures (no sub-folders) and did not change: take last time's
         // list. Folders that hold other folders are always read again, because a drive does not
-        // change their date when something changes deep inside.
-        if (!full && prev && prev.leaf && prev.modified === (dir.modified || 0) && prev.sessions.every((sid) => old.has(sid) && this.data.files[sid])) {
+        // change their date when something changes deep inside. An EMPTY folder is always read again too:
+        // a drive may keep its date when pictures are added to it again (a remembered empty list never filled up).
+        if (!full && prev && prev.leaf && prev.sessions.length > 0 && prev.modified === (dir.modified || 0) && prev.sessions.every((sid) => old.has(sid) && this.data.files[sid])) {
           tree[String(dir.id)] = prev;
           const subSessions = [];
           for (const sid of prev.sessions) {

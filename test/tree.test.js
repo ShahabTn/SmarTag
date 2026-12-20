@@ -84,7 +84,7 @@ lib.load();
   const was = kd.calls;
   await lib.refresh({});
   const asked = kd.calls - was;
-  assert.ok(asked < 8, `only the folders that hold other folders are read again (${asked})`);
+  assert.ok(asked <= 8, `only the folders that hold other folders, and empty ones, are read again (${asked})`);
   assert.strictEqual(lib.data.sessions.length, 7, 'and the sessions are still all there');
 
   // a changed folder is read again, with its new pictures

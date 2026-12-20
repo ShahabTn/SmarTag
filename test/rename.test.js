@@ -14,7 +14,7 @@ const { ThemeStore } = require('../src/main/themes');
       const f = state[id];
       return {
         media: (f.media || []).map((n, i) => ({ id: id * 100 + i, name: n, type: 'file', kind: 'image', sub: '', modified: 1 })),
-        dirs: (f.dirs || []).map((d) => ({ id: d, name: state[d].name, type: 'dir', modified: 5 })),
+        dirs: (f.dirs || []).map((d) => ({ id: d, name: state[d].name, type: 'dir', modified: state[d].mod || 5 })),
       };
     },
   };
@@ -29,6 +29,15 @@ const { ThemeStore } = require('../src/main/themes');
   lib.roots[0].name = lib.roots[0].path = 'Pictures (1-33)';
   await lib.refresh();
   assert.ok(lib.data.sessions.every((s) => !String(s.path).includes('1-30') && String(s.path).includes('1-33')), 'paths carry the new root name');
+  // a folder that was emptied and filled again with an unchanged date shows its new pictures
+  state[2].media = [];
+  state[2].mod = 6; // emptying changes the date
+  await lib.refresh();
+  assert.ok(!lib.data.sessions.some((s) => s.id === 2), 'empty folder is not a session');
+  state[2].media = ['b.png', 'c.png'];
+  await lib.refresh();
+  const again = lib.data.sessions.find((s) => s.id === 2);
+  assert.ok(again && lib.data.files[2].length === 2, 'refilled folder appears again');
   console.log('rename test passed');
 })().catch((e) => {
   console.error(e);
