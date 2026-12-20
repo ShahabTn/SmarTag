@@ -1995,3 +1995,46 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
   border-top: 1px solid var(--border);
   font-size: 11px; color: var(--text-muted);
 }
+
+/* Compact settings option rows */
+.opt-panel { gap: 0 !important; padding: 12px 16px !important; }
+.opt-panel .p-title { margin-bottom: 6px; }
+.opt-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.opt-row:first-of-type { border-top: 0; padding-top: 4px; }
+.opt-row:last-child { padding-bottom: 2px; }
+.opt-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.opt-info b { font-size: 13px; font-weight: 600; color: var(--text); }
+.opt-info span { font-size: 11.5px; color: var(--text-muted); }
+.opt-seg {
+  display: inline-flex; flex: none;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 7px; padding: 2px; gap: 2px;
+}
+.opt-seg button {
+  height: 24px; padding: 0 10px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--text-muted);
+  font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer;
+}
+.opt-seg button:hover { color: var(--text); }
+.opt-seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.opt-switch {
+  position: relative; display: inline-flex; flex: none;
+  width: 36px; height: 20px; cursor: pointer;
+}
+.opt-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.opt-slider {
+  position: absolute; inset: 0;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; transition: background 120ms ease, border-color 120ms ease;
+}
+.opt-slider::before {
+  content: ""; position: absolute; left: 2px; top: 2px;
+  width: 14px; height: 14px; border-radius: 4px;
+  background: var(--text-muted); transition: transform 120ms ease, background 120ms ease;
+}
+.opt-switch input:checked + .opt-slider { background: var(--accent); border-color: var(--accent); }
+.opt-switch input:checked + .opt-slider::before { transform: translateX(16px); background: var(--on-accent); }

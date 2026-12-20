@@ -2930,15 +2930,25 @@
         <div class="skin-group-lbl">Light</div>
         <div class="skin-grid">${lightSkins}</div>
       </div>
-      <div class="panel">
-        <div class="p-title">Side tab</div>
-        <div class="hint">Opens when you click a picture in a grid. The grey area of a card still opens the large view.</div>
-        <div class="row">${[['docked', 'Docked'], ['float', 'Floating'], ['off', 'Off']].map(([v, l]) => `<button class="btn small ${sideTabStyle() === v ? 'primary' : ''}" data-action="dtab-style" data-v="${v}" aria-pressed="${sideTabStyle() === v}">${l}</button>`).join('')}</div>
-      </div>
-      <div class="panel">
-        <div class="p-title">Sidebar</div>
-        <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="toggle-snote-hover" ${sessNoteHoverOn() ? 'checked' : ''}> Show session note popup on hover</label>
-        <div class="hint">When you hover over a folder in the left sidebar that has a saved note, a preview card pops up beside it. Right-click the folder anytime to edit.</div>
+      <div class="panel opt-panel">
+        <div class="p-title">Behavior</div>
+        <div class="opt-row">
+          <div class="opt-info">
+            <b>Side tab</b>
+            <span>Click a picture to open details; grey area opens large view.</span>
+          </div>
+          <div class="opt-seg" role="group" aria-label="Side tab">${[['docked', 'Docked'], ['float', 'Floating'], ['off', 'Off']].map(([v, l]) => `<button class="${sideTabStyle() === v ? 'on' : ''}" data-action="dtab-style" data-v="${v}" aria-pressed="${sideTabStyle() === v}">${l}</button>`).join('')}</div>
+        </div>
+        <div class="opt-row">
+          <div class="opt-info">
+            <b>Session note popup</b>
+            <span>Show a preview card when hovering a folder with a note.</span>
+          </div>
+          <label class="opt-switch" aria-label="Show session note popup on hover">
+            <input type="checkbox" data-action="toggle-snote-hover" ${sessNoteHoverOn() ? 'checked' : ''}>
+            <span class="opt-slider"></span>
+          </label>
+        </div>
       </div>`;
     } else if (tab === 'brain') {
       body = renderBrain();
