@@ -544,8 +544,35 @@ async function prefetchAll(firstSessionId) {
   }
 }
 
+// A folder you added can be renamed on kDrive (e.g. "(1-30)" -> "(1-33)"). The name was only saved when the folder
+// was added, so look it up again on every refresh. Read-only on kDrive; only SmarTag's own settings change.
+async function syncRootNames(mine) {
+  if (config.source === 'google' || !kd || mine !== lib) return;
+  let changed = false;
+  for (const r of config.roots) {
+    try {
+      const info = await kd.getFile(r.id);
+      const now = info && info.name;
+      if (!now || now === lastPart(r.path)) continue;
+      const parts = String(r.path || '').split(' / ');
+      parts[parts.length - 1] = now;
+      r.path = parts.join(' / ');
+      const lr = mine.roots.find((x) => String(x.id) === String(r.id));
+      if (lr) {
+        lr.name = now;
+        lr.path = r.path;
+      }
+      changed = true;
+    } catch (e) {
+      /* offline or folder gone: keep the old name */
+    }
+  }
+  if (changed) saveConfig();
+}
+
 handle('lib:refresh', async ({ full, current } = {}) => {
   const mine = needLib();
+  await syncRootNames(mine);
   const snap = await mine.refresh({
     full: !!full,
     onProgress: (p) => win && !win.isDestroyed() && win.webContents.send('lib:progress', p),

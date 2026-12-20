@@ -183,7 +183,9 @@ class Library {
           tree[String(dir.id)] = prev;
           const subSessions = [];
           for (const sid of prev.sessions) {
-            subSessions.push(Object.assign({}, old.get(sid), { rootId: root.id }));
+            // the folder's name comes fresh from the listing: a rename on the drive may not change its date
+            const fresh = String(sid) === String(dir.id) ? { name: dir.name, path: here.join('/') } : {};
+            subSessions.push(Object.assign({}, old.get(sid), { rootId: root.id }, fresh));
             files[sid] = this.data.files[sid];
           }
           return { ids: prev.sessions, sessions: subSessions };
