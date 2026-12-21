@@ -2106,6 +2106,15 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
   font: inherit; font-size: 12.5px; line-height: 1.55; outline: none; box-sizing: border-box;
 }
 .sum-ta:focus { border-color: var(--accent); }
+.sum-ed {
+  width: 100%; min-height: 76px; background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; padding: 8px 11px;
+  font: inherit; font-size: 12.8px; line-height: 1.65; outline: none; box-sizing: border-box;
+}
+.sum-ed:focus { border-color: var(--accent); }
+.sum-ed ul, .sum-rich ul { margin: 4px 0 4px 18px; padding: 0; }
+.sum-ed li, .sum-rich li { margin: 2px 0; }
+.ss-fmt button { display: inline-grid; place-items: center; }
 
 /* Progress bar & interactive checklist */
 .ss-prog { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }

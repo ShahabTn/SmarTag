@@ -5118,6 +5118,10 @@
   });
   document.addEventListener('scroll', hideSessNoteHover, true);
   document.addEventListener('contextmenu', hideSessNoteHover, true);
+  document.addEventListener('mousedown', (e) => {
+    const fb = e.target && e.target.closest && e.target.closest('[data-action="sum-fmt"]');
+    if (fb) e.preventDefault();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.target && e.target.id === 'sumNewChk' && e.key === 'Enter') {
       e.preventDefault();
@@ -5314,7 +5318,7 @@
       S.sumVidQ = t.value;
       const box = document.getElementById('sumVidList');
       if (box) box.innerHTML = sumVidListHtml(S.sumVidQ, session(S.sid));
-    } else if (t.classList && t.classList.contains('sum-ta')) {
+    } else if (t.classList && (t.classList.contains('sum-ta') || t.classList.contains('sum-ed'))) {
       onSumFieldInput(t);
     } else if (t.id === 'dtFind') {
       S.tabFind = t.value;
@@ -5428,6 +5432,10 @@
     if (e.target.classList && e.target.classList.contains('pal-ed')) S.palOpen = e.target.open;
   }, true);
 
+  document.addEventListener('mousedown', (e) => {
+    const fb = e.target && e.target.closest && e.target.closest('[data-action="sum-fmt"]');
+    if (fb) e.preventDefault();
+  });
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -6377,20 +6385,17 @@
         return render();
       }
       case 'sum-fmt': {
-        const field = S.sumFocusField || 'setups';
-        const ta = document.querySelector(`.sum-ta[data-field="${field}"]`);
-        if (!ta) return;
-        const start = ta.selectionStart || 0;
-        const end = ta.selectionEnd || 0;
-        const sel = ta.value.slice(start, end);
         const kind = el.dataset.fmt;
-        let insert = sel;
-        if (kind === 'b') insert = `**${sel || 'bold'}**`;
-        else if (kind === 'h') insert = `\n## ${sel || 'Heading'}\n`;
-        else if (kind === 'li') insert = `\n• ${sel || ''}`;
-        ta.setRangeText(insert, start, end, 'end');
-        ta.focus();
-        onSumFieldInput(ta);
+        const active = document.activeElement;
+        const ed = (active && active.classList && active.classList.contains('sum-ed'))
+          ? active
+          : document.querySelector(`.sum-ed[data-field="${S.sumFocusField || 'main'}"]`);
+        if (!ed) return;
+        ed.focus();
+        if (kind === 'b') document.execCommand('bold', false, null);
+        else if (kind === 'i') document.execCommand('italic', false, null);
+        else if (kind === 'li') document.execCommand('insertUnorderedList', false, null);
+        onSumFieldInput(ed);
         return;
       }
       case 'sum-print': {
@@ -8244,6 +8249,41 @@
     </button>`).join('');
   }
   const sumTimers = {};
+  function sanitizeSumHtml(raw) {
+    const str = String(raw || '');
+    if (!str.trim()) return '';
+    // Keep legacy plain text safe & readable if no HTML tags are present
+    if (!/<[a-z][\s\S]*>/i.test(str)) {
+      return str.split('\n').map((l) => esc(l).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')).join('<br>');
+    }
+    const tpl = document.createElement('template');
+    tpl.innerHTML = str;
+    const allowed = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'UL', 'OL', 'LI', 'BR', 'DIV', 'P']);
+    const walk = (node) => {
+      for (const ch of [...node.childNodes]) {
+        if (ch.nodeType === 1) {
+          if (!allowed.has(ch.tagName)) {
+            const frag = document.createDocumentFragment();
+            walk(ch);
+            while (ch.firstChild) frag.appendChild(ch.firstChild);
+            ch.replaceWith(frag);
+          } else {
+            for (const a of [...ch.attributes]) ch.removeAttribute(a.name);
+            walk(ch);
+          }
+        }
+      }
+    };
+    walk(tpl.content);
+    return tpl.innerHTML;
+  }
+  function sumFieldPlainText(raw) {
+    const str = String(raw || '');
+    if (!/<[a-z][\s\S]*>/i.test(str)) return str;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = str.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n');
+    return (tpl.content.textContent || '').replace(/\n{3,}/g, '\n\n');
+  }
   function onSumFieldInput(el) {
     const sid = Number(el.dataset.sid);
     const field = el.dataset.field;
@@ -8251,7 +8291,9 @@
     if (!s || !field) return;
     S.sumFocusField = field;
     const cur = Object.assign({}, sessSummaryObj(s));
-    cur[field] = el.value;
+    const isEd = el.classList && el.classList.contains('sum-ed');
+    const raw = isEd ? sanitizeSumHtml(el.innerHTML) : el.value;
+    cur[field] = sumFieldPlainText(raw).trim() || /<li/i.test(raw) ? raw : '';
     cur.updatedAt = new Date().toISOString();
     S.sumDraft[sid] = cur;
     const ind = document.getElementById('sumSaveInd');
@@ -8317,7 +8359,10 @@
     };
   }
   function formatSumText(txt) {
-    const lines = String(txt || '').split('\n');
+    const str = String(txt || '');
+    if (!str.trim()) return '';
+    if (/<[a-z][\s\S]*>/i.test(str)) return `<div class="sum-rich" dir="auto">${sanitizeSumHtml(str)}</div>`;
+    const lines = str.split('\n');
     return lines.map((line) => {
       const safe = esc(line).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
       if (/^##\s+/.test(line)) return `<div class="sum-h2" dir="auto">${safe.replace(/^##\s+/, '')}</div>`;
@@ -8358,17 +8403,18 @@
 
     const section = (key, title, placeholder, extraHtml) => {
       const val = sum[key] || '';
-      if (!editing && !val.trim()) return '';
+      const hasVal = !!sumFieldPlainText(val).trim() || /<li/i.test(val);
+      if (!editing && !hasVal) return '';
       return `<section class="ss-sec">
         <div class="ss-sec-h"><span>${esc(title)}</span>${key === 'practice' && !editing ? '<span class="ss-sec-sub">Click to tick ✓</span>' : ''}</div>
         ${editing
-          ? `<textarea class="sum-ta" data-sid="${s.id}" data-field="${key}" dir="auto" rows="${noteRows(val, key === 'main' ? 3 : 4, 14)}" placeholder="${esc(placeholder)}">${esc(val)}</textarea>${extraHtml || ''}`
+          ? `<div class="sum-ed" contenteditable="true" data-sid="${s.id}" data-field="${key}" dir="auto">${sanitizeSumHtml(val)}</div>${extraHtml || ''}`
           : (extraHtml || `<div class="ss-body">${formatSumText(val)}</div>`)}
       </section>`;
     };
 
     // Parse checklist lines inside Practice & open questions
-    const pLines = String(sum.practice || '').split('\n');
+    const pLines = sumFieldPlainText(sum.practice || '').split('\n');
     const chkItems = [];
     const plainPractice = [];
     pLines.forEach((ln, idx) => {
@@ -8400,9 +8446,9 @@
           </div>
           <div class="ss-ph-r">
             ${editing ? `<span class="ss-fmt">
-              <button data-action="sum-fmt" data-fmt="b" title="Bold"><b>B</b></button>
-              <button data-action="sum-fmt" data-fmt="h" title="Heading">H</button>
-              <button data-action="sum-fmt" data-fmt="li" title="Bullet">•</button>
+              <button data-action="sum-fmt" data-fmt="b" title="Bold (⌘B)" aria-label="Bold"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h8a4 4 0 0 1 0 8H6zM6 12h9a4 4 0 0 1 0 8H6z"/></svg></button>
+              <button data-action="sum-fmt" data-fmt="i" title="Italic / Kursiv (⌘I)" aria-label="Italic"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg></button>
+              <button data-action="sum-fmt" data-fmt="li" title="Bullet list" aria-label="Bullet list"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg></button>
             </span>` : ''}
             <span class="ss-save" id="sumSaveInd">${S.sumDraft[s.id] ? 'Saving…' : (has ? '✓ Saved' : '')}</span>
             <button class="btn small" data-action="sum-draft" title="Build first draft from tags, stars & takeaways">✦ Draft</button>
