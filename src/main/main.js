@@ -605,6 +605,10 @@ handle('note:set', async ({ fileId, text }) => needLib().setNote(fileId, text));
 handle('link:add', async ({ fileId, toId, label }) => needLib().addLink(fileId, toId, label));
 handle('link:remove', async ({ fileId, toId }) => needLib().removeLink(fileId, toId));
 handle('att:remove', async ({ fileId, index }) => needLib().removeAtt(fileId, index));
+handle('att:addCopy', async ({ fileId, name, label, copy }) => {
+  if (!copy || !String(copy).startsWith('data:image/')) throw new Error('Invalid snapshot image.');
+  return needLib().addAtt(fileId, { name: String(name || 'snapshot.jpg').slice(0, 80), label: String(label || '').slice(0, 120), copy: String(copy) });
+});
 // a picture from this Mac: remember where it is, or keep a small copy (inside the themes file only)
 handle('att:add', async ({ fileId, mode }) => {
   const r = await dialog.showOpenDialog(win, { title: 'Pick a picture from this Mac', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic', 'bmp'] }] });

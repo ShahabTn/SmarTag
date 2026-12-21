@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('api', {
   addLink: (fileId, toId, label) => call('link:add', { fileId, toId, label }),
   removeLink: (fileId, toId) => call('link:remove', { fileId, toId }),
   addAtt: (fileId, mode) => call('att:add', { fileId, mode }),
+  addAttCopy: (fileId, name, label, copy) => call('att:addCopy', { fileId, name, label, copy }),
   removeAtt: (fileId, index) => call('att:remove', { fileId, index }),
   localImage: (path, max) => call('local:image', { path, max }),
   setTake: (fileId, text) => call('take:set', { fileId, text }),
