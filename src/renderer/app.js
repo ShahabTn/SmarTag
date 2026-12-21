@@ -3934,6 +3934,30 @@
           </div>`;
         }).join('')}</div>` : `<div class="vi-empty">${linkedList.length ? 'No linked charts match the current filter.' : 'No charts linked yet. Click <b>+ Link chart</b> (or press <b>L</b>) at any timestamp — it links both ways!'}</div>`}
       </div>`;
+    const attsList = Array.isArray(f.atts) ? f.atts : [];
+    const snapSectionHtml = attsList.length ? `
+      <div class="vi-sec">
+        <div class="vp-h">SNAPSHOTS (${attsList.length})</div>
+        <div class="vi-charts-list">${attsList.map((a, i) => {
+          const src = a.copy || (a.path ? localThumb(a.path) : null);
+          const m = String(a.label || '').match(/(\d{1,2}:\d{2}(?::\d{2})?)/);
+          const tsLbl = m ? m[1] : '';
+          const tsSec = tsLbl ? tsLbl.split(':').map(Number).reduce((acc, v) => acc * 60 + v, 0) : null;
+          return `<div class="vi-lchart">
+            <div class="vi-lc-head">
+              ${tsSec !== null ? `<button class="vt-lc-time" data-action="seek" data-t="${tsSec}" title="Jump video to ${esc(tsLbl)}">▶ ${esc(tsLbl)}</button>` : `<span class="vt-lc-time muted">Snap</span>`}
+              <span class="vi-lc-fname">${esc(a.name)}</span>
+              <button class="vi-jdel" data-action="att-del" data-i="${i}" title="Remove snapshot" aria-label="Remove snapshot">×</button>
+            </div>
+            <button class="vi-lc-body" data-action="att-view" data-i="${i}" title="Show snapshot large">
+              ${src ? `<img alt="" src="${esc(src)}">` : `<span class="rel-none">?</span>`}
+              <div class="vi-lc-info">
+                <div class="vi-lc-take">${esc(a.label || 'Saved inside SmarTag')}</div>
+              </div>
+            </button>
+          </div>`;
+        }).join('')}</div>
+      </div>` : '';
 
     return `
     <div class="viewer vid-studio" role="dialog" aria-label="Video Study Studio">
@@ -3965,7 +3989,7 @@
             <div class="vi-tabs" role="tablist">
               <button class="vi-tab ${tab === 'notes' ? 'on' : ''}" data-action="vid-tab" data-tab="notes">Jump-Notes</button>
               <button class="vi-tab ${tab === 'skips' ? 'on' : ''}" data-action="vid-tab" data-tab="skips">✂ Skip (${skips.length})</button>
-              <button class="vi-tab ${tab === 'charts' ? 'on' : ''}" data-action="vid-tab" data-tab="charts">🖼 Charts (${linkedList.length})</button>
+              <button class="vi-tab ${tab === 'charts' ? 'on' : ''}" data-action="vid-tab" data-tab="charts">🖼 Charts (${linkedList.length + attsList.length})</button>
             </div>
             <button class="vi-hide-btn" data-action="toggle-vside" title="Hide Synchronized Jump-Notes & Inspector" aria-label="Hide panel">»</button>
           </div>
@@ -3990,7 +4014,7 @@
             </div>`;
           })()}
           <div class="vi-body">
-            ${tab === 'skips' ? skipsTabHtml : tab === 'charts' ? chartsTabHtml : notesTabHtml}
+            ${tab === 'skips' ? skipsTabHtml : tab === 'charts' ? chartsTabHtml + snapSectionHtml : notesTabHtml}
           </div>
         </div>`}
       </div>
