@@ -2247,3 +2247,20 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .mg-side .btn { font-size: 12px; padding: 5px 12px; }
 .mg-side .pal-ed summary { font-size: 12px; }
 @media (max-width: 1100px) { .mg { grid-template-columns: minmax(0, 1fr); } }
+
+/* start page: study map */
+.mlv { margin-bottom: 14px; }
+.mlv-h { display: flex; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 5px; margin-bottom: 9px; }
+.mlv-h b { font-size: 16px; font-weight: 600; }
+.mcells { display: flex; flex-wrap: wrap; gap: 5px; }
+.mcell { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; cursor: pointer; flex: none; position: relative; }
+.mcell:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mcell.last { outline: 2px solid var(--text); outline-offset: 1px; }
+.mcell.m-vid { box-shadow: inset 3px 0 0 #5b8def; }
+.mcell.m-note::after { content: '✎'; position: absolute; right: 2px; bottom: 0; font-size: 9px; line-height: 12px; color: #131416; opacity: .75; }
+.lv0 { background: #26272b; } .lv1 { background: #4a4333; } .lv2 { background: #7a6a45; } .lv3 { background: #a98f58; } .lv4 { background: #d8c48b; }
+.mcell.lv0.m-note::after { color: var(--accent); opacity: 1; }
+.mleg { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: 11px; margin-top: 6px; }
+.mleg i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.mleg i.m-vid { background: transparent; border: 1px solid var(--line2); box-shadow: inset 3px 0 0 #5b8def; width: 12px; vertical-align: -3px; }
+.mleg-v { margin-left: 12px; } .mleg-n { margin-left: 10px; color: var(--accent); }

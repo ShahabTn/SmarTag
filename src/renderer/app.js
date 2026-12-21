@@ -1525,6 +1525,15 @@
     }
   }
 
+  // start page: 'map' (one square per session), 'tiles' (boxes) or 'plain'
+  function homeMode() {
+    try {
+      const m = localStorage.getItem('homeMode');
+      if (m === 'tiles' || m === 'plain' || m === 'map') return m;
+    } catch (e) { /* ignore */ }
+    return homeTiles() ? 'map' : 'plain';
+  }
+
   function topicsShut() {
     try { return localStorage.getItem('topicsShut') === '1'; } catch (e) { return false; }
   }
@@ -1574,16 +1583,42 @@
     const tiles = tree
       .map((x) => (x.cat ? `<div class="home-cat ${shut.has(String(x.cat.id)) ? 'is-shut' : ''}"><button class="hc-head" data-action="home-cat-toggle" data-id="${esc(x.cat.id)}" aria-expanded="${!shut.has(String(x.cat.id))}"><span class="hc-tri">▾</span>${esc(x.cat.name)} <span class="hint">${plural(x.sessions.length, 'session')}</span></button>${shut.has(String(x.cat.id)) ? '' : (x.cat.note ? `<div class="hc-note"><span class="snmark">✎</span> ${esc(x.cat.note).replace(/\n/g, '<br>')} <button class="link" data-action="cat-note-edit">Edit</button></div>` : '') + (groupTiles(x.groups) || '<div class="hint">No folders yet — add them in Settings → Library → Folder categories.</div>')}</div>` : groupTiles(x.groups)))
       .join('');
-    const tilesOn = homeTiles();
-    const right = `<div class="seg" role="group" aria-label="Start page look" title="Start page: session tiles or a plain page">
-        <button class="seg-b ${tilesOn ? 'on' : ''}" data-action="${tilesOn ? '' : 'home-tiles'}" aria-pressed="${tilesOn}" aria-label="Show sessions"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
-        <button class="seg-b ${tilesOn ? '' : 'on'}" data-action="${tilesOn ? 'home-tiles' : ''}" aria-pressed="${!tilesOn}" aria-label="Plain page"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
-      </div>` +
+    const mode = homeMode();
+    const tilesOn = mode === 'tiles';
+    const levelOf = (n, k) => (!n || !k ? 0 : k / n < 0.25 ? 1 : k / n < 0.5 ? 2 : k / n < 0.75 ? 3 : 4);
+    const mapHtml = tree
+      .map((x) => {
+        const ss = x.sessions;
+        if (!ss.length) return '';
+        let n = 0;
+        let k = 0;
+        const cells = ss
+          .map((sx) => {
+            const c = sx.count || 0;
+            const t = per.get(sx.id) || 0;
+            n += c;
+            k += t;
+            const vids = c > 0 && sx.videos === c;
+            return `<button class="mcell lv${levelOf(c, t)} ${vids ? 'm-vid' : ''} ${sx.note && sx.note.trim() ? 'm-note' : ''} ${last && last.id === sx.id ? 'last' : ''}" data-action="open-session" data-id="${sx.id}" data-k="${t}" aria-label="${esc(sx.name)}: ${c} items, ${t} tagged"></button>`;
+          })
+          .join('');
+        const pct = n ? Math.round((k / n) * 100) : 0;
+        return `<div class="mlv">${x.cat ? `<div class="mlv-h"><b>${esc(x.cat.name)}</b><span class="hint">${plural(ss.length, 'session')} · ${pct}% tagged</span></div>` : ''}<div class="mcells">${cells}</div></div>`;
+      })
+      .join('');
+    const mapLegend = `<div class="mleg"><span>Less tagged</span><i class="lv0"></i><i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i><span>All tagged</span><span class="mleg-v"><i class="m-vid"></i> video folder</span><span class="mleg-n">✎ has a note</span></div>`;
+    const segBtn = (v, label, svg) => `<button class="seg-b ${mode === v ? 'on' : ''}" data-action="home-mode" data-v="${v}" aria-pressed="${mode === v}" aria-label="${label}" title="${label}">${svg}</button>`;
+    const right = `<div class="seg" role="group" aria-label="Start page look" title="Start page look">` +
+      segBtn('map', 'Study map', '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/><rect x="17" y="10" width="4" height="5" rx="1"/><rect x="3" y="17" width="5" height="4" rx="1"/><rect x="10" y="17" width="5" height="4" rx="1"/></svg>') +
+      segBtn('tiles', 'Boxes', '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>') +
+      segBtn('plain', 'Plain page', '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>') +
+      `</div>` +
       lastVidBtn() + lastPicBtn() +
       (S.back && S.back.view ? `<button class="btn" data-action="go-back">← Back</button>` : '');
     const rightBox = `<div class="home-right">${right}</div>`;
     const sub = `${plural(S.snap.sessions.length, 'session')} · ${plural(items, 'item')} · ${tagged} tagged · ${plural(noteCount(), 'note')}`;
-    if (!tilesOn) return renderTop('SmarTag', sub, rightBox) + `<div class="content home plain" id="content"></div>`;
+    if (mode === 'plain') return renderTop('SmarTag', sub, rightBox) + `<div class="content home plain" id="content"></div>`;
+    if (mode === 'map') return renderTop('SmarTag', sub, rightBox) + `<div class="content home" id="content">${mapHtml || '<div class="hint">No sessions yet — add your folders in Settings.</div>'}${mapHtml ? mapLegend : ''}</div>`;
     return renderTop('SmarTag', sub, rightBox) + `<div class="content home" id="content">${tiles || '<div class="hint">No sessions yet — add your folders in Settings.</div>'}</div>`;
   }
 
@@ -5058,10 +5093,11 @@
     if (snoteHoverEl) snoteHoverEl.classList.remove('on');
   }
   function showSessNoteHover(row) {
-    if (!sessNoteHoverOn() || S.sessNote || !row) return hideSessNoteHover();
+    if (!row || S.sessNote || (!sessNoteHoverOn() && !row.classList.contains('mcell'))) return hideSessNoteHover();
     const s = session(Number(row.dataset.id));
     const note = s ? sessNoteText(s) : '';
-    if (!s || !note.trim()) return hideSessNoteHover();
+    const isCell = row.classList.contains('mcell');
+    if (!s || (!note.trim() && !isCell)) return hideSessNoteHover();
     if (!snoteHoverEl) {
       snoteHoverEl = document.createElement('div');
       snoteHoverEl.className = 'snote-hover-pop';
@@ -5071,13 +5107,14 @@
     const stats = [];
     if (s.asks) stats.push(`?${s.asks}`);
     if (s.stars) stats.push(`★${s.stars}`);
-    stats.push(`${s.count} ${s.count === 1 ? 'file' : 'files'}`);
+    if (isCell) stats.unshift(`${row.dataset.k || 0}/${s.count} tagged`);
+    else stats.push(`${s.count} ${s.count === 1 ? 'file' : 'files'}`);
     snoteHoverEl.innerHTML =
-      `<div class="snote-hover-head"><b>${esc(s.name)}</b><span>✎ Session Note</span></div>` +
-      `<div class="snote-hover-body" dir="auto">${esc(note)}</div>` +
-      `<div class="snote-hover-foot"><span>${esc(stats.join(' · '))}</span><span>Right-click to edit</span></div>`;
+      `<div class="snote-hover-head"><b>${esc(s.name)}</b>${note.trim() ? '<span>✎ Session Note</span>' : ''}</div>` +
+      (note.trim() ? `<div class="snote-hover-body" dir="auto">${esc(note)}</div>` : '') +
+      `<div class="snote-hover-foot"><span>${esc(stats.join(' · '))}</span><span>${isCell ? 'Click to open' : 'Right-click to edit'}</span></div>`;
     const r = row.getBoundingClientRect();
-    const tile = row.classList.contains('stile');
+    const tile = row.classList.contains('stile') || row.classList.contains('mcell');
     const left = tile ? Math.max(12, Math.min(Math.round(r.left), window.innerWidth - 322)) : Math.min(Math.round(r.right + 10), Math.max(12, window.innerWidth - 322));
     snoteHoverEl.style.left = left + 'px';
     snoteHoverEl.style.top = '12px';
@@ -5093,7 +5130,7 @@
     snoteHoverEl.style.top = top + 'px';
   }
   document.addEventListener('mouseover', (e) => {
-    const sessRow = e.target && e.target.closest && e.target.closest('.side .nav.sess, .stile[data-id]');
+    const sessRow = e.target && e.target.closest && e.target.closest('.side .nav.sess, .stile[data-id], .mcell[data-id]');
     if (sessRow) showSessNoteHover(sessRow);
     const btn = e.target && e.target.closest && e.target.closest('.vt-card[data-tip]');
     if (!btn) return;
@@ -5110,7 +5147,7 @@
   });
   document.addEventListener('mouseout', (e) => {
     if (e.target && e.target.id === 'vseek') hideSeekPop();
-    const sessRow = e.target && e.target.closest && e.target.closest('.side .nav.sess, .stile[data-id]');
+    const sessRow = e.target && e.target.closest && e.target.closest('.side .nav.sess, .stile[data-id], .mcell[data-id]');
     if (sessRow && (!e.relatedTarget || !sessRow.contains(e.relatedTarget))) hideSessNoteHover();
     const btn = e.target && e.target.closest && e.target.closest('.vt-card[data-tip]');
     if (btn && skipTipEl && (!e.relatedTarget || !btn.contains(e.relatedTarget))) skipTipEl.classList.remove('on');
@@ -5160,10 +5197,10 @@
         return render();
       }
     }
-    let row = e.target.closest && e.target.closest('.side .nav.sess, .stile[data-id]');
+    let row = e.target.closest && e.target.closest('.side .nav.sess, .stile[data-id], .mcell[data-id]');
     // a note is open: its invisible "click outside closes" layer is on top — look underneath it
     if (!row && e.target.closest && e.target.closest('.pop-back')) {
-      row = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest && el.closest('.side .nav.sess, .stile[data-id]')).find(Boolean) || null;
+      row = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest && el.closest('.side .nav.sess, .stile[data-id], .mcell[data-id]')).find(Boolean) || null;
       e.preventDefault();
       if (!row) return;
     }
@@ -6223,6 +6260,11 @@
         if (S.view !== 'settings') openView('settings');
         else render();
         return;
+      case 'home-mode':
+        try {
+          localStorage.setItem('homeMode', el.dataset.v);
+        } catch (err) { /* ignore */ }
+        return render();
       case 'home-tiles':
         try {
           localStorage.setItem('homeTiles', homeTiles() ? '0' : '1');
