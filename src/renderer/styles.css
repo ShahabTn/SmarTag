@@ -2061,16 +2061,9 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .sum-dot { display: inline-block; width: 6px; height: 6px; border-radius: 2px; background: var(--accent); margin-left: 4px; vertical-align: middle; }
 .sum-dot.empty { background: transparent; border: 1px solid var(--border); }
 
-/* Study Sheet summary view */
-.ss-wrap { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.ss-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  background: var(--panel); border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px;
-}
-.ss-bar-l { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.ss-bar-l b { font-size: 13.5px; color: var(--text); }
-.ss-bar-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ss-save { font-size: 11px; color: var(--profit); margin-right: 4px; }
+/* Study Sheet summary view — Editorial Paper (Idea 1) + Checklist & Progress (Idea 4) */
+.ss-wrap { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.ss-save { font-size: 11px; color: var(--profit); margin-right: 2px; }
 .ss-fmt {
   display: inline-flex; gap: 2px; background: var(--bg); border: 1px solid var(--border);
   border-radius: 6px; padding: 2px;
@@ -2080,19 +2073,30 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
   background: transparent; color: var(--text-muted); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
 }
 .ss-fmt button:hover { background: var(--raised); color: var(--text); }
-.ss-grid { display: grid; grid-template-columns: 1fr 264px; gap: 12px; align-items: start; }
+.ss-grid { display: grid; grid-template-columns: 1fr 248px; gap: 16px; align-items: start; }
 @media (max-width: 900px) { .ss-grid { grid-template-columns: 1fr; } }
-.ss-doc { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.ss-blk {
-  background: var(--panel); border: 1px solid var(--border); border-radius: 7px;
-  padding: 11px 14px; display: flex; flex-direction: column; gap: 6px;
+
+.ss-paper {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  padding: 20px 26px; min-width: 0;
 }
-.ss-blk.lead { border-left: 3px solid var(--accent); }
-.ss-blk-h {
-  font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
-  color: var(--accent);
+.ss-paper-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding-bottom: 13px; border-bottom: 1px solid var(--border);
 }
-.ss-body { font-size: 12.5px; line-height: 1.65; color: var(--text); }
+.ss-ph-l h2 { margin: 0 0 5px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
+.ss-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--text-muted); }
+.ss-ph-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.ss-sec { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.ss-sec:last-child { border-bottom: 0; padding-bottom: 2px; }
+.ss-sec-h {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--accent); margin-bottom: 7px;
+}
+.ss-sec-sub { color: var(--text-muted); font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 10.5px; }
+.ss-body { font-size: 12.8px; line-height: 1.72; color: var(--text); }
 .sum-h2 { font-size: 13.5px; font-weight: 700; color: var(--text); margin-top: 6px; }
 .sum-line { word-break: break-word; }
 .sum-ta {
@@ -2101,9 +2105,38 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
   font: inherit; font-size: 12.5px; line-height: 1.55; outline: none; box-sizing: border-box;
 }
 .sum-ta:focus { border-color: var(--accent); }
+
+/* Progress bar & interactive checklist */
+.ss-prog { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+.ss-prog-track { flex: 1; max-width: 240px; height: 4px; border-radius: 3px; background: var(--bg); overflow: hidden; }
+.ss-prog-track i { display: block; height: 100%; background: var(--accent); transition: width 160ms ease; }
+.ss-prog span { font-size: 11px; font-weight: 650; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ss-chks { display: flex; flex-direction: column; gap: 6px; }
+.ss-chk {
+  display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
+  padding: 6px 10px; border-radius: 6px;
+  background: var(--bg); border: 1px solid var(--border); color: var(--text);
+  font: inherit; font-size: 12.2px; cursor: pointer;
+}
+.ss-chk:hover { border-color: var(--line2); }
+.ss-chk.done { opacity: 0.55; }
+.ss-chk.done .ss-chk-t { text-decoration: line-through; }
+.ss-chk-b {
+  width: 15px; height: 15px; border-radius: 4px; flex: none;
+  border: 1.5px solid var(--line2); display: inline-grid; place-items: center;
+  font-size: 10px; font-weight: 800; color: var(--on-accent);
+}
+.ss-chk.done .ss-chk-b { background: var(--accent); border-color: var(--accent); }
+.ss-add-chk { display: flex; gap: 6px; margin-top: 8px; }
+.ss-add-chk input {
+  flex: 1; height: 28px; padding: 0 9px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  font: inherit; font-size: 12px; outline: none;
+}
+.ss-add-chk input:focus { border-color: var(--accent); }
+
 .ss-empty {
-  background: var(--panel); border: 1px dashed var(--line2); border-radius: 7px;
-  padding: 36px 24px; text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center;
+  padding: 40px 24px; text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center;
 }
 .ss-empty-ic { font-size: 24px; color: var(--accent); }
 .ss-side {

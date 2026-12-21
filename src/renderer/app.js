@@ -6351,6 +6351,38 @@
         if (s) printSummary(s);
         return;
       }
+      case 'sum-chk-toggle': {
+        const s = session(S.sid);
+        if (!s) return;
+        const idx = Number(el.dataset.idx);
+        const sum = Object.assign({}, sessSummaryObj(s));
+        const lines = String(sum.practice || '').split('\n');
+        if (idx >= 0 && idx < lines.length) {
+          const ln = lines[idx];
+          if (/^\s*☑\s*/.test(ln)) lines[idx] = ln.replace(/^(\s*)☑\s*/, '$1☐ ');
+          else if (/^\s*☐\s*/.test(ln)) lines[idx] = ln.replace(/^(\s*)☐\s*/, '$1☑ ');
+          else if (/^\s*[-*]?\s*\[x\]\s*/i.test(ln)) lines[idx] = ln.replace(/^(\s*[-*]?\s*)\[x\]\s*/i, '$1☐ ');
+          else if (/^\s*[-*]?\s*\[\s\]\s*/.test(ln)) lines[idx] = ln.replace(/^(\s*[-*]?\s*)\[\s\]\s*/, '$1☑ ');
+          sum.practice = lines.join('\n');
+          sum.updatedAt = new Date().toISOString();
+          S.sumDraft[s.id] = sum;
+          saveSumNow(s.id);
+        }
+        return render();
+      }
+      case 'sum-chk-add': {
+        const s = session(S.sid);
+        const inp = document.getElementById('sumNewChk');
+        if (!s || !inp || !inp.value.trim()) return;
+        const sum = Object.assign({}, sessSummaryObj(s));
+        const cur = String(sum.practice || '').trim();
+        sum.practice = (cur ? cur + '\n' : '') + '☐ ' + inp.value.trim();
+        sum.updatedAt = new Date().toISOString();
+        S.sumDraft[s.id] = sum;
+        saveSumNow(s.id);
+        inp.value = '';
+        return render();
+      }
       case 'open-theme':
         return openView('theme', { tids: [id] });
       case 'open-untagged':
@@ -8218,7 +8250,7 @@
       main: (s.note || '').trim() || `Summary of ${s.name}. Key concepts: ${topTags.slice(0, 4).join(', ') || 'add main idea here'}.`,
       setups: setupLines.join('\n'),
       rules: '• Entry:\n• Invalidation:\n• Avoid:',
-      practice: pracLines.length ? pracLines.join('\n') : '• Backtest examples from this session.',
+      practice: pracLines.length ? pracLines.join('\n') : '☐ Backtest examples from this session.\n☐ Review key starred charts.',
       pins: starred.slice(0, 6).map((f) => f.id),
       updatedAt: new Date().toISOString(),
     };
@@ -8252,18 +8284,51 @@
     const takesCount = pics.filter((f) => (f.take || '').trim()).length;
     const upd = sum.updatedAt ? new Date(sum.updatedAt).toLocaleDateString() : '';
 
-    const block = (key, title, placeholder, lead) => {
+    // Top session tag chips (top 4 most used)
+    const tc = new Map();
+    for (const f of pics) {
+      for (const tid of f.categories || []) {
+        const c = cat(tid);
+        if (c && isVisible(c)) tc.set(c.id, { c, n: ((tc.get(c.id) && tc.get(c.id).n) || 0) + 1 });
+      }
+    }
+    const topChips = [...tc.values()].sort((a, b) => b.n - a.n).slice(0, 4)
+      .map(({ c }) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)}</span>`).join('');
+
+    const section = (key, title, placeholder, extraHtml) => {
       const val = sum[key] || '';
       if (!editing && !val.trim()) return '';
-      return `<div class="ss-blk ${lead ? 'lead' : ''}">
-        <div class="ss-blk-h">${esc(title)}</div>
+      return `<section class="ss-sec">
+        <div class="ss-sec-h"><span>${esc(title)}</span>${key === 'practice' && !editing ? '<span class="ss-sec-sub">Click to tick ✓</span>' : ''}</div>
         ${editing
-          ? `<textarea class="sum-ta" data-sid="${s.id}" data-field="${key}" dir="auto" rows="${noteRows(val, key === 'main' ? 3 : 4, 14)}" placeholder="${esc(placeholder)}">${esc(val)}</textarea>`
-          : `<div class="ss-body">${formatSumText(val)}</div>`}
-      </div>`;
+          ? `<textarea class="sum-ta" data-sid="${s.id}" data-field="${key}" dir="auto" rows="${noteRows(val, key === 'main' ? 3 : 4, 14)}" placeholder="${esc(placeholder)}">${esc(val)}</textarea>${extraHtml || ''}`
+          : (extraHtml || `<div class="ss-body">${formatSumText(val)}</div>`)}
+      </section>`;
     };
 
-    const leftBody = (!has && !editing)
+    // Parse checklist lines inside Practice & open questions
+    const pLines = String(sum.practice || '').split('\n');
+    const chkItems = [];
+    const plainPractice = [];
+    pLines.forEach((ln, idx) => {
+      if (/^\s*(☑|\[x\]|[-*]\s*\[x\])/i.test(ln)) {
+        chkItems.push({ idx, done: true, text: ln.replace(/^\s*(☑|[-*]?\s*\[x\])\s*/i, '') });
+      } else if (/^\s*(☐|\[\s\]|[-*]\s*\[\s\])/.test(ln)) {
+        chkItems.push({ idx, done: false, text: ln.replace(/^\s*(☐|[-*]?\s*\[\s\])\s*/, '') });
+      } else if (ln.trim()) {
+        plainPractice.push(ln);
+      }
+    });
+    const doneCnt = chkItems.filter((x) => x.done).length;
+    const pct = chkItems.length ? Math.round((doneCnt / chkItems.length) * 100) : 0;
+    const practiceReadHtml = chkItems.length
+      ? `<div class="ss-prog"><div class="ss-prog-track"><i style="width:${pct}%"></i></div><span>${doneCnt} / ${chkItems.length} done</span></div>
+         <div class="ss-chks">${chkItems.map((it) => `<button class="ss-chk ${it.done ? 'done' : ''}" data-action="sum-chk-toggle" data-idx="${it.idx}" dir="auto"><span class="ss-chk-b">${it.done ? '✓' : ''}</span><span class="ss-chk-t">${esc(it.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</span></button>`).join('')}</div>
+         ${plainPractice.length ? `<div class="ss-body" style="margin-top:8px">${formatSumText(plainPractice.join('\n'))}</div>` : ''}`
+      : `<div class="ss-body">${formatSumText(sum.practice || '')}</div>`;
+    const addChkRow = `<div class="ss-add-chk"><input id="sumNewChk" placeholder="Add a practice task or open question…" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-action=sum-chk-add]')?.click()}"><button class="btn small" data-action="sum-chk-add">+ Add</button></div>`;
+
+    const sheetInner = (!has && !editing)
       ? `<div class="ss-empty">
           <div class="ss-empty-ic">≡</div>
           <b>No summary for ${esc(s.name)} yet</b>
@@ -8273,10 +8338,31 @@
             <button class="btn" data-action="sum-edit-toggle">Start blank</button>
           </div>
         </div>`
-      : `${block('main', 'Main idea', 'What was this lecture mainly about? (English or Persian…)', true)}
-         ${block('setups', 'Setups discussed', 'Which setups were covered and how do they work?')}
-         ${block('rules', 'Entry & invalidation', '• Entry:\n• Invalidation:\n• Avoid:')}
-         ${block('practice', 'Practice & open questions', 'What should you backtest or ask next?')}`;
+      : `<div class="ss-paper-head">
+          <div class="ss-ph-l">
+            <h2>${esc(s.name)}</h2>
+            <div class="ss-meta">
+              ${upd ? `<span>Updated ${esc(upd)}</span><span>·</span>` : ''}
+              ${topChips}
+              <span>${topChips ? '· ' : ''}★${starsCount} · ?${asksCount}</span>
+            </div>
+          </div>
+          <div class="ss-ph-r">
+            ${editing ? `<span class="ss-fmt">
+              <button data-action="sum-fmt" data-fmt="b" title="Bold"><b>B</b></button>
+              <button data-action="sum-fmt" data-fmt="h" title="Heading">H</button>
+              <button data-action="sum-fmt" data-fmt="li" title="Bullet">•</button>
+            </span>` : ''}
+            <span class="ss-save" id="sumSaveInd">${S.sumDraft[s.id] ? 'Saving…' : (has ? '✓ Saved' : '')}</span>
+            <button class="btn small" data-action="sum-draft" title="Build first draft from tags, stars & takeaways">✦ Draft</button>
+            <button class="btn small ${editing ? 'primary' : ''}" data-action="sum-edit-toggle">${editing ? '✓ Done' : '✎ Edit'}</button>
+            <button class="btn small" data-action="sum-print" ${has ? '' : 'disabled'}>Print / PDF</button>
+          </div>
+        </div>
+        ${section('main', 'Main idea', 'What was this lecture mainly about? (English or Persian…)')}
+        ${section('setups', 'Setups discussed', 'Which setups were covered and how do they work?')}
+        ${section('rules', 'Entry & invalidation', '• Entry:\n• Invalidation:\n• Avoid:')}
+        ${section('practice', 'Practice & open questions', '☐ Backtest examples from this session…', editing ? addChkRow : practiceReadHtml)}`;
 
     const pinPicker = S.sumPinOpen
       ? `<div class="ss-pin-modal" data-action="sum-pin-open">
@@ -8294,32 +8380,15 @@
       : '';
 
     return `<div class="ss-wrap">
-      <div class="ss-bar">
-        <div class="ss-bar-l">
-          <b>${esc(s.name)}</b>
-          <span class="hint">${upd ? 'Updated ' + esc(upd) + ' · ' : ''}${pinned.length} pinned · ★${starsCount} · ?${asksCount}</span>
-        </div>
-        <div class="ss-bar-r">
-          ${editing ? `<span class="ss-fmt">
-            <button data-action="sum-fmt" data-fmt="b" title="Bold"><b>B</b></button>
-            <button data-action="sum-fmt" data-fmt="h" title="Heading">H</button>
-            <button data-action="sum-fmt" data-fmt="li" title="Bullet">•</button>
-          </span>` : ''}
-          <span class="ss-save" id="sumSaveInd">${S.sumDraft[s.id] ? 'Saving…' : (has ? '✓ Saved' : '')}</span>
-          <button class="btn small" data-action="sum-draft" title="Build first draft from tags, stars & takeaways">✦ Draft</button>
-          <button class="btn small ${editing ? 'primary' : ''}" data-action="sum-edit-toggle">${editing ? '✓ Done' : '✎ Edit'}</button>
-          <button class="btn small" data-action="sum-print" ${has ? '' : 'disabled'}>Print / PDF</button>
-        </div>
-      </div>
       <div class="ss-grid">
-        <div class="ss-doc">${leftBody}</div>
+        <article class="ss-paper">${sheetInner}</article>
         <aside class="ss-side">
           ${mv ? `<div class="ss-side-h">Matching lecture</div>
             <button class="ss-vid" data-action="view" data-id="${mv.f.id}" title="Open ${esc(mv.f.name)}">
               <span class="ss-vid-ic">▶</span>
               <span class="ss-vid-txt"><b>${esc(mv.f.name)}</b><span>${esc(mv.sess.name)}</span></span>
             </button>` : ''}
-          <div class="ss-side-h" style="${mv ? 'margin-top:10px' : ''}"><span>Key charts</span><span>${pinned.length}</span></div>
+          <div class="ss-side-h" style="${mv ? 'margin-top:8px' : ''}"><span>Key charts</span><span>${pinned.length}</span></div>
           ${pinned.map((f) => `<div class="ss-pcard">
             <img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}" data-action="view" data-id="${f.id}">
             <div class="ss-pc-f"><b>${f.star ? '★ ' : ''}${esc(f.name)}</b>${editing ? `<button class="ss-unpin" data-action="sum-pin-toggle" data-id="${f.id}" title="Unpin">×</button>` : ''}</div>
