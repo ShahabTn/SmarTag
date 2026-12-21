@@ -5118,6 +5118,13 @@
   });
   document.addEventListener('scroll', hideSessNoteHover, true);
   document.addEventListener('contextmenu', hideSessNoteHover, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.target && e.target.id === 'sumNewChk' && e.key === 'Enter') {
+      e.preventDefault();
+      const b = document.querySelector('[data-action="sum-chk-add"]');
+      if (b) b.click();
+    }
+  });
   document.addEventListener('fullscreenchange', () => {
     const btn = document.getElementById('vbFs');
     if (!btn) return;
@@ -6324,9 +6331,17 @@
         S.sumPinOpen = !S.sumPinOpen;
         if (S.sumPinOpen) S.sumVidOpen = false;
         return render();
+      case 'sum-pin-bg':
+        if (e.target !== el) return;
+        S.sumPinOpen = false;
+        return render();
       case 'sum-vid-open':
         S.sumVidOpen = !S.sumVidOpen;
         if (S.sumVidOpen) { S.sumPinOpen = false; S.sumVidQ = ''; }
+        return render();
+      case 'sum-vid-bg':
+        if (e.target !== el) return;
+        S.sumVidOpen = false;
         return render();
       case 'sum-vid-pick': {
         const s = session(S.sid);
@@ -8372,7 +8387,7 @@
          <div class="ss-chks">${chkItems.map((it) => `<button class="ss-chk ${it.done ? 'done' : ''}" data-action="sum-chk-toggle" data-idx="${it.idx}" dir="auto"><span class="ss-chk-b">${it.done ? '✓' : ''}</span><span class="ss-chk-t">${esc(it.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</span></button>`).join('')}</div>
          ${plainPractice.length ? `<div class="ss-body" style="margin-top:8px">${formatSumText(plainPractice.join('\n'))}</div>` : ''}`
       : `<div class="ss-body">${formatSumText(sum.practice || '')}</div>`;
-    const addChkRow = `<div class="ss-add-chk"><input id="sumNewChk" placeholder="Add a practice task or open question…" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-action=sum-chk-add]')?.click()}"><button class="btn small" data-action="sum-chk-add">+ Add</button></div>`;
+    const addChkRow = `<div class="ss-add-chk"><input id="sumNewChk" placeholder="Add a practice task or open question…"><button class="btn small" data-action="sum-chk-add">+ Add</button></div>`;
 
     const sheetInner = `<div class="ss-paper-head">
           <div class="ss-ph-l">
@@ -8401,8 +8416,8 @@
         ${section('practice', 'Practice & open questions', '', editing ? addChkRow : practiceReadHtml)}`;
 
     const vidPicker = S.sumVidOpen
-      ? `<div class="ss-pin-modal" data-action="sum-vid-open">
-          <div class="ss-pin-box ss-vid-box" onclick="event.stopPropagation()">
+      ? `<div class="ss-pin-modal" data-action="sum-vid-bg">
+          <div class="ss-pin-box ss-vid-box">
             <div class="ss-pin-head"><b>Select lecture video</b><button class="btn small" data-action="sum-vid-open">Close</button></div>
             <div class="ss-vid-search"><input id="sumVidSearch" type="search" value="${esc(S.sumVidQ || '')}" placeholder="Search videos…" autocomplete="off"></div>
             <div class="ss-vid-list" id="sumVidList">${sumVidListHtml(S.sumVidQ, s)}</div>
@@ -8411,8 +8426,8 @@
       : '';
 
     const pinPicker = S.sumPinOpen
-      ? `<div class="ss-pin-modal" data-action="sum-pin-open">
-          <div class="ss-pin-box" onclick="event.stopPropagation()">
+      ? `<div class="ss-pin-modal" data-action="sum-pin-bg">
+          <div class="ss-pin-box">
             <div class="ss-pin-head"><b>Pin charts from ${esc(s.name)}</b><button class="btn small" data-action="sum-pin-open">Done</button></div>
             <div class="ss-pin-grid">${pics.map((f) => {
               const on = (sum.pins || []).includes(f.id);
