@@ -8821,19 +8821,19 @@
       const fid = Number(pl.dataset.id);
       const t = Math.max(0, pl.currentTime || 0);
       const ts = fmtTime(t);
-      const maxW = 640;
-      const scale = pl.videoWidth > maxW ? maxW / pl.videoWidth : 1;
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(pl.videoWidth * scale));
-      canvas.height = Math.max(1, Math.round(pl.videoHeight * scale));
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(pl, 0, 0, canvas.width, canvas.height);
-      const copy = canvas.toDataURL('image/jpeg', 0.78);
+      const r = pl.getBoundingClientRect();
+      // Compute the visible video letterbox area inside object-fit: contain
+      const vr = pl.videoWidth / pl.videoHeight;
+      const br = r.width / Math.max(1, r.height);
+      let vw = r.width, vh = r.height, vx = r.left, vy = r.top;
+      if (vr > br) { vh = r.width / vr; vy = r.top + (r.height - vh) / 2; }
+      else { vw = r.height * vr; vx = r.left + (r.width - vw) / 2; }
+      const rect = { x: vx, y: vy, width: vw, height: vh };
       const name = `frame_${ts.replace(/:/g, '-')}.jpg`;
       const label = `Snapshot at ${ts}`;
       const btn = document.getElementById('vbSnap');
       if (btn) { btn.classList.add('flash'); setTimeout(() => btn.classList.remove('flash'), 320); }
-      S.snap = await api.addAttCopy(fid, name, label, copy);
+      S.snap = await api.addAttCopy(fid, name, label, rect);
       reindex();
       toast(`Saved snapshot at ${ts}`);
       render();
