@@ -1356,7 +1356,7 @@
   const KEYS = [
     ['Everywhere', [
       ['? · click SmarTag (top left)', 'Show / hide this list'],
-      ['⌘K', 'Search: a theme (psp · psp + smt), a session, a view, or words in your notes. ↵ opens, ⇧↵ searches the notes, Esc closes'],
+      ['⌘K', 'Search: a theme (psp · psp smt fvg), a session, a view, or words in your notes. ↵ opens, ⇧↵ searches the notes, Esc closes'],
       ['⌘Z', 'Undo the last tagging'],
       ['Esc', 'Close / clear the selection'],
       ['Notes (bottom left)', 'All your notes, videos and pictures. Press again to go back'],
@@ -4227,20 +4227,33 @@
     if (c) c.scrollTop = 0;
   }
 
+  // "psp + smt" or "psp smt fvg": several themes at once. A part that is not a theme name is split at its spaces
+  // (so a theme with two words, like "Switch Strong", still works as one).
+  function themeTermsFor(q) {
+    const list = visCats();
+    const one = (t) => list.find((x) => x.name.toLowerCase() === t) || list.find((x) => x.name.toLowerCase().startsWith(t)) || list.find((x) => x.name.toLowerCase().includes(t));
+    const found = [];
+    const parts = q.split('+').map((t) => t.trim().toLowerCase()).filter(Boolean);
+    if (!parts.length) return null;
+    for (const part of parts) {
+      const words = one(part) ? [part] : part.split(/\s+/).filter(Boolean);
+      for (const w of words) {
+        const c = one(w);
+        if (!c) return null;
+        if (found.indexOf(c.id) < 0) found.push(c.id);
+      }
+    }
+    return found;
+  }
+
   function onSearch(q) {
     S.q = q;
-    const terms = q.split('+').map((t) => t.trim().toLowerCase()).filter(Boolean);
-    if (terms.length) {
-      const found = [];
-      for (const t of terms) {
-        const list = visCats();
-        const c = list.find((x) => x.name.toLowerCase() === t) || list.find((x) => x.name.toLowerCase().startsWith(t)) || list.find((x) => x.name.toLowerCase().includes(t));
-        if (!c) {
-          // no theme with this name: search notes and file names instead
-          runNotesSearch(q);
-          return;
-        }
-        if (found.indexOf(c.id) < 0) found.push(c.id);
+    if (q.split('+').some((t) => t.trim())) {
+      const found = themeTermsFor(q);
+      if (!found) {
+        // no theme with this name: search notes and file names instead
+        runNotesSearch(q);
+        return;
       }
       S.view = 'theme';
       S.tids = found;
@@ -4270,16 +4283,7 @@
 
   // the search pop-up (⌘K): themes, sessions and views in one box
   function themeIdsFor(q) {
-    const terms = q.split('+').map((t) => t.trim().toLowerCase()).filter(Boolean);
-    if (!terms.length) return null;
-    const list = visCats();
-    const found = [];
-    for (const t of terms) {
-      const c = list.find((x) => x.name.toLowerCase() === t) || list.find((x) => x.name.toLowerCase().startsWith(t)) || list.find((x) => x.name.toLowerCase().includes(t));
-      if (!c) return null;
-      if (found.indexOf(c.id) < 0) found.push(c.id);
-    }
-    return found;
+    return themeTermsFor(q);
   }
 
   function jumpItems() {
@@ -4410,7 +4414,7 @@
     return `
     <div class="jump-back" data-action="jump-close"></div>
     <div class="jump" role="dialog" aria-label="Search">
-      <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jumpInput" data-focus="jump" value="${esc(S.jump.q)}" placeholder="Theme (psp · psp + smt), session, takeaway, or words in your notes" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
+      <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jumpInput" data-focus="jump" value="${esc(S.jump.q)}" placeholder="Theme (psp · psp smt fvg), session, takeaway, or words in your notes" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
       <div class="jp-pills" id="jumpPills">${jumpPillsHtml()}</div>
       <div class="jp-list" id="jumpList" role="listbox">${jumpListHtml()}</div>
       <div class="jp-ft">↑ ↓ move · ↵ open · Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ notes · Esc close</div>
