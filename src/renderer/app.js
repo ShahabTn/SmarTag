@@ -1234,19 +1234,19 @@
       }
     } else if (S.view === 'session' && curSess && !isVideoOnly && S.sessTab === 'summary') {
       const hasSum = sessHasSummary(curSess);
-      const sumSwitch = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide on" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary <i class="sum-dot ${hasSum ? '' : 'empty'}"></i></button></span>`;
+      const sumSwitch = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide on" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary</button></span>`;
       subPre = `${sumSwitch}<span class="sep">|</span>` + subPre;
       body = renderStudySheet(curSess);
     } else if (!groups.length || !total) {
       if (S.view === 'session' && curSess && !isVideoOnly) {
         const hasSum = sessHasSummary(curSess);
-        subPre = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide on" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary <i class="sum-dot ${hasSum ? '' : 'empty'}"></i></button></span><span class="sep">|</span>` + subPre;
+        subPre = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide on" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary</button></span><span class="sep">|</span>` + subPre;
       }
       body = `<div class="empty">${S.view === 'session' ? (S.snap.sessions.length ? 'Nothing in this session.' : 'No sessions found in this folder.<br><br><button class="btn primary" data-action="change-folder">Change folder</button>') : 'Nothing here yet.'}</div>`;
     } else {
       if (S.view === 'session' && curSess && !isVideoOnly) {
         const hasSum = sessHasSummary(curSess);
-        subPre = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide on" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary <i class="sum-dot ${hasSum ? '' : 'empty'}"></i></button></span><span class="sep">|</span>` + subPre;
+        subPre = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide on" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary</button></span><span class="sep">|</span>` + subPre;
       }
       body = shown
         .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="gh-open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
