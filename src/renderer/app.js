@@ -5239,6 +5239,21 @@
     if (fb) e.preventDefault();
   });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && S.sumEdit && S.sessTab === 'summary' && e.target.closest && e.target.closest('.ss-paper')) {
+      e.preventDefault();
+      leaveSumEdit();
+      render();
+      return;
+    }
+  });
+  // a click outside the page finishes writing
+  document.addEventListener('click', (e) => {
+    if (!S.sumEdit || S.sessTab !== 'summary') return;
+    if (e.target.closest && e.target.closest('.ss-paper, .ss-pin-modal, .toast')) return;
+    leaveSumEdit();
+    setTimeout(render, 0);
+  }, true);
+  document.addEventListener('keydown', (e) => {
     if (e.target && e.target.id === 'sumNewChk' && e.key === 'Enter') {
       e.preventDefault();
       const b = document.querySelector('[data-action="sum-chk-add"]');
@@ -8307,7 +8322,29 @@
     box.addEventListener('pointermove', move);
     box.addEventListener('pointerup', up);
   });
+  function leaveSumEdit() {
+    if (!S.sumEdit) return;
+    flushSumSave();
+    S.sumEdit = false;
+  }
   document.addEventListener('dblclick', (e) => {
+    // double click on the Summary page starts writing
+    const paper = e.target.closest && e.target.closest('.ss-paper');
+    if (paper && S.sessTab === 'summary' && !S.sumEdit && !e.target.closest('button, a, input, textarea, .ss-paper-head, [data-action]')) {
+      S.sumEdit = true;
+      render();
+      const ed = document.querySelector('.ss-free');
+      if (ed) {
+        ed.focus();
+        const r = document.createRange();
+        r.selectNodeContents(ed);
+        r.collapse(false);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+      return;
+    }
     // double click on the video leaves full screen
     if (document.fullscreenElement && e.target.closest && e.target.closest('#vidslot') && !e.target.closest('.vbar, button, input, a')) {
       clearTimeout(playTap);
@@ -8720,7 +8757,7 @@
     const hasTxt = (k) => !!sumFieldPlainText(sum[k] || '').trim() || /<li/i.test(sum[k] || '');
     const mainArea = editing
       ? `<div class="sum-ed ss-free" contenteditable="true" data-sid="${s.id}" data-field="main" data-ph="Write anything here…" dir="auto">${sanitizeSumHtml(sum.main || '')}</div>`
-      : (hasTxt('main') ? `<div class="ss-body ss-free-r">${formatSumText(sum.main || '')}</div>` : '<div class="hint" style="font-size:12px">Nothing written yet. Click Edit and write anything.</div>');
+      : (hasTxt('main') ? `<div class="ss-body ss-free-r" title="Double-click to write">${formatSumText(sum.main || '')}</div>` : '<div class="hint" style="font-size:12px">Nothing written yet. Double-click here and write anything.</div>');
     const sheetInner = `<div class="ss-paper-head">
           <div class="ss-ph-l">
             <h2>${esc(s.name)}</h2>
@@ -8737,7 +8774,7 @@
               <button data-action="sum-fmt" data-fmt="li" title="Bullet list" aria-label="Bullet list"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg></button>
             </span>` : ''}
             <span class="ss-save" id="sumSaveInd">${S.sumDraft[s.id] ? 'Saving…' : (has ? '✓ Saved' : '')}</span>
-            <button class="btn small ${editing ? 'primary' : ''}" data-action="sum-edit-toggle">${editing ? '✓ Done' : '✎ Edit'}</button>
+            ${editing ? '<span class="ss-save" style="color:var(--muted)">Esc to finish</span>' : ''}
           </div>
         </div>
         ${mainArea}
