@@ -80,6 +80,8 @@
     sumEdit: false, // Study Sheet editing mode
     sumDraft: {}, // { [sid]: { main, setups, rules, practice, pins, updatedAt } }
     sumPinOpen: false, // pin-chart modal picker open
+    sumVidOpen: false, // lecture-video modal picker open
+    sumVidQ: '', // search query inside lecture-video picker
     vidTab: 'notes', // Video Studio right panel tab: notes | skips | charts
     topicDrop: false, // searchable topics dropdown open in Video Studio
     inspId: null, // active picture id in the hidable Picture Study Inspector
@@ -5301,6 +5303,10 @@
     if (t.id === 'sessNoteBox' || t.id === 'sessNoteInline') {
       onSessNoteInput(t);
       if (t.id === 'sessNoteInline') t.rows = noteRows(t.value, 1, 10);
+    } else if (t.id === 'sumVidSearch') {
+      S.sumVidQ = t.value;
+      const box = document.getElementById('sumVidList');
+      if (box) box.innerHTML = sumVidListHtml(S.sumVidQ, session(S.sid));
     } else if (t.classList && t.classList.contains('sum-ta')) {
       onSumFieldInput(t);
     } else if (t.id === 'dtFind') {
@@ -6316,7 +6322,33 @@
       }
       case 'sum-pin-open':
         S.sumPinOpen = !S.sumPinOpen;
+        if (S.sumPinOpen) S.sumVidOpen = false;
         return render();
+      case 'sum-vid-open':
+        S.sumVidOpen = !S.sumVidOpen;
+        if (S.sumVidOpen) { S.sumPinOpen = false; S.sumVidQ = ''; }
+        return render();
+      case 'sum-vid-pick': {
+        const s = session(S.sid);
+        if (!s) return;
+        const sum = Object.assign({}, sessSummaryObj(s));
+        sum.videoId = id;
+        sum.updatedAt = new Date().toISOString();
+        S.sumDraft[s.id] = sum;
+        S.sumVidOpen = false;
+        saveSumNow(s.id);
+        return render();
+      }
+      case 'sum-vid-clear': {
+        const s = session(S.sid);
+        if (!s) return;
+        const sum = Object.assign({}, sessSummaryObj(s));
+        sum.videoId = null;
+        sum.updatedAt = new Date().toISOString();
+        S.sumDraft[s.id] = sum;
+        saveSumNow(s.id);
+        return render();
+      }
       case 'sum-pin-toggle': {
         const s = session(S.sid);
         if (!s) return;
@@ -8168,15 +8200,33 @@
 
   // ----- Study Sheet summary per session -----
   function sessSummaryObj(s) {
-    if (!s) return { main: '', setups: '', rules: '', practice: '', pins: [], updatedAt: '' };
+    if (!s) return { main: '', setups: '', rules: '', practice: '', pins: [], videoId: null, updatedAt: '' };
     if (S.sumDraft[s.id]) return S.sumDraft[s.id];
     const x = s.summary && typeof s.summary === 'object' ? s.summary : null;
-    return x ? { main: x.main || '', setups: x.setups || '', rules: x.rules || '', practice: x.practice || '', pins: Array.isArray(x.pins) ? x.pins.map(Number) : [], updatedAt: x.updatedAt || '' }
-      : { main: '', setups: '', rules: '', practice: '', pins: [], updatedAt: '' };
+    return x ? { main: x.main || '', setups: x.setups || '', rules: x.rules || '', practice: x.practice || '', pins: Array.isArray(x.pins) ? x.pins.map(Number) : [], videoId: (x.videoId !== undefined && x.videoId !== null && Number.isFinite(Number(x.videoId))) ? Number(x.videoId) : null, updatedAt: x.updatedAt || '' }
+      : { main: '', setups: '', rules: '', practice: '', pins: [], videoId: null, updatedAt: '' };
   }
   function sessHasSummary(s) {
     const x = sessSummaryObj(s);
-    return !!(x.main.trim() || x.setups.trim() || x.rules.trim() || x.practice.trim() || (x.pins && x.pins.length));
+    return !!(x.main.trim() || x.setups.trim() || x.rules.trim() || x.practice.trim() || (x.pins && x.pins.length) || (x.videoId !== null && x.videoId !== undefined));
+  }
+  function allLibraryVideos() {
+    const out = [];
+    for (const os of (S.snap && S.snap.sessions) || []) {
+      const list = (S.snap.files[os.id] || []).filter(isVid);
+      for (const v of list) out.push({ f: v, sess: os });
+    }
+    return out;
+  }
+  function sumVidListHtml(q, s) {
+    const query = String(q || '').trim().toLowerCase();
+    const curSum = sessSummaryObj(s);
+    const items = allLibraryVideos().filter(({ f, sess }) => !query || f.name.toLowerCase().includes(query) || sess.name.toLowerCase().includes(query));
+    if (!items.length) return '<div class="hint" style="padding:12px">No matching videos found.</div>';
+    return items.map(({ f, sess }) => `<button class="ss-vrow ${Number(curSum.videoId) === Number(f.id) ? 'on' : ''}" data-action="sum-vid-pick" data-id="${f.id}">
+      <span class="ss-vid-ic">▶</span>
+      <span class="ss-vid-txt"><b>${esc(f.name)}</b><span>${esc(sess.name)}</span></span>
+    </button>`).join('');
   }
   const sumTimers = {};
   function onSumFieldInput(el) {
@@ -8214,15 +8264,11 @@
   }
   function findMatchingSessionVideo(s) {
     if (!s) return null;
-    const norm = (str) => String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const dateM = String(s.name || '').match(/(\d{6})/);
-    const sn = norm(s.name);
-    for (const os of (S.snap && S.snap.sessions) || []) {
-      const list = (S.snap.files[os.id] || []).filter(isVid);
-      for (const v of list) {
-        const vn = norm(v.name.replace(/\.[^.]+$/, ''));
-        if (vn && (vn === sn || (dateM && v.name.includes(dateM[1])))) return { f: v, sess: os };
-      }
+    const sum = sessSummaryObj(s);
+    const allVids = allLibraryVideos();
+    if (sum.videoId !== null && sum.videoId !== undefined) {
+      const picked = allVids.find(({ f }) => Number(f.id) === Number(sum.videoId));
+      if (picked) return picked;
     }
     return null;
   }
@@ -8328,17 +8374,7 @@
       : `<div class="ss-body">${formatSumText(sum.practice || '')}</div>`;
     const addChkRow = `<div class="ss-add-chk"><input id="sumNewChk" placeholder="Add a practice task or open question…" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-action=sum-chk-add]')?.click()}"><button class="btn small" data-action="sum-chk-add">+ Add</button></div>`;
 
-    const sheetInner = (!has && !editing)
-      ? `<div class="ss-empty">
-          <div class="ss-empty-ic">≡</div>
-          <b>No summary for ${esc(s.name)} yet</b>
-          <span class="hint">This folder has <b>${starsCount} starred</b>, <b>${asksCount} questions</b>, and <b>${takesCount} takeaways</b> ready for a first draft.</span>
-          <div class="row" style="justify-content:center;margin-top:8px">
-            <button class="btn primary" data-action="sum-draft">✦ Draft from tags &amp; stars</button>
-            <button class="btn" data-action="sum-edit-toggle">Start blank</button>
-          </div>
-        </div>`
-      : `<div class="ss-paper-head">
+    const sheetInner = `<div class="ss-paper-head">
           <div class="ss-ph-l">
             <h2>${esc(s.name)}</h2>
             <div class="ss-meta">
@@ -8359,10 +8395,20 @@
             <button class="btn small" data-action="sum-print" ${has ? '' : 'disabled'}>Print / PDF</button>
           </div>
         </div>
-        ${section('main', 'Main idea', 'What was this lecture mainly about? (English or Persian…)')}
-        ${section('setups', 'Setups discussed', 'Which setups were covered and how do they work?')}
-        ${section('rules', 'Entry & invalidation', '• Entry:\n• Invalidation:\n• Avoid:')}
-        ${section('practice', 'Practice & open questions', '☐ Backtest examples from this session…', editing ? addChkRow : practiceReadHtml)}`;
+        ${section('main', 'Main idea', '')}
+        ${section('setups', 'Setups discussed', '')}
+        ${section('rules', 'Entry & invalidation', '')}
+        ${section('practice', 'Practice & open questions', '', editing ? addChkRow : practiceReadHtml)}`;
+
+    const vidPicker = S.sumVidOpen
+      ? `<div class="ss-pin-modal" data-action="sum-vid-open">
+          <div class="ss-pin-box ss-vid-box" onclick="event.stopPropagation()">
+            <div class="ss-pin-head"><b>Select lecture video</b><button class="btn small" data-action="sum-vid-open">Close</button></div>
+            <div class="ss-vid-search"><input id="sumVidSearch" type="search" value="${esc(S.sumVidQ || '')}" placeholder="Search videos…" autocomplete="off"></div>
+            <div class="ss-vid-list" id="sumVidList">${sumVidListHtml(S.sumVidQ, s)}</div>
+          </div>
+        </div>`
+      : '';
 
     const pinPicker = S.sumPinOpen
       ? `<div class="ss-pin-modal" data-action="sum-pin-open">
@@ -8383,12 +8429,18 @@
       <div class="ss-grid">
         <article class="ss-paper">${sheetInner}</article>
         <aside class="ss-side">
-          ${mv ? `<div class="ss-side-h">Matching lecture</div>
+          <div class="ss-side-h">
+            <span>Matching lecture</span>
+            <button class="ss-hbtn" data-action="sum-vid-open">${mv ? 'Change' : 'Select'}</button>
+          </div>
+          ${mv ? `<div class="ss-vid-wrap">
             <button class="ss-vid" data-action="view" data-id="${mv.f.id}" title="Open ${esc(mv.f.name)}">
               <span class="ss-vid-ic">▶</span>
               <span class="ss-vid-txt"><b>${esc(mv.f.name)}</b><span>${esc(mv.sess.name)}</span></span>
-            </button>` : ''}
-          <div class="ss-side-h" style="${mv ? 'margin-top:8px' : ''}"><span>Key charts</span><span>${pinned.length}</span></div>
+            </button>
+            <button class="ss-vid-x" data-action="sum-vid-clear" title="Remove linked video" aria-label="Remove linked video">×</button>
+          </div>` : `<button class="btn small" style="width:100%;justify-content:center" data-action="sum-vid-open">▶ Select video from folder</button>`}
+          <div class="ss-side-h" style="margin-top:8px"><span>Key charts</span><span>${pinned.length}</span></div>
           ${pinned.map((f) => `<div class="ss-pcard">
             <img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}" data-action="view" data-id="${f.id}">
             <div class="ss-pc-f"><b>${f.star ? '★ ' : ''}${esc(f.name)}</b>${editing ? `<button class="ss-unpin" data-action="sum-pin-toggle" data-id="${f.id}" title="Unpin">×</button>` : ''}</div>
@@ -8398,6 +8450,7 @@
         </aside>
       </div>
       ${pinPicker}
+      ${vidPicker}
     </div>`;
   }
 

@@ -22,7 +22,8 @@ function _hasSummary(sum) {
     String(sum.setups || '').trim() ||
     String(sum.rules || '').trim() ||
     String(sum.practice || '').trim() ||
-    (Array.isArray(sum.pins) && sum.pins.length > 0)
+    (Array.isArray(sum.pins) && sum.pins.length > 0) ||
+    (sum.videoId !== undefined && sum.videoId !== null && Number.isFinite(Number(sum.videoId)))
   );
 }
 
@@ -466,6 +467,7 @@ class ThemeStore {
       rules: String(summary.rules || ''),
       practice: String(summary.practice || ''),
       pins: Array.isArray(summary.pins) ? summary.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
+      videoId: (summary.videoId !== undefined && summary.videoId !== null && summary.videoId !== '' && Number.isFinite(Number(summary.videoId))) ? Number(summary.videoId) : null,
       updatedAt: summary.updatedAt || new Date().toISOString(),
     } : null;
     if (_hasSummary(clean)) cur.summary = clean;
