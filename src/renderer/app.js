@@ -8710,61 +8710,17 @@
       </div>`;
     };
     const legacyCard = '';
-    const boardHtml = (cardsArr.length || legacySetups || editing)
-      ? `<section class="ss-sec"><div class="ss-sec-h"><span>Setups discussed</span><span class="ss-sec-sub">one column per setup</span></div>
-          <div class="sc-board">${legacyCard}${cardsArr.map(cardHtml).join('')}${editing ? '<button class="sc-new" data-action="sc-add">+ new setup</button>' : ''}</div></section>`
+    // earlier setup cards (from the Summary 2 test) stay visible; nothing new is created here
+    const boardHtml = cardsArr.length
+      ? `<section class="ss-sec"><div class="ss-sec-h"><span>Earlier setup cards</span></div>
+          <div class="sc-board">${cardsArr.map(cardHtml).join('')}</div></section>`
       : '';
 
-    // B: poster
-    const po = sum.poster || { headline: '', remember: '', week: '' };
-    const stars = pics.filter((f) => f.star).slice(0, 6);
-    const posterHtml = (() => {
-      const head = editing
-        ? `<input class="sp-in sp-head-in" data-sid="${s.id}" data-pf="headline" value="${esc(po.headline)}" placeholder="One sentence you want to remember" dir="auto" autocomplete="off">`
-        : (po.headline.trim() ? `<div class="sp-head" dir="auto">${esc(po.headline)}</div>` : '');
-      const shots = stars.length
-        ? `<div class="sp-shots">${stars.map((f) => `<figure><img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}" data-action="view" data-id="${f.id}"><figcaption dir="auto">${esc((f.take || '').trim() || f.name)}</figcaption></figure>`).join('')}</div>`
-        : '<div class="hint" style="font-size:11px">No ★ charts in this folder yet. Mark charts with ★ and they appear here.</div>';
-      const box = (k, title, ph) => {
-        const v = po[k] || '';
-        if (!editing && !v.trim()) return '';
-        return `<div class="sp-box"><span class="sp-lab">${title}</span>${editing ? `<textarea class="sp-in" data-sid="${s.id}" data-pf="${k}" rows="${noteRows(v, 3, 12)}" placeholder="${ph}" dir="auto">${esc(v)}</textarea>` : `<div class="ss-body">${formatSumText(v)}</div>`}</div>`;
-      };
-      return `<div class="s2-poster">${head}${shots}<div class="sp-boxes">${box('remember', 'Remember', 'The rules you must not forget')}${box('week', 'This week', 'What to practise next')}</div></div>
-        <div class="sp-tools">${editing ? '<button class="btn small" data-action="s2-poster-fill" title="Fill empty parts from your main idea and takeaways">✦ Fill from takeaways</button>' : ''}<button class="btn small" data-action="s2-print">Print / save as PDF</button></div>`;
-    })();
-
-    // C: lecture story from the Jump-Notes of the linked lecture video
-    const storyHtml = (() => {
-      if (!mv) {
-        return `<div class="sy-empty">Pick the lecture video first. Its Jump-Notes become the steps of the story, and charts linked to the video appear under the right minute.<br><button class="btn small" style="margin-top:8px" data-action="sum-vid-open">▶ Select video from folder</button></div>`;
-      }
-      const vf = mv.f;
-      const marks = timeMarks(noteText(vf)).slice().sort((x, y) => x.t - y.t);
-      const links = (vf.links || []).map((l) => {
-        const en = byId.get(l.to);
-        if (!en) return null;
-        return { en, parsed: window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null };
-      }).filter(Boolean);
-      const hasT = (x) => x.parsed && Number.isFinite(x.parsed.t);
-      const steps = marks.map((m, i) => {
-        const end = i + 1 < marks.length ? marks[i + 1].t : Infinity;
-        const first = i === 0;
-        return { t: m.t, label: m.label, text: m.text, charts: links.filter((x) => hasT(x) && (first ? x.parsed.t < end : x.parsed.t >= m.t && x.parsed.t < end)) };
-      });
-      const untimed = links.filter((x) => !hasT(x));
-      if (!steps.length && !links.length) return `<div class="sy-empty">No Jump-Notes or linked charts in ${esc(vf.name)} yet. Press <b>N</b> while watching to stamp a note.</div>`;
-      if (!steps.length) steps.push({ t: 0, label: '', text: 'Linked charts', charts: links.filter(hasT) });
-      const thumb = (x) => `<span class="sy-th"><img loading="lazy" alt="" src="kimg://grid/${x.en.f.id}?v=${encodeURIComponent(x.en.f.modified || 0)}" data-action="view" data-id="${x.en.f.id}" title="${esc(x.en.f.name)}"></span>`;
-      return `<div class="sy-tl">${steps.map((st) => `<div class="sy-node">
-          <button class="sy-t" data-action="open-linked-vid" data-id="${vf.id}" data-t="${st.t}" title="Open the video at ${esc(st.label || fmtTime(st.t))}">${esc(st.label || fmtTime(st.t))}</button>
-          <div class="sy-b" dir="auto">${esc(st.text || '')}</div>
-          ${st.charts.length ? `<div class="sy-pics">${st.charts.map(thumb).join('')}</div>` : ''}
-        </div>`).join('')}${untimed.length ? `<div class="sy-node"><span class="sy-t sy-t0">No time</span><div class="sy-b">Linked without a minute</div><div class="sy-pics">${untimed.map(thumb).join('')}</div></div>` : ''}</div>
-        <div class="hint" style="font-size:11px;margin-top:6px">From the Jump-Notes of ${esc(vf.name)}. Click a time to open the video there. Edit the notes in the video view.</div>`;
-    })();
-    const s2Sw = v2 ? `<div class="s2-sw" role="group" aria-label="Summary 2 view">${[['board', 'Board'], ['poster', 'Poster'], ['story', 'Story']].map(([k, l]) => `<button class="s2-sw-b ${v2view === k ? 'on' : ''}" data-action="s2-view" data-v="${k}">${l}</button>`).join('')}</div>` : '';
     const setupsCardsHtml = boardHtml;
+    const hasTxt = (k) => !!sumFieldPlainText(sum[k] || '').trim() || /<li/i.test(sum[k] || '');
+    const mainArea = editing
+      ? `<div class="sum-ed ss-free" contenteditable="true" data-sid="${s.id}" data-field="main" data-ph="Write anything here…" dir="auto">${sanitizeSumHtml(sum.main || '')}</div>`
+      : (hasTxt('main') ? `<div class="ss-body ss-free-r">${formatSumText(sum.main || '')}</div>` : '<div class="hint" style="font-size:12px">Nothing written yet. Click Edit and write anything.</div>');
     const sheetInner = `<div class="ss-paper-head">
           <div class="ss-ph-l">
             <h2>${esc(s.name)}</h2>
@@ -8781,14 +8737,13 @@
               <button data-action="sum-fmt" data-fmt="li" title="Bullet list" aria-label="Bullet list"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg></button>
             </span>` : ''}
             <span class="ss-save" id="sumSaveInd">${S.sumDraft[s.id] ? 'Saving…' : (has ? '✓ Saved' : '')}</span>
-            ${s2Sw}
             <button class="btn small ${editing ? 'primary' : ''}" data-action="sum-edit-toggle">${editing ? '✓ Done' : '✎ Edit'}</button>
           </div>
         </div>
-        ${v2view === 'poster' ? posterHtml : v2view === 'story' ? storyHtml : `${section('main', 'Main idea', '')}
-        ${v2 ? `${legacySetups ? section('setups', 'Setups (earlier text)', '') : ''}${setupsCardsHtml}` : section('setups', 'Setups discussed', '')}
-        ${section('rules', 'Entry & invalidation', '')}
-        ${section('practice', 'Practice & open questions', '', editing ? addChkRow : practiceReadHtml)}`}`;
+        ${mainArea}
+        ${legacySetups ? section('setups', 'Setups (earlier text)', '') : ''}${setupsCardsHtml}
+        ${hasTxt('rules') ? section('rules', 'Entry & invalidation', '') : ''}
+        ${hasTxt('practice') || chkItems.length ? section('practice', 'Practice & open questions', '', editing ? addChkRow : practiceReadHtml) : ''}`;
 
     const vidPicker = S.sumVidOpen
       ? `<div class="ss-pin-modal" data-action="sum-vid-bg">
@@ -8831,9 +8786,9 @@
         </div>`
       : '';
     return `<div class="ss-wrap">
-      <div class="ss-grid ${v2 && v2view !== 'story' ? 'one' : ''}">
+      <div class="ss-grid">
         <article class="ss-paper">${sheetInner}</article>
-        ${v2 && v2view !== 'story' ? '' : `<aside class="ss-side">
+        ${`<aside class="ss-side">
           <div class="ss-side-h">
             <span>Matching lecture</span>
             <button class="ss-hbtn" data-action="sum-vid-open">${mv ? 'Change' : 'Select'}</button>

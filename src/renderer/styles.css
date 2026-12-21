@@ -2348,3 +2348,7 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
   html.s2print .s2-poster .sp-box { background: #fff; border-color: #ccc; }
   html.s2print .s2-poster .sp-lab, html.s2print .s2-poster figcaption { color: #555; }
 }
+.ss-free { min-height: 320px; padding: 4px 2px; font-size: 14px; line-height: 1.7; outline: none; }
+.ss-free:empty::before { content: attr(data-ph); color: var(--muted); }
+.ss-free-r { font-size: 14px; line-height: 1.7; }
+.sum-ed.ss-free { border: 0; background: transparent; box-shadow: none; border-radius: 0; }
