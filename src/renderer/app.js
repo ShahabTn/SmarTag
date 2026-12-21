@@ -3006,6 +3006,16 @@
             <span class="opt-slider"></span>
           </label>
         </div>
+        <div class="opt-row">
+          <div class="opt-info">
+            <b>Hide the bottom bar</b>
+            <span>The bar with the buttons at the bottom left fades after 5 seconds and returns when the mouse goes near it. Off = always visible.</span>
+          </div>
+          <label class="opt-switch" aria-label="Hide the bottom bar after 5 seconds">
+            <input type="checkbox" data-action="toggle-foot-auto" ${footAutoOn() ? 'checked' : ''}>
+            <span class="opt-slider"></span>
+          </label>
+        </div>
       </div>`;
     } else if (tab === 'brain') {
       body = renderBrain();
@@ -5165,11 +5175,15 @@
   // Smooth 5-second auto-hide for the sidebar bottom dock (.side-foot)
   let sideFootTimer = null;
   let sideFootHidden = false;
+  function footAutoOn() {
+    try { return localStorage.getItem('smartag.footAuto') !== '0'; } catch (e) { return true; }
+  }
   function showSideFoot() {
     const sf = document.querySelector('aside.side .side-foot');
     sideFootHidden = false;
     if (sf) sf.classList.remove('autohide');
     clearTimeout(sideFootTimer);
+    if (!footAutoOn()) return;
     sideFootTimer = setTimeout(() => {
       const el = document.querySelector('aside.side .side-foot');
       if (!el || S.toolsOpen || el.matches(':hover')) return;
@@ -5181,14 +5195,15 @@
     const side = document.querySelector('aside.side');
     if (!side) return;
     const r = side.getBoundingClientRect();
-    const inSide = e.clientX >= r.left && e.clientX <= r.right;
-    const nearBottom = inSide && e.clientY >= r.bottom - 52 && e.clientY <= r.bottom + 8;
+    const inSide = e.clientX >= r.left && e.clientX <= r.right + 24;
+    const bottom = Math.min(r.bottom, window.innerHeight);
+    const nearBottom = inSide && e.clientY >= bottom - 140; // generous: the whole lower part of the left column
     if (nearBottom) showSideFoot();
   });
   // Keep auto-hide state consistent across re-renders
   const _sideFootMo = new MutationObserver(() => {
     const sf = document.querySelector('aside.side .side-foot');
-    if (sf && sideFootHidden && !S.toolsOpen) sf.classList.add('autohide');
+    if (sf && sideFootHidden && !S.toolsOpen && footAutoOn()) sf.classList.add('autohide');
   });
   setTimeout(() => {
     const root = document.getElementById('app') || document.body;
@@ -7984,6 +7999,13 @@
         return setOcr(!ocrOn());
       case 'ocr-toggle':
         return setOcr(el.checked);
+      case 'toggle-foot-auto': {
+        try { localStorage.setItem('smartag.footAuto', el.checked ? '1' : '0'); } catch (e) { /* ignore */ }
+        const sf = document.querySelector('aside.side .side-foot');
+        if (!el.checked) { sideFootHidden = false; clearTimeout(sideFootTimer); if (sf) sf.classList.remove('autohide'); }
+        else showSideFoot();
+        return;
+      }
       case 'toggle-snote-hover':
         try { localStorage.setItem('smartag.sessNoteHover', el.checked ? '1' : '0'); } catch (e) { /* ignore */ }
         if (!el.checked) hideSessNoteHover();
