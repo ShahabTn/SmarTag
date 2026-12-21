@@ -1521,11 +1521,8 @@ aside.side { position: relative; }
               border-color 450ms ease;
 }
 .side-foot.autohide {
-  max-height: 0;
-  padding-top: 0;
-  padding-bottom: 0;
+  /* fade only: keep the dock's height so the list above does not jump */
   border-top-color: transparent;
-  transform: translateY(100%);
   opacity: 0;
   pointer-events: none;
 }
@@ -2306,7 +2303,7 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 
 /* Study sheet, Summary 2: Board / Poster / Story */
 .ss-grid.one { grid-template-columns: 1fr; }
-.s2-sw { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line2); border-radius: 8px; margin: 0 0 12px; }
+.s2-sw { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line2); border-radius: 8px; margin: 0; }
 .s2-sw-b { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 4px 12px; border-radius: 6px; cursor: pointer; }
 .s2-sw-b.on { background: var(--panel2, var(--panel)); color: var(--text); font-weight: 600; }
 .sc-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; align-items: start; }

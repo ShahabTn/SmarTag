@@ -1233,11 +1233,11 @@
           .join('');
         if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
       }
-    } else if (S.view === 'session' && curSess && !isVideoOnly && (S.sessTab === 'summary' || S.sessTab === 'summary2')) {
+    } else if (S.view === 'session' && curSess && !isVideoOnly && S.sessTab === 'summary') {
       const hasSum = sessHasSummary(curSess);
       const sumSwitch = `${sumSwitchHtml(S.sessTab)}`;
       subPre = `${sumSwitch}<span class="sep">|</span>` + subPre;
-      body = renderStudySheet(curSess, S.sessTab === 'summary2');
+      body = renderStudySheet(curSess, true);
     } else if (!groups.length || !total) {
       if (S.view === 'session' && curSess && !isVideoOnly) {
         const hasSum = sessHasSummary(curSess);
@@ -6404,7 +6404,7 @@
         return openView('session', { sid: id });
       case 'sess-tab':
         flushSumSave();
-        S.sessTab = el.dataset.tab === 'summary' || el.dataset.tab === 'summary2' ? el.dataset.tab : 'grid';
+        S.sessTab = el.dataset.tab === 'summary' ? 'summary' : 'grid';
         S.scPin = null;
         S.sumPinOpen = false;
         if (S.sessTab === 'grid') S.sumEdit = false;
@@ -8380,7 +8380,7 @@
   }
   function sumSwitchHtml(active) {
     const b = (tab, label, title) => `<button class="seg-b wide ${active === tab ? 'on' : ''}" data-action="sess-tab" data-tab="${tab}" title="${title}">${label}</button>`;
-    return `<span class="seg sum-switch" role="group" aria-label="Folder view">${b('grid', '▦ Grid', 'Picture grid')}${b('summary', '≡ Summary', 'Study Sheet summary')}${b('summary2', '≡ Summary 2', 'Study Sheet with one card per setup')}</span>`;
+    return `<span class="seg sum-switch" role="group" aria-label="Folder view">${b('grid', '▦ Grid', 'Picture grid')}${b('summary', '≡ Summary', 'Study Sheet summary')}</span>`;
   }
   function sessHasSummary(s) {
     const x = sessSummaryObj(s);
@@ -8663,7 +8663,7 @@
           : `${c.title ? `<div class="sc-title-r" dir="auto">${esc(c.title)}</div>` : ''}${chips ? `<div class="sb-chips">${chips}</div>` : ''}${fieldsR ? `<div class="sb-fld">${fieldsR}</div>` : ''}${c.text.trim() ? `<div class="ss-body">${formatSumText(c.text)}</div>` : ''}${!c.title && !fieldsR && !c.text.trim() && !pcs.length ? '<div class="hint" style="font-size:11px">Empty setup. Click Edit to fill it.</div>' : ''}`}
       </div>`;
     };
-    const legacyCard = legacySetups ? `<div class="sc-card sc-legacy"><div class="sc-title-r">Setups text from Summary</div><div class="ss-body">${formatSumText(sum.setups || '')}</div></div>` : '';
+    const legacyCard = '';
     const boardHtml = (cardsArr.length || legacySetups || editing)
       ? `<section class="ss-sec"><div class="ss-sec-h"><span>Setups discussed</span><span class="ss-sec-sub">one column per setup</span></div>
           <div class="sc-board">${legacyCard}${cardsArr.map(cardHtml).join('')}${editing ? '<button class="sc-new" data-action="sc-add">+ new setup</button>' : ''}</div></section>`
@@ -8735,13 +8735,12 @@
               <button data-action="sum-fmt" data-fmt="li" title="Bullet list" aria-label="Bullet list"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg></button>
             </span>` : ''}
             <span class="ss-save" id="sumSaveInd">${S.sumDraft[s.id] ? 'Saving…' : (has ? '✓ Saved' : '')}</span>
-            <button class="btn small" data-action="sum-draft" title="Build first draft from tags, stars & takeaways">✦ Draft</button>
+            ${s2Sw}
             <button class="btn small ${editing ? 'primary' : ''}" data-action="sum-edit-toggle">${editing ? '✓ Done' : '✎ Edit'}</button>
           </div>
         </div>
-        ${s2Sw}
         ${v2view === 'poster' ? posterHtml : v2view === 'story' ? storyHtml : `${section('main', 'Main idea', '')}
-        ${v2 ? setupsCardsHtml : section('setups', 'Setups discussed', '')}
+        ${v2 ? `${legacySetups ? section('setups', 'Setups (earlier text)', '') : ''}${setupsCardsHtml}` : section('setups', 'Setups discussed', '')}
         ${section('rules', 'Entry & invalidation', '')}
         ${section('practice', 'Practice & open questions', '', editing ? addChkRow : practiceReadHtml)}`}`;
 
