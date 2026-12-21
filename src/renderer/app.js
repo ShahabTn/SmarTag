@@ -8449,7 +8449,7 @@
             <button class="ss-hbtn" data-action="sum-vid-open">${mv ? 'Change' : 'Select'}</button>
           </div>
           ${mv ? `<div class="ss-vid-wrap">
-            <button class="ss-vid" data-action="view" data-id="${mv.f.id}" title="Open ${esc(mv.f.name)}">
+            <button class="ss-vid" data-action="open-linked-vid" data-id="${mv.f.id}" data-t="" title="Open ${esc(mv.f.name)}">
               <span class="ss-vid-ic">▶</span>
               <span class="ss-vid-txt"><b>${esc(mv.f.name)}</b><span>${esc(mv.sess.name)}</span></span>
             </button>
