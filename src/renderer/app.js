@@ -7935,6 +7935,13 @@
       document.exitFullscreen().catch(() => {});
       return;
     }
+    // double click on the video goes to full screen
+    if (!document.fullscreenElement && e.target.closest && e.target.closest('#zoombox.vidbox') && !e.target.closest('.vbar, button, input, a')) {
+      clearTimeout(playTap);
+      const slot = document.getElementById('vidslot');
+      if (slot && slot.requestFullscreen) slot.requestFullscreen().catch(() => {});
+      return;
+    }
     const box = e.target.closest && e.target.closest('#zoombox');
     if (!box || box.classList.contains('vidbox')) return;
     clearTimeout(playTap);
