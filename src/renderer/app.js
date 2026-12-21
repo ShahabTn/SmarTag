@@ -1538,7 +1538,7 @@
             const d = sessionDate(s.name);
             const vids = n > 0 && s.videos === n; // a folder of videos reads differently from a folder of pictures
             const noteLine = s.note ? s.note.split('\n').find((l) => l.trim()) || '' : '';
-            return `<button class="stile ${vids ? 'st-vid' : ''} ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}" title="${esc(s.name + (d ? ' · ' + d : '') + (noteLine ? '\n✎ ' + noteLine : ''))}">
+            return `<button class="stile ${vids ? 'st-vid' : ''} ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}" title="${esc(s.name + (d ? ' · ' + d : '') + (noteLine && !sessNoteHoverOn() ? '\n✎ ' + noteLine : ''))}">
               <span class="st-name">${vids ? '<svg class="st-play" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>' : ''}${esc(s.name)}${noteLine ? ' <span class="st-pen" aria-hidden="true">✎</span>' : ''}</span>
               <span class="st-meta">${s.videos && s.videos === n ? plural(n, 'video') : plural(n, 'item')} · ${k} tagged${s.stars ? ` · <b class="st-star">${s.stars} imp</b>` : ''}</span>
               <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
@@ -2942,7 +2942,7 @@
         <div class="opt-row">
           <div class="opt-info">
             <b>Session note popup</b>
-            <span>Show a preview card when hovering a folder with a note.</span>
+            <span>Show a preview card when hovering a folder (left list or start-page box) with a note.</span>
           </div>
           <label class="opt-switch" aria-label="Show session note popup on hover">
             <input type="checkbox" data-action="toggle-snote-hover" ${sessNoteHoverOn() ? 'checked' : ''}>
@@ -5052,16 +5052,23 @@
       `<div class="snote-hover-body" dir="auto">${esc(note)}</div>` +
       `<div class="snote-hover-foot"><span>${esc(stats.join(' · '))}</span><span>Right-click to edit</span></div>`;
     const r = row.getBoundingClientRect();
-    const left = Math.min(Math.round(r.right + 10), Math.max(12, window.innerWidth - 322));
+    const tile = row.classList.contains('stile');
+    const left = tile ? Math.max(12, Math.min(Math.round(r.left), window.innerWidth - 322)) : Math.min(Math.round(r.right + 10), Math.max(12, window.innerWidth - 322));
     snoteHoverEl.style.left = left + 'px';
     snoteHoverEl.style.top = '12px';
     snoteHoverEl.classList.add('on');
     const ph = snoteHoverEl.offsetHeight || 160;
-    const top = Math.max(10, Math.min(Math.round(r.top - 8), window.innerHeight - ph - 12));
+    let top;
+    if (tile) {
+      // under the tile, or above it when there is no room below
+      top = r.bottom + 6 + ph > window.innerHeight - 8 ? Math.max(10, Math.round(r.top - ph - 6)) : Math.round(r.bottom + 6);
+    } else {
+      top = Math.max(10, Math.min(Math.round(r.top - 8), window.innerHeight - ph - 12));
+    }
     snoteHoverEl.style.top = top + 'px';
   }
   document.addEventListener('mouseover', (e) => {
-    const sessRow = e.target && e.target.closest && e.target.closest('.side .nav.sess');
+    const sessRow = e.target && e.target.closest && e.target.closest('.side .nav.sess, .stile[data-id]');
     if (sessRow) showSessNoteHover(sessRow);
     const btn = e.target && e.target.closest && e.target.closest('.vt-card[data-tip]');
     if (!btn) return;
@@ -5078,7 +5085,7 @@
   });
   document.addEventListener('mouseout', (e) => {
     if (e.target && e.target.id === 'vseek') hideSeekPop();
-    const sessRow = e.target && e.target.closest && e.target.closest('.side .nav.sess');
+    const sessRow = e.target && e.target.closest && e.target.closest('.side .nav.sess, .stile[data-id]');
     if (sessRow && (!e.relatedTarget || !sessRow.contains(e.relatedTarget))) hideSessNoteHover();
     const btn = e.target && e.target.closest && e.target.closest('.vt-card[data-tip]');
     if (btn && skipTipEl && (!e.relatedTarget || !btn.contains(e.relatedTarget))) skipTipEl.classList.remove('on');
@@ -5117,10 +5124,10 @@
         return render();
       }
     }
-    let row = e.target.closest && e.target.closest('.side .nav.sess');
+    let row = e.target.closest && e.target.closest('.side .nav.sess, .stile[data-id]');
     // a note is open: its invisible "click outside closes" layer is on top — look underneath it
     if (!row && e.target.closest && e.target.closest('.pop-back')) {
-      row = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest && el.closest('.side .nav.sess')).find(Boolean) || null;
+      row = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest && el.closest('.side .nav.sess, .stile[data-id]')).find(Boolean) || null;
       e.preventDefault();
       if (!row) return;
     }
