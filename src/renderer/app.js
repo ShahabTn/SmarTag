@@ -1526,13 +1526,13 @@
     }
   }
 
-  // start page: 'map' (one square per session), 'tiles' (boxes) or 'plain'
+  // start page: 'tiles' (boxes) or 'plain'
   function homeMode() {
     try {
       const m = localStorage.getItem('homeMode');
-      if (m === 'tiles' || m === 'plain' || m === 'map') return m;
+      if (m === 'tiles' || m === 'plain') return m;
     } catch (e) { /* ignore */ }
-    return homeTiles() ? 'map' : 'plain';
+    return homeTiles() ? 'tiles' : 'plain';
   }
 
   function topicsShut() {
@@ -1586,31 +1586,8 @@
       .join('');
     const mode = homeMode();
     const tilesOn = mode === 'tiles';
-    const levelOf = (n, k) => (!n || !k ? 0 : k / n < 0.25 ? 1 : k / n < 0.5 ? 2 : k / n < 0.75 ? 3 : 4);
-    const mapHtml = tree
-      .map((x) => {
-        const ss = x.sessions;
-        if (!ss.length) return '';
-        let n = 0;
-        let k = 0;
-        const cells = ss
-          .map((sx) => {
-            const c = sx.count || 0;
-            const t = per.get(sx.id) || 0;
-            n += c;
-            k += t;
-            const vids = c > 0 && sx.videos === c;
-            return `<button class="mcell lv${levelOf(c, t)} ${vids ? 'm-vid' : ''} ${sx.note && sx.note.trim() ? 'm-note' : ''} ${last && last.id === sx.id ? 'last' : ''}" data-action="open-session" data-id="${sx.id}" data-k="${t}" aria-label="${esc(sx.name)}: ${c} items, ${t} tagged"></button>`;
-          })
-          .join('');
-        const pct = n ? Math.round((k / n) * 100) : 0;
-        return `<div class="mlv">${x.cat ? `<div class="mlv-h"><b>${esc(x.cat.name)}</b><span class="hint">${plural(ss.length, 'session')} · ${pct}% tagged</span></div>` : ''}<div class="mcells">${cells}</div></div>`;
-      })
-      .join('');
-    const mapLegend = `<div class="mleg"><span>Less tagged</span><i class="lv0"></i><i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i><span>All tagged</span><span class="mleg-v"><i class="m-vid"></i> video folder</span><span class="mleg-n">✎ has a note</span></div>`;
     const segBtn = (v, label, svg) => `<button class="seg-b ${mode === v ? 'on' : ''}" data-action="home-mode" data-v="${v}" aria-pressed="${mode === v}" aria-label="${label}" title="${label}">${svg}</button>`;
     const right = `<div class="seg" role="group" aria-label="Start page look" title="Start page look">` +
-      segBtn('map', 'Study map', '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/><rect x="17" y="10" width="4" height="5" rx="1"/><rect x="3" y="17" width="5" height="4" rx="1"/><rect x="10" y="17" width="5" height="4" rx="1"/></svg>') +
       segBtn('tiles', 'Boxes', '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>') +
       segBtn('plain', 'Plain page', '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>') +
       `</div>` +
@@ -1619,7 +1596,6 @@
     const rightBox = `<div class="home-right">${right}</div>`;
     const sub = `${plural(S.snap.sessions.length, 'session')} · ${plural(items, 'item')} · ${tagged} tagged · ${plural(noteCount(), 'note')}`;
     if (mode === 'plain') return renderTop('SmarTag', sub, rightBox) + `<div class="content home plain" id="content"></div>`;
-    if (mode === 'map') return renderTop('SmarTag', sub, rightBox) + `<div class="content home" id="content">${mapHtml || '<div class="hint">No sessions yet — add your folders in Settings.</div>'}${mapHtml ? mapLegend : ''}</div>`;
     return renderTop('SmarTag', sub, rightBox) + `<div class="content home" id="content">${tiles || '<div class="hint">No sessions yet — add your folders in Settings.</div>'}</div>`;
   }
 
