@@ -5202,28 +5202,42 @@
   function footAutoOn() {
     try { return localStorage.getItem('smartag.footAuto') !== '0'; } catch (e) { return true; }
   }
+  let footMouse = null;
+  function footZone(x, y) {
+    const side = document.querySelector('aside.side');
+    if (!side) return false;
+    const r = side.getBoundingClientRect();
+    const bottom = Math.min(r.bottom, window.innerHeight);
+    const h = Math.max(1, bottom - Math.max(r.top, 0));
+    // the whole lower part of the left column (at least 140px, or the lower 40%)
+    return x >= r.left && x <= r.right + 24 && y >= bottom - Math.max(140, h * 0.4) && y <= window.innerHeight + 4;
+  }
   function showSideFoot() {
     const sf = document.querySelector('aside.side .side-foot');
     sideFootHidden = false;
     if (sf) sf.classList.remove('autohide');
     clearTimeout(sideFootTimer);
     if (!footAutoOn()) return;
-    sideFootTimer = setTimeout(() => {
+    sideFootTimer = setTimeout(function hideIt() {
       const el = document.querySelector('aside.side .side-foot');
       if (!el || S.toolsOpen || el.matches(':hover')) return;
+      // keep it while the mouse is still in the lower part of the column
+      if (footMouse && footZone(footMouse.x, footMouse.y)) { sideFootTimer = setTimeout(hideIt, 1500); return; }
       sideFootHidden = true;
       el.classList.add('autohide');
     }, 5000);
   }
-  document.addEventListener('mousemove', (e) => {
+  function footPointer(e) {
+    footMouse = { x: e.clientX, y: e.clientY };
+    if (footZone(e.clientX, e.clientY)) showSideFoot();
+  }
+  // capture phase so nothing in the page can swallow the event
+  document.addEventListener('mousemove', footPointer, true);
+  document.addEventListener('pointermove', footPointer, true);
+  document.addEventListener('mousedown', (e) => {
     const side = document.querySelector('aside.side');
-    if (!side) return;
-    const r = side.getBoundingClientRect();
-    const inSide = e.clientX >= r.left && e.clientX <= r.right + 24;
-    const bottom = Math.min(r.bottom, window.innerHeight);
-    const nearBottom = inSide && e.clientY >= bottom - 140; // generous: the whole lower part of the left column
-    if (nearBottom) showSideFoot();
-  });
+    if (side && e.target && side.contains(e.target)) showSideFoot();
+  }, true);
   // Keep auto-hide state consistent across re-renders
   const _sideFootMo = new MutationObserver(() => {
     const sf = document.querySelector('aside.side .side-foot');
