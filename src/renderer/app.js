@@ -80,6 +80,7 @@
     sumEdit: false, // Study Sheet editing mode
     sumDraft: {}, // { [sid]: { main, setups, rules, practice, pins, updatedAt } }
     sumPinOpen: false, // pin-chart modal picker open
+    s2view: 'board', // Summary 2 view: 'board' | 'poster' | 'story'
     sumVidOpen: false, // lecture-video modal picker open
     sumVidQ: '', // search query inside lecture-video picker
     vidTab: 'notes', // Video Studio right panel tab: notes | skips | charts
@@ -5362,8 +5363,10 @@
       if (box) box.innerHTML = sumVidListHtml(S.sumVidQ, session(S.sid));
     } else if (t.classList && (t.classList.contains('sum-ta') || t.classList.contains('sum-ed'))) {
       onSumFieldInput(t);
-    } else if (t.classList && (t.classList.contains('sc-title') || t.classList.contains('sc-text'))) {
+    } else if (t.classList && (t.classList.contains('sc-title') || t.classList.contains('sc-text') || t.classList.contains('sc-fld'))) {
       onCardInput(t);
+    } else if (t.classList && t.classList.contains('sp-in')) {
+      onPosterInput(t);
     } else if (t.id === 'dtFind') {
       S.tabFind = t.value;
       const box = document.getElementById('dtTags');
@@ -6385,6 +6388,32 @@
         saveSumNow(s.id);
         toast('Draft created from tags, stars & takeaways');
         return render();
+      }
+      case 's2-view':
+        flushSumSave();
+        S.s2view = ['board', 'poster', 'story'].includes(el.dataset.v) ? el.dataset.v : 'board';
+        S.scPin = null;
+        return render();
+      case 's2-poster-fill': {
+        const s = session(S.sid);
+        if (!s) return;
+        const list = (S.snap.files[s.id] || []).filter((f) => !isVid(f));
+        const takes = (list.some((f) => f.star && (f.take || '').trim()) ? list.filter((f) => f.star) : list).map((f) => (f.take || '').trim()).filter(Boolean).slice(0, 5);
+        const first = (sumFieldPlainText(sessSummaryObj(s).main).split('\n').find((l) => l.trim()) || (s.note || '').split('\n')[0] || '').trim();
+        await changePoster(s.id, (p) => {
+          if (!p.headline.trim() && first) p.headline = first.slice(0, 300);
+          if (!p.remember.trim() && takes.length) p.remember = takes.map((t) => '• ' + t).join('\n');
+        }, true);
+        return render();
+      }
+      case 's2-print': {
+        const root = document.documentElement;
+        root.classList.add('s2print');
+        const off = () => root.classList.remove('s2print');
+        window.addEventListener('afterprint', off, { once: true });
+        setTimeout(off, 60000);
+        window.print();
+        return;
       }
       case 'sc-add': {
         const sid = S.sid;
@@ -8309,11 +8338,11 @@
 
   // ----- Study Sheet summary per session -----
   function sessSummaryObj(s) {
-    if (!s) return { main: '', setups: '', rules: '', practice: '', pins: [], cards: [], videoId: null, updatedAt: '' };
+    if (!s) return { main: '', setups: '', rules: '', practice: '', pins: [], cards: [], poster: { headline: '', remember: '', week: '' }, videoId: null, updatedAt: '' };
     if (S.sumDraft[s.id]) return S.sumDraft[s.id];
     const x = s.summary && typeof s.summary === 'object' ? s.summary : null;
-    return x ? { main: x.main || '', setups: x.setups || '', rules: x.rules || '', practice: x.practice || '', pins: Array.isArray(x.pins) ? x.pins.map(Number) : [], cards: Array.isArray(x.cards) ? x.cards.map((c) => ({ id: String(c.id), title: c.title || '', text: c.text || '', pins: Array.isArray(c.pins) ? c.pins.map(Number) : [] })) : [], videoId: (x.videoId !== undefined && x.videoId !== null && Number.isFinite(Number(x.videoId))) ? Number(x.videoId) : null, updatedAt: x.updatedAt || '' }
-      : { main: '', setups: '', rules: '', practice: '', pins: [], cards: [], videoId: null, updatedAt: '' };
+    return x ? { main: x.main || '', setups: x.setups || '', rules: x.rules || '', practice: x.practice || '', pins: Array.isArray(x.pins) ? x.pins.map(Number) : [], cards: Array.isArray(x.cards) ? x.cards.map((c) => ({ id: String(c.id), title: c.title || '', text: c.text || '', idea: c.idea || '', entry: c.entry || '', stop: c.stop || '', mistake: c.mistake || '', pins: Array.isArray(c.pins) ? c.pins.map(Number) : [] })) : [], poster: { headline: (x.poster && x.poster.headline) || '', remember: (x.poster && x.poster.remember) || '', week: (x.poster && x.poster.week) || '' }, videoId: (x.videoId !== undefined && x.videoId !== null && Number.isFinite(Number(x.videoId))) ? Number(x.videoId) : null, updatedAt: x.updatedAt || '' }
+      : { main: '', setups: '', rules: '', practice: '', pins: [], cards: [], poster: { headline: '', remember: '', week: '' }, videoId: null, updatedAt: '' };
   }
   function sumSwitchHtml(active) {
     const b = (tab, label, title) => `<button class="seg-b wide ${active === tab ? 'on' : ''}" data-action="sess-tab" data-tab="${tab}" title="${title}">${label}</button>`;
@@ -8321,7 +8350,7 @@
   }
   function sessHasSummary(s) {
     const x = sessSummaryObj(s);
-    return !!(x.main.trim() || x.setups.trim() || x.rules.trim() || x.practice.trim() || (x.cards && x.cards.length) || (x.pins && x.pins.length) || (x.videoId !== null && x.videoId !== undefined));
+    return !!(x.main.trim() || x.setups.trim() || x.rules.trim() || x.practice.trim() || (x.cards && x.cards.length) || !!(x.poster && (x.poster.headline.trim() || x.poster.remember.trim() || x.poster.week.trim())) || (x.pins && x.pins.length) || (x.videoId !== null && x.videoId !== undefined));
   }
   function allLibraryVideos() {
     const out = [];
@@ -8396,11 +8425,32 @@
     const sid = Number(el.dataset.sid);
     const cid = el.dataset.cid;
     const isTitle = el.classList.contains('sc-title');
+    const key = isTitle ? 'title' : el.dataset.f || 'text';
     changeCards(sid, (cards) => {
       const c = cards.find((x) => String(x.id) === String(cid));
-      if (c) c[isTitle ? 'title' : 'text'] = el.value;
+      if (c) c[key] = el.value;
     });
-    if (!isTitle) el.rows = noteRows(el.value, 3, 12);
+    if (!isTitle) el.rows = noteRows(el.value, key === 'text' ? 3 : 1, 12);
+  }
+  // Summary 2 poster: headline and the two boxes
+  function changePoster(sid, fn, now) {
+    const s = session(sid);
+    if (!s) return;
+    const cur = Object.assign({}, sessSummaryObj(s));
+    cur.poster = Object.assign({ headline: '', remember: '', week: '' }, cur.poster);
+    fn(cur.poster);
+    cur.updatedAt = new Date().toISOString();
+    S.sumDraft[sid] = cur;
+    clearTimeout(sumTimers[sid]);
+    if (now) return saveSumNow(sid);
+    const ind = document.getElementById('sumSaveInd');
+    if (ind) ind.textContent = 'Saving…';
+    sumTimers[sid] = setTimeout(() => saveSumNow(sid), 600);
+  }
+  function onPosterInput(el) {
+    const f = el.dataset.pf;
+    changePoster(Number(el.dataset.sid), (p) => { p[f] = el.value; });
+    if (el.tagName === 'TEXTAREA') el.rows = noteRows(el.value, 3, 12);
   }
   function onSumFieldInput(el) {
     const sid = Number(el.dataset.sid);
@@ -8553,27 +8603,88 @@
       : `<div class="ss-body">${formatSumText(sum.practice || '')}</div>`;
     const addChkRow = `<div class="ss-add-chk"><input id="sumNewChk" placeholder="Add a practice task or open question…"><button class="btn small" data-action="sum-chk-add">+ Add</button></div>`;
 
-    // Summary 2: one card per setup, each with its own pinned pictures
+    // Summary 2, three views: board (A), poster (B), lecture story (C)
+    const v2view = v2 ? (['board', 'poster', 'story'].includes(S.s2view) ? S.s2view : 'board') : '';
     const cardsArr = sum.cards || [];
     const legacySetups = sumFieldPlainText(sum.setups || '').trim();
+    const FLD = [['idea', 'Idea'], ['entry', 'Entry'], ['stop', 'Stop'], ['mistake', 'Mistake']];
     const cardHtml = (c) => {
       const pcs = (c.pins || []).map((pid) => picMap.get(Number(pid))).filter(Boolean);
-      const thumbs = pcs.map((f) => `<span class="sc-th"><img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}" data-action="view" data-id="${f.id}" title="${esc(f.name)}">${editing ? `<button class="sc-unpin" data-action="sc-pin-toggle" data-cid="${esc(c.id)}" data-id="${f.id}" title="Unpin" aria-label="Unpin">×</button>` : ''}</span>`).join('');
+      const imgOf = (f) => `<img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}" data-action="view" data-id="${f.id}" title="${esc(f.name)}">`;
+      const unpin = (f) => (editing ? `<button class="sc-unpin" data-action="sc-pin-toggle" data-cid="${esc(c.id)}" data-id="${f.id}" title="Unpin" aria-label="Unpin">×</button>` : '');
+      const big = pcs[0] ? `<span class="sc-big">${imgOf(pcs[0])}${unpin(pcs[0])}</span>` : '';
+      const rest = pcs.slice(1).map((f) => `<span class="sc-th">${imgOf(f)}${unpin(f)}</span>`).join('');
       const pinBtn = editing ? `<button class="sc-add-pin" data-action="sc-pin-open" data-cid="${esc(c.id)}">+ pin</button>` : '';
-      return `<div class="sc-card">
-        ${thumbs || pinBtn ? `<div class="sc-pins">${thumbs}${pinBtn}</div>` : ''}
+      const tcs = new Map();
+      pcs.forEach((f) => (f.categories || []).forEach((tid) => { const t = cat(tid); if (t && isVisible(t)) tcs.set(t.id, t); }));
+      const chips = [...tcs.values()].slice(0, 5).map((t) => `<span class="chip" style="${chipStyle(t)}">${esc(t.name)}</span>`).join('');
+      const fieldsR = FLD.filter(([k]) => (c[k] || '').trim()).map(([k, l]) => `<i>${l}</i><b dir="auto">${esc(c[k])}</b>`).join('');
+      return `<div class="sc-card sb-col">
+        ${big}${rest || pinBtn ? `<div class="sc-pins">${rest}${pinBtn}</div>` : ''}
         ${editing
           ? `<div class="sc-edit-h"><input class="sc-title" data-sid="${s.id}" data-cid="${esc(c.id)}" value="${esc(c.title)}" placeholder="Setup name, for example OTE entry" dir="auto" autocomplete="off"><button class="ss-unpin sc-del" data-action="sc-del" data-cid="${esc(c.id)}" title="Delete this setup" aria-label="Delete this setup">×</button></div>
-             <textarea class="sc-text" data-sid="${s.id}" data-cid="${esc(c.id)}" rows="${noteRows(c.text, 3, 12)}" placeholder="How it works, entry, stop, what the teacher said…" dir="auto">${esc(c.text)}</textarea>`
-          : `${c.title ? `<div class="sc-title-r" dir="auto">${esc(c.title)}</div>` : ''}${c.text.trim() ? `<div class="ss-body">${formatSumText(c.text)}</div>` : ''}`}
+             ${chips ? `<div class="sb-chips">${chips}</div>` : ''}
+             <div class="sb-fld">${FLD.map(([k, l]) => `<i>${l}</i><textarea class="sc-fld" data-sid="${s.id}" data-cid="${esc(c.id)}" data-f="${k}" rows="${noteRows(c[k], 1, 6)}" dir="auto">${esc(c[k])}</textarea>`).join('')}</div>
+             <textarea class="sc-text" data-sid="${s.id}" data-cid="${esc(c.id)}" rows="${noteRows(c.text, 2, 12)}" placeholder="More notes: what the teacher said…" dir="auto">${esc(c.text)}</textarea>`
+          : `${c.title ? `<div class="sc-title-r" dir="auto">${esc(c.title)}</div>` : ''}${chips ? `<div class="sb-chips">${chips}</div>` : ''}${fieldsR ? `<div class="sb-fld">${fieldsR}</div>` : ''}${c.text.trim() ? `<div class="ss-body">${formatSumText(c.text)}</div>` : ''}${!c.title && !fieldsR && !c.text.trim() && !pcs.length ? '<div class="hint" style="font-size:11px">Empty setup. Click Edit to fill it.</div>' : ''}`}
       </div>`;
     };
     const legacyCard = legacySetups ? `<div class="sc-card sc-legacy"><div class="sc-title-r">Setups text from Summary</div><div class="ss-body">${formatSumText(sum.setups || '')}</div></div>` : '';
-    const setupsCardsHtml = (cardsArr.length || legacySetups || editing)
-      ? `<section class="ss-sec"><div class="ss-sec-h"><span>Setups discussed</span><span class="ss-sec-sub">one card per setup</span></div>
-          ${legacyCard}${cardsArr.map(cardHtml).join('')}
-          ${editing ? '<button class="btn small" data-action="sc-add">+ Add a setup</button>' : ''}</section>`
+    const boardHtml = (cardsArr.length || legacySetups || editing)
+      ? `<section class="ss-sec"><div class="ss-sec-h"><span>Setups discussed</span><span class="ss-sec-sub">one column per setup</span></div>
+          <div class="sc-board">${legacyCard}${cardsArr.map(cardHtml).join('')}${editing ? '<button class="sc-new" data-action="sc-add">+ new setup</button>' : ''}</div></section>`
       : '';
+
+    // B: poster
+    const po = sum.poster || { headline: '', remember: '', week: '' };
+    const stars = pics.filter((f) => f.star).slice(0, 6);
+    const posterHtml = (() => {
+      const head = editing
+        ? `<input class="sp-in sp-head-in" data-sid="${s.id}" data-pf="headline" value="${esc(po.headline)}" placeholder="One sentence you want to remember" dir="auto" autocomplete="off">`
+        : (po.headline.trim() ? `<div class="sp-head" dir="auto">${esc(po.headline)}</div>` : '');
+      const shots = stars.length
+        ? `<div class="sp-shots">${stars.map((f) => `<figure><img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}" data-action="view" data-id="${f.id}"><figcaption dir="auto">${esc((f.take || '').trim() || f.name)}</figcaption></figure>`).join('')}</div>`
+        : '<div class="hint" style="font-size:11px">No ★ charts in this folder yet. Mark charts with ★ and they appear here.</div>';
+      const box = (k, title, ph) => {
+        const v = po[k] || '';
+        if (!editing && !v.trim()) return '';
+        return `<div class="sp-box"><span class="sp-lab">${title}</span>${editing ? `<textarea class="sp-in" data-sid="${s.id}" data-pf="${k}" rows="${noteRows(v, 3, 12)}" placeholder="${ph}" dir="auto">${esc(v)}</textarea>` : `<div class="ss-body">${formatSumText(v)}</div>`}</div>`;
+      };
+      return `<div class="s2-poster">${head}${shots}<div class="sp-boxes">${box('remember', 'Remember', 'The rules you must not forget')}${box('week', 'This week', 'What to practise next')}</div></div>
+        <div class="sp-tools">${editing ? '<button class="btn small" data-action="s2-poster-fill" title="Fill empty parts from your main idea and takeaways">✦ Fill from takeaways</button>' : ''}<button class="btn small" data-action="s2-print">Print / save as PDF</button></div>`;
+    })();
+
+    // C: lecture story from the Jump-Notes of the linked lecture video
+    const storyHtml = (() => {
+      if (!mv) {
+        return `<div class="sy-empty">Pick the lecture video first. Its Jump-Notes become the steps of the story, and charts linked to the video appear under the right minute.<br><button class="btn small" style="margin-top:8px" data-action="sum-vid-open">▶ Select video from folder</button></div>`;
+      }
+      const vf = mv.f;
+      const marks = timeMarks(noteText(vf)).slice().sort((x, y) => x.t - y.t);
+      const links = (vf.links || []).map((l) => {
+        const en = byId.get(l.to);
+        if (!en) return null;
+        return { en, parsed: window.SmarVideo ? window.SmarVideo.parseLinkTime(l.label) : null };
+      }).filter(Boolean);
+      const hasT = (x) => x.parsed && Number.isFinite(x.parsed.t);
+      const steps = marks.map((m, i) => {
+        const end = i + 1 < marks.length ? marks[i + 1].t : Infinity;
+        const first = i === 0;
+        return { t: m.t, label: m.label, text: m.text, charts: links.filter((x) => hasT(x) && (first ? x.parsed.t < end : x.parsed.t >= m.t && x.parsed.t < end)) };
+      });
+      const untimed = links.filter((x) => !hasT(x));
+      if (!steps.length && !links.length) return `<div class="sy-empty">No Jump-Notes or linked charts in ${esc(vf.name)} yet. Press <b>N</b> while watching to stamp a note.</div>`;
+      if (!steps.length) steps.push({ t: 0, label: '', text: 'Linked charts', charts: links.filter(hasT) });
+      const thumb = (x) => `<span class="sy-th"><img loading="lazy" alt="" src="kimg://grid/${x.en.f.id}?v=${encodeURIComponent(x.en.f.modified || 0)}" data-action="view" data-id="${x.en.f.id}" title="${esc(x.en.f.name)}"></span>`;
+      return `<div class="sy-tl">${steps.map((st) => `<div class="sy-node">
+          <button class="sy-t" data-action="open-linked-vid" data-id="${vf.id}" data-t="${st.t}" title="Open the video at ${esc(st.label || fmtTime(st.t))}">${esc(st.label || fmtTime(st.t))}</button>
+          <div class="sy-b" dir="auto">${esc(st.text || '')}</div>
+          ${st.charts.length ? `<div class="sy-pics">${st.charts.map(thumb).join('')}</div>` : ''}
+        </div>`).join('')}${untimed.length ? `<div class="sy-node"><span class="sy-t sy-t0">No time</span><div class="sy-b">Linked without a minute</div><div class="sy-pics">${untimed.map(thumb).join('')}</div></div>` : ''}</div>
+        <div class="hint" style="font-size:11px;margin-top:6px">From the Jump-Notes of ${esc(vf.name)}. Click a time to open the video there. Edit the notes in the video view.</div>`;
+    })();
+    const s2Sw = v2 ? `<div class="s2-sw" role="group" aria-label="Summary 2 view">${[['board', 'Board'], ['poster', 'Poster'], ['story', 'Story']].map(([k, l]) => `<button class="s2-sw-b ${v2view === k ? 'on' : ''}" data-action="s2-view" data-v="${k}">${l}</button>`).join('')}</div>` : '';
+    const setupsCardsHtml = boardHtml;
     const sheetInner = `<div class="ss-paper-head">
           <div class="ss-ph-l">
             <h2>${esc(s.name)}</h2>
@@ -8594,10 +8705,11 @@
             <button class="btn small ${editing ? 'primary' : ''}" data-action="sum-edit-toggle">${editing ? '✓ Done' : '✎ Edit'}</button>
           </div>
         </div>
-        ${section('main', 'Main idea', '')}
+        ${s2Sw}
+        ${v2view === 'poster' ? posterHtml : v2view === 'story' ? storyHtml : `${section('main', 'Main idea', '')}
         ${v2 ? setupsCardsHtml : section('setups', 'Setups discussed', '')}
         ${section('rules', 'Entry & invalidation', '')}
-        ${section('practice', 'Practice & open questions', '', editing ? addChkRow : practiceReadHtml)}`;
+        ${section('practice', 'Practice & open questions', '', editing ? addChkRow : practiceReadHtml)}`}`;
 
     const vidPicker = S.sumVidOpen
       ? `<div class="ss-pin-modal" data-action="sum-vid-bg">
@@ -8640,9 +8752,9 @@
         </div>`
       : '';
     return `<div class="ss-wrap">
-      <div class="ss-grid">
+      <div class="ss-grid ${v2 && v2view !== 'story' ? 'one' : ''}">
         <article class="ss-paper">${sheetInner}</article>
-        <aside class="ss-side">
+        ${v2 && v2view !== 'story' ? '' : `<aside class="ss-side">
           <div class="ss-side-h">
             <span>Matching lecture</span>
             <button class="ss-hbtn" data-action="sum-vid-open">${mv ? 'Change' : 'Select'}</button>
@@ -8661,7 +8773,7 @@
             ${f.take ? `<div class="ss-pc-t">${esc(f.take)}</div>` : ''}
           </div>`).join('') || '<div class="hint" style="font-size:11px">No charts pinned yet.</div>'}
           <button class="btn small" style="width:100%;justify-content:center" data-action="sum-pin-open">+ Pin charts</button>
-        </aside>
+        </aside>`}
       </div>
       ${pinPicker}
       ${vidPicker}

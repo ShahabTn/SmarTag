@@ -23,6 +23,7 @@ function _hasSummary(sum) {
     String(sum.rules || '').trim() ||
     String(sum.practice || '').trim() ||
     (Array.isArray(sum.cards) && sum.cards.length > 0) ||
+    !!(sum.poster && (String(sum.poster.headline || '').trim() || String(sum.poster.remember || '').trim() || String(sum.poster.week || '').trim())) ||
     (Array.isArray(sum.pins) && sum.pins.length > 0) ||
     (sum.videoId !== undefined && sum.videoId !== null && Number.isFinite(Number(sum.videoId)))
   );
@@ -474,9 +475,19 @@ class ThemeStore {
             id: String((c && c.id) || '').slice(0, 24) || Math.random().toString(36).slice(2, 10),
             title: String((c && c.title) || '').slice(0, 160),
             text: String((c && c.text) || '').slice(0, 20000),
+            idea: String((c && c.idea) || '').slice(0, 2000),
+            entry: String((c && c.entry) || '').slice(0, 2000),
+            stop: String((c && c.stop) || '').slice(0, 2000),
+            mistake: String((c && c.mistake) || '').slice(0, 2000),
             pins: Array.isArray(c && c.pins) ? c.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
           }))
         : [],
+      // "Summary 2" poster page: headline + two boxes
+      poster: {
+        headline: String((summary.poster && summary.poster.headline) || '').slice(0, 300),
+        remember: String((summary.poster && summary.poster.remember) || '').slice(0, 4000),
+        week: String((summary.poster && summary.poster.week) || '').slice(0, 4000),
+      },
       videoId: (summary.videoId !== undefined && summary.videoId !== null && summary.videoId !== '' && Number.isFinite(Number(summary.videoId))) ? Number(summary.videoId) : null,
       updatedAt: summary.updatedAt || new Date().toISOString(),
     } : null;

@@ -2280,3 +2280,51 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .sc-title-r { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
 .sc-del { position: static; width: 24px; height: 24px; flex: none; }
 .sc-text { width: 100%; box-sizing: border-box; min-height: 64px; font-size: 12px; line-height: 1.6; resize: vertical; }
+
+/* Study sheet, Summary 2: Board / Poster / Story */
+.ss-grid.one { grid-template-columns: 1fr; }
+.s2-sw { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line2); border-radius: 8px; margin: 0 0 12px; }
+.s2-sw-b { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 4px 12px; border-radius: 6px; cursor: pointer; }
+.s2-sw-b.on { background: var(--panel2, var(--panel)); color: var(--text); font-weight: 600; }
+.sc-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; align-items: start; }
+.sc-board .sc-card { margin: 0; min-width: 0; }
+.sc-board .sc-legacy { grid-column: 1 / -1; }
+.sc-big { position: relative; display: block; height: 110px; border-radius: 6px; overflow: hidden; background: #0b0c0e; border: 1px solid var(--line2); margin-bottom: 6px; }
+.sc-big img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; display: block; }
+.sb-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
+.sb-fld { display: grid; grid-template-columns: 52px 1fr; gap: 3px 8px; font-size: 12px; margin: 6px 0; align-items: start; }
+.sb-fld i { font-style: normal; color: var(--muted); padding-top: 4px; }
+.sb-fld b { font-weight: 400; line-height: 1.5; padding-top: 3px; }
+.sb-fld textarea { width: 100%; box-sizing: border-box; font-size: 12px; line-height: 1.5; resize: vertical; min-height: 26px; }
+.sc-new { min-height: 120px; border: 1px dashed var(--line2); border-radius: 10px; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.sc-new:hover { border-color: var(--accent); color: var(--text); }
+.sp-head { font-size: 18px; line-height: 1.4; color: var(--accent); margin: 2px 0 12px; }
+.sp-head-in { width: 100%; box-sizing: border-box; height: 34px; font-size: 14px; padding: 0 10px; margin-bottom: 12px; }
+.sp-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.sp-shots figure { margin: 0; }
+.sp-shots img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; border: 1px solid var(--line2); background: #0b0c0e; cursor: zoom-in; display: block; }
+.sp-shots figcaption { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+.sp-boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sp-box { background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; }
+.sp-lab { display: block; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.sp-box textarea { width: 100%; box-sizing: border-box; font-size: 12px; line-height: 1.6; resize: vertical; }
+.sp-tools { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
+.sy-empty { font-size: 12px; color: var(--muted); line-height: 1.6; padding: 6px 0; }
+.sy-tl { border-left: 2px solid var(--line2); margin-left: 54px; padding-left: 16px; }
+.sy-node { position: relative; margin-bottom: 14px; }
+.sy-node::before { content: ''; position: absolute; left: -22px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.sy-t { position: absolute; left: -84px; top: 0; width: 52px; text-align: right; border: 0; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; padding: 2px 0; }
+.sy-t:hover { text-decoration: underline; }
+.sy-t0 { color: var(--muted); cursor: default; }
+.sy-b { font-size: 13px; line-height: 1.5; }
+.sy-pics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.sy-th { width: 92px; height: 58px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line2); background: #0b0c0e; }
+.sy-th img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; display: block; }
+@media print {
+  html.s2print body * { visibility: hidden !important; }
+  html.s2print .s2-poster, html.s2print .s2-poster * { visibility: visible !important; }
+  html.s2print .s2-poster { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; background: #fff; color: #111; }
+  html.s2print .s2-poster .sp-head { color: #7a5a10; }
+  html.s2print .s2-poster .sp-box { background: #fff; border-color: #ccc; }
+  html.s2print .s2-poster .sp-lab, html.s2print .s2-poster figcaption { color: #555; }
+}
