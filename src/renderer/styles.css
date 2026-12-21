@@ -1750,7 +1750,7 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 
 /* Search tags input on Your themes (Manage) page — matches rightmost .tgrid column width pixel-for-pixel */
 .sec-head.mg-head { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; align-items: center; }
-@media (max-width: 1500px) { .sec-head.mg-head { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .sec-head.mg-head { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .sec-head.mg-head { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .sec-head.mg-head > span { grid-column: 1 / -2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mg-search { position: relative; width: 100%; min-width: 0; }
@@ -1839,7 +1839,7 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 
 /* themes page, one step compacter: 4 columns, 28 px rows, 12 px text */
 .tgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-@media (max-width: 1500px) { .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tgrid .tcard { min-height: 28px; font-size: 12px; padding: 0 6px 0 4px; }
 .tgrid .tc-top { min-height: 26px; gap: 3px; }
