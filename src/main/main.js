@@ -633,6 +633,7 @@ handle('local:image', async ({ path: p, max }) => {
 });
 handle('take:set', async ({ fileId, text }) => needLib().setTake(fileId, text));
 handle('session:note', async ({ id, text }) => needLib().setSessionNote(id, text));
+handle('session:summary', async ({ id, summary }) => needLib().setSessionSummary(id, summary));
 // the window is closing with a note still being typed: save it right away (synchronous)
 ipcMain.on('note:setNow', (e, { fileId, text, session, take }) => {
   try {

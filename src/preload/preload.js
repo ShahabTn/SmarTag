@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('api', {
   setTake: (fileId, text) => call('take:set', { fileId, text }),
   setTakeNow: (fileId, text) => ipcRenderer.sendSync('note:setNow', { fileId, text, take: true }),
   setSessionNote: (id, text) => call('session:note', { id, text }),
+  setSessionSummary: (id, summary) => call('session:summary', { id, summary }),
   setSessionNoteNow: (id, text) => ipcRenderer.sendSync('note:setNow', { fileId: id, text, session: true }),
   removeRoot: (id) => call('roots:remove', { id }),
   addRootFromMac: () => call('roots:addFromMac'),

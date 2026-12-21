@@ -97,6 +97,14 @@ class Library {
     return this.snapshot();
   }
 
+  setSessionSummary(sessionId, summary) {
+    const s = this.data.sessions.find((x) => Number(x.id) === Number(sessionId));
+    if (!s) throw new Error('This session is no longer in the library.');
+    const dupName = this.matchByName && this.data.sessions.filter((x) => x.name === s.name).length > 1;
+    this.store.setSessionSummary({ id: s.id, name: s.name, path: s.path || '', keepPath: this.matchByName, dupName }, summary);
+    return this.snapshot();
+  }
+
   snapshot() {
     const files = {};
     const names = new Map(this.data.sessions.map((s) => [String(s.id), s.name]));
@@ -145,6 +153,7 @@ class Library {
           count: list.length,
           videos: list.filter((f) => f.kind === 'video').length,
           note: this.store.sessionNote(sArg),
+          summary: this.store.sessionSummary(sArg),
           star: this.store.sessionStar(sArg),
           stars: list.filter((f) => this.store.starOf(this.matchByName ? this.store.resolveId(this._key(f, s.name, filePathOf(s.id, f), isDup(s.name, f))) : f.id)).length,
           asks: list.filter((f) => this.store.askOf(this.matchByName ? this.store.resolveId(this._key(f, s.name, filePathOf(s.id, f), isDup(s.name, f))) : f.id)).length,

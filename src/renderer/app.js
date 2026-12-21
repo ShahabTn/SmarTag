@@ -76,6 +76,10 @@
     mini: null, // { id, name, src } when floating mini-player is active
     plFilter: 'all', // Course Playlist filter: all | progress | unwatched | notes | star | ask
     plOpen: {}, // expanded chapter previews by file id
+    sessTab: 'grid', // picture session view: grid | summary
+    sumEdit: false, // Study Sheet editing mode
+    sumDraft: {}, // { [sid]: { main, setups, rules, practice, pins, updatedAt } }
+    sumPinOpen: false, // pin-chart modal picker open
     vidTab: 'notes', // Video Studio right panel tab: notes | skips | charts
     topicDrop: false, // searchable topics dropdown open in Video Studio
     inspId: null, // active picture id in the hidable Picture Study Inspector
@@ -921,11 +925,13 @@
       const on = S.view === 'session' && S.sid === s.id;
       const allVid = s.count > 0 && s.videos === s.count;
       const note = sessNoteText(s);
-      const tip = note && sessNoteHoverOn() ? '' : s.name + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
+      const hasSum = sessHasSummary(s);
+      const tip = note && sessNoteHoverOn() ? '' : s.name + (hasSum ? '\n≡ Has Study Sheet summary' : '') + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
       const mp = [];
       if (s.asks) mp.push(`<span class="sm-q" aria-label="${s.asks} questions">?${s.asks}</span>`);
       if (s.stars) mp.push(`<span class="sm-s" aria-label="${s.stars} important">★${s.stars}</span>`);
       if (note) mp.push('<span class="sm-p" aria-label="has a note">✎</span>');
+      if (hasSum) mp.push(`<span class="sm-sum" data-action="open-session-summary" data-id="${s.id}" role="button" tabindex="0" title="Open Study Sheet summary" aria-label="Open Study Sheet summary">≡</span>`);
       return `<button class="nav sess sdrag ${allVid ? 'is-vid' : ''} ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" draggable="true" data-ord="${esc(ordKey)}" style="--c:${col}"${tip ? ` title="${esc(tip)}"` : ''}><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${mp.length ? `<span class="smeta-pill">${mp.join('')}</span>` : ''}<span class="n">${s.count}</span></button>`;
     };
     // the folders of a bunch of sessions, as they really sit in the drive
@@ -1224,9 +1230,22 @@
           .join('');
         if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
       }
+    } else if (S.view === 'session' && curSess && !isVideoOnly && S.sessTab === 'summary') {
+      const hasSum = sessHasSummary(curSess);
+      const sumSwitch = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide on" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary <i class="sum-dot ${hasSum ? '' : 'empty'}"></i></button></span>`;
+      subPre = `${sumSwitch}<span class="sep">|</span>` + subPre;
+      body = renderStudySheet(curSess);
     } else if (!groups.length || !total) {
+      if (S.view === 'session' && curSess && !isVideoOnly) {
+        const hasSum = sessHasSummary(curSess);
+        subPre = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide on" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary <i class="sum-dot ${hasSum ? '' : 'empty'}"></i></button></span><span class="sep">|</span>` + subPre;
+      }
       body = `<div class="empty">${S.view === 'session' ? (S.snap.sessions.length ? 'Nothing in this session.' : 'No sessions found in this folder.<br><br><button class="btn primary" data-action="change-folder">Change folder</button>') : 'Nothing here yet.'}</div>`;
     } else {
+      if (S.view === 'session' && curSess && !isVideoOnly) {
+        const hasSum = sessHasSummary(curSess);
+        subPre = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide on" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary <i class="sum-dot ${hasSum ? '' : 'empty'}"></i></button></span><span class="sep">|</span>` + subPre;
+      }
       body = shown
         .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="gh-open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
         .join('');
@@ -5282,6 +5301,8 @@
     if (t.id === 'sessNoteBox' || t.id === 'sessNoteInline') {
       onSessNoteInput(t);
       if (t.id === 'sessNoteInline') t.rows = noteRows(t.value, 1, 10);
+    } else if (t.classList && t.classList.contains('sum-ta')) {
+      onSumFieldInput(t);
     } else if (t.id === 'dtFind') {
       S.tabFind = t.value;
       const box = document.getElementById('dtTags');
@@ -6259,8 +6280,77 @@
       }
       case 'open-session':
         lockNotes();
+        flushSumSave();
         S.sessNote = null;
+        S.sessTab = 'grid';
+        S.sumEdit = false;
+        S.sumPinOpen = false;
         return openView('session', { sid: id });
+      case 'open-session-summary':
+        lockNotes();
+        flushSumSave();
+        S.sessNote = null;
+        S.sessTab = 'summary';
+        S.sumEdit = false;
+        S.sumPinOpen = false;
+        return openView('session', { sid: id });
+      case 'sess-tab':
+        flushSumSave();
+        S.sessTab = el.dataset.tab === 'summary' ? 'summary' : 'grid';
+        S.sumPinOpen = false;
+        if (S.sessTab === 'grid') S.sumEdit = false;
+        return render();
+      case 'sum-edit-toggle':
+        if (S.sumEdit) flushSumSave();
+        S.sumEdit = !S.sumEdit;
+        return render();
+      case 'sum-draft': {
+        const s = session(S.sid);
+        if (!s) return;
+        const draft = buildSummaryDraft(s);
+        S.sumDraft[s.id] = draft;
+        S.sumEdit = true;
+        saveSumNow(s.id);
+        toast('Draft created from tags, stars & takeaways');
+        return render();
+      }
+      case 'sum-pin-open':
+        S.sumPinOpen = !S.sumPinOpen;
+        return render();
+      case 'sum-pin-toggle': {
+        const s = session(S.sid);
+        if (!s) return;
+        const sum = Object.assign({}, sessSummaryObj(s));
+        const pins = new Set((sum.pins || []).map(Number));
+        if (pins.has(id)) pins.delete(id); else pins.add(id);
+        sum.pins = [...pins];
+        sum.updatedAt = new Date().toISOString();
+        S.sumDraft[s.id] = sum;
+        saveSumNow(s.id);
+        return render();
+      }
+      case 'sum-fmt': {
+        const field = S.sumFocusField || 'setups';
+        const ta = document.querySelector(`.sum-ta[data-field="${field}"]`);
+        if (!ta) return;
+        const start = ta.selectionStart || 0;
+        const end = ta.selectionEnd || 0;
+        const sel = ta.value.slice(start, end);
+        const kind = el.dataset.fmt;
+        let insert = sel;
+        if (kind === 'b') insert = `**${sel || 'bold'}**`;
+        else if (kind === 'h') insert = `\n## ${sel || 'Heading'}\n`;
+        else if (kind === 'li') insert = `\n• ${sel || ''}`;
+        ta.setRangeText(insert, start, end, 'end');
+        ta.focus();
+        onSumFieldInput(ta);
+        return;
+      }
+      case 'sum-print': {
+        const s = session(S.sid);
+        if (s) printSummary(s);
+        return;
+      }
       case 'open-theme':
         return openView('theme', { tids: [id] });
       case 'open-untagged':
@@ -8043,6 +8133,204 @@
     { id: 'siltstone',          name: 'Siltstone',          base: 'light', background: '#EFE8C8', panel: '#FFFBE3', accent: '#9A6B1F' },
     { id: 'core-light',         name: 'Core Light',         base: 'light', background: '#F2F2EA', panel: '#FBFBF8', accent: '#365970' },
   ];
+
+  // ----- Study Sheet summary per session -----
+  function sessSummaryObj(s) {
+    if (!s) return { main: '', setups: '', rules: '', practice: '', pins: [], updatedAt: '' };
+    if (S.sumDraft[s.id]) return S.sumDraft[s.id];
+    const x = s.summary && typeof s.summary === 'object' ? s.summary : null;
+    return x ? { main: x.main || '', setups: x.setups || '', rules: x.rules || '', practice: x.practice || '', pins: Array.isArray(x.pins) ? x.pins.map(Number) : [], updatedAt: x.updatedAt || '' }
+      : { main: '', setups: '', rules: '', practice: '', pins: [], updatedAt: '' };
+  }
+  function sessHasSummary(s) {
+    const x = sessSummaryObj(s);
+    return !!(x.main.trim() || x.setups.trim() || x.rules.trim() || x.practice.trim() || (x.pins && x.pins.length));
+  }
+  const sumTimers = {};
+  function onSumFieldInput(el) {
+    const sid = Number(el.dataset.sid);
+    const field = el.dataset.field;
+    const s = session(sid);
+    if (!s || !field) return;
+    S.sumFocusField = field;
+    const cur = Object.assign({}, sessSummaryObj(s));
+    cur[field] = el.value;
+    cur.updatedAt = new Date().toISOString();
+    S.sumDraft[sid] = cur;
+    const ind = document.getElementById('sumSaveInd');
+    if (ind) ind.textContent = 'Saving…';
+    clearTimeout(sumTimers[sid]);
+    sumTimers[sid] = setTimeout(() => saveSumNow(sid), 600);
+  }
+  async function saveSumNow(sid) {
+    const sum = S.sumDraft[sid];
+    if (!sum || !api.setSessionSummary) return;
+    clearTimeout(sumTimers[sid]);
+    try {
+      S.snap = await api.setSessionSummary(sid, sum);
+      delete S.sumDraft[sid];
+      const ind = document.getElementById('sumSaveInd');
+      if (ind) ind.textContent = '✓ Saved';
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+  function flushSumSave() {
+    for (const sid of Object.keys(sumTimers)) {
+      if (S.sumDraft[sid]) saveSumNow(Number(sid));
+    }
+  }
+  function findMatchingSessionVideo(s) {
+    if (!s) return null;
+    const norm = (str) => String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const dateM = String(s.name || '').match(/(\d{6})/);
+    const sn = norm(s.name);
+    for (const os of (S.snap && S.snap.sessions) || []) {
+      const list = (S.snap.files[os.id] || []).filter(isVid);
+      for (const v of list) {
+        const vn = norm(v.name.replace(/\.[^.]+$/, ''));
+        if (vn && (vn === sn || (dateM && v.name.includes(dateM[1])))) return { f: v, sess: os };
+      }
+    }
+    return null;
+  }
+  function buildSummaryDraft(s) {
+    const list = (S.snap.files[s.id] || []).filter((f) => !isVid(f));
+    const tagCounts = new Map();
+    const starred = [];
+    const asked = [];
+    const takes = [];
+    for (const f of list) {
+      for (const tid of f.categories || []) {
+        const c = cat(tid);
+        if (c) tagCounts.set(c.name, (tagCounts.get(c.name) || 0) + 1);
+      }
+      if (f.star) starred.push(f);
+      if (f.ask) asked.push(f);
+      if ((f.take || '').trim()) takes.push(`• ${f.name}: ${f.take.trim()}`);
+    }
+    const topTags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n, c]) => `${n} (${c})`);
+    const setupLines = [];
+    if (topTags.length) setupLines.push(`Main topics: ${topTags.join(' · ')}`);
+    if (takes.length) setupLines.push(...takes.slice(0, 12));
+    const pracLines = asked.map((f) => `☐ ${f.name}${f.take ? ' — ' + f.take : ''}`);
+    return {
+      main: (s.note || '').trim() || `Summary of ${s.name}. Key concepts: ${topTags.slice(0, 4).join(', ') || 'add main idea here'}.`,
+      setups: setupLines.join('\n'),
+      rules: '• Entry:\n• Invalidation:\n• Avoid:',
+      practice: pracLines.length ? pracLines.join('\n') : '• Backtest examples from this session.',
+      pins: starred.slice(0, 6).map((f) => f.id),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  function formatSumText(txt) {
+    const lines = String(txt || '').split('\n');
+    return lines.map((line) => {
+      const safe = esc(line).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+      if (/^##\s+/.test(line)) return `<div class="sum-h2" dir="auto">${safe.replace(/^##\s+/, '')}</div>`;
+      return `<div class="sum-line" dir="auto">${safe || '&nbsp;'}</div>`;
+    }).join('');
+  }
+  function printSummary(s) {
+    const sum = sessSummaryObj(s);
+    const w = window.open('', '_blank', 'width=860,height=720');
+    if (!w) return toast('Could not open print preview.', true);
+    const sec = (title, text) => text && text.trim() ? `<h3>${esc(title)}</h3><div class="b">${formatSumText(text)}</div>` : '';
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(s.name)} — Summary</title><style>body{font-family:-apple-system,system-ui,sans-serif;padding:36px 44px;color:#18181b;line-height:1.55;max-width:780px;margin:0 auto}h1{font-size:22px;margin:0 0 4px}p.m{color:#666;font-size:12px;margin:0 0 22px}h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#9a6b1f;border-bottom:1px solid #e5e7eb;padding-bottom:4px;margin:20px 0 8px}.sum-h2{font-weight:700;font-size:14px;margin-top:8px}.sum-line{margin:2px 0}@media print{body{padding:10px}}</style></head><body><h1>${esc(s.name)} — Study Sheet</h1><p class="m">SmarTag Session Summary${sum.updatedAt ? ' · Updated ' + esc(new Date(sum.updatedAt).toLocaleDateString()) : ''}</p>${sec('Main idea', sum.main)}${sec('Setups discussed', sum.setups)}${sec('Entry & invalidation', sum.rules)}${sec('Practice & open questions', sum.practice)}<script>setTimeout(()=>window.print(),150)<\/script></body></html>`);
+    w.document.close();
+  }
+  function renderStudySheet(s) {
+    const sum = sessSummaryObj(s);
+    const has = sessHasSummary(s);
+    const editing = !!S.sumEdit;
+    const pics = (S.snap.files[s.id] || []).filter((f) => !isVid(f));
+    const picMap = new Map(pics.map((f) => [f.id, f]));
+    const pinned = (sum.pins || []).map((pid) => picMap.get(Number(pid))).filter(Boolean);
+    const mv = findMatchingSessionVideo(s);
+    const starsCount = pics.filter((f) => f.star).length;
+    const asksCount = pics.filter((f) => f.ask).length;
+    const takesCount = pics.filter((f) => (f.take || '').trim()).length;
+    const upd = sum.updatedAt ? new Date(sum.updatedAt).toLocaleDateString() : '';
+
+    const block = (key, title, placeholder, lead) => {
+      const val = sum[key] || '';
+      if (!editing && !val.trim()) return '';
+      return `<div class="ss-blk ${lead ? 'lead' : ''}">
+        <div class="ss-blk-h">${esc(title)}</div>
+        ${editing
+          ? `<textarea class="sum-ta" data-sid="${s.id}" data-field="${key}" dir="auto" rows="${noteRows(val, key === 'main' ? 3 : 4, 14)}" placeholder="${esc(placeholder)}">${esc(val)}</textarea>`
+          : `<div class="ss-body">${formatSumText(val)}</div>`}
+      </div>`;
+    };
+
+    const leftBody = (!has && !editing)
+      ? `<div class="ss-empty">
+          <div class="ss-empty-ic">≡</div>
+          <b>No summary for ${esc(s.name)} yet</b>
+          <span class="hint">This folder has <b>${starsCount} starred</b>, <b>${asksCount} questions</b>, and <b>${takesCount} takeaways</b> ready for a first draft.</span>
+          <div class="row" style="justify-content:center;margin-top:8px">
+            <button class="btn primary" data-action="sum-draft">✦ Draft from tags &amp; stars</button>
+            <button class="btn" data-action="sum-edit-toggle">Start blank</button>
+          </div>
+        </div>`
+      : `${block('main', 'Main idea', 'What was this lecture mainly about? (English or Persian…)', true)}
+         ${block('setups', 'Setups discussed', 'Which setups were covered and how do they work?')}
+         ${block('rules', 'Entry & invalidation', '• Entry:\n• Invalidation:\n• Avoid:')}
+         ${block('practice', 'Practice & open questions', 'What should you backtest or ask next?')}`;
+
+    const pinPicker = S.sumPinOpen
+      ? `<div class="ss-pin-modal" data-action="sum-pin-open">
+          <div class="ss-pin-box" onclick="event.stopPropagation()">
+            <div class="ss-pin-head"><b>Pin charts from ${esc(s.name)}</b><button class="btn small" data-action="sum-pin-open">Done</button></div>
+            <div class="ss-pin-grid">${pics.map((f) => {
+              const on = (sum.pins || []).includes(f.id);
+              return `<button class="ss-pp ${on ? 'on' : ''}" data-action="sum-pin-toggle" data-id="${f.id}">
+                <img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}">
+                <span>${f.star ? '★ ' : ''}${esc(f.name)}</span>
+              </button>`;
+            }).join('')}</div>
+          </div>
+        </div>`
+      : '';
+
+    return `<div class="ss-wrap">
+      <div class="ss-bar">
+        <div class="ss-bar-l">
+          <b>${esc(s.name)}</b>
+          <span class="hint">${upd ? 'Updated ' + esc(upd) + ' · ' : ''}${pinned.length} pinned · ★${starsCount} · ?${asksCount}</span>
+        </div>
+        <div class="ss-bar-r">
+          ${editing ? `<span class="ss-fmt">
+            <button data-action="sum-fmt" data-fmt="b" title="Bold"><b>B</b></button>
+            <button data-action="sum-fmt" data-fmt="h" title="Heading">H</button>
+            <button data-action="sum-fmt" data-fmt="li" title="Bullet">•</button>
+          </span>` : ''}
+          <span class="ss-save" id="sumSaveInd">${S.sumDraft[s.id] ? 'Saving…' : (has ? '✓ Saved' : '')}</span>
+          <button class="btn small" data-action="sum-draft" title="Build first draft from tags, stars & takeaways">✦ Draft</button>
+          <button class="btn small ${editing ? 'primary' : ''}" data-action="sum-edit-toggle">${editing ? '✓ Done' : '✎ Edit'}</button>
+          <button class="btn small" data-action="sum-print" ${has ? '' : 'disabled'}>Print / PDF</button>
+        </div>
+      </div>
+      <div class="ss-grid">
+        <div class="ss-doc">${leftBody}</div>
+        <aside class="ss-side">
+          ${mv ? `<div class="ss-side-h">Matching lecture</div>
+            <button class="ss-vid" data-action="view" data-id="${mv.f.id}" title="Open ${esc(mv.f.name)}">
+              <span class="ss-vid-ic">▶</span>
+              <span class="ss-vid-txt"><b>${esc(mv.f.name)}</b><span>${esc(mv.sess.name)}</span></span>
+            </button>` : ''}
+          <div class="ss-side-h" style="${mv ? 'margin-top:10px' : ''}"><span>Key charts</span><span>${pinned.length}</span></div>
+          ${pinned.map((f) => `<div class="ss-pcard">
+            <img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}" data-action="view" data-id="${f.id}">
+            <div class="ss-pc-f"><b>${f.star ? '★ ' : ''}${esc(f.name)}</b>${editing ? `<button class="ss-unpin" data-action="sum-pin-toggle" data-id="${f.id}" title="Unpin">×</button>` : ''}</div>
+            ${f.take ? `<div class="ss-pc-t">${esc(f.take)}</div>` : ''}
+          </div>`).join('') || '<div class="hint" style="font-size:11px">No charts pinned yet.</div>'}
+          <button class="btn small" style="width:100%;justify-content:center" data-action="sum-pin-open">+ Pin charts</button>
+        </aside>
+      </div>
+      ${pinPicker}
+    </div>`;
+  }
 
   function sessNoteHoverOn() {
     try { return localStorage.getItem('smartag.sessNoteHover') !== '0'; } catch (e) { return true; }

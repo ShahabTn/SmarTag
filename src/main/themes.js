@@ -15,6 +15,17 @@ const fs = require('fs');
 const { match: matchPaths, parts, entryPath } = require('./pathmatch');
 const path = require('path');
 
+function _hasSummary(sum) {
+  if (!sum || typeof sum !== 'object') return false;
+  return !!(
+    String(sum.main || '').trim() ||
+    String(sum.setups || '').trim() ||
+    String(sum.rules || '').trim() ||
+    String(sum.practice || '').trim() ||
+    (Array.isArray(sum.pins) && sum.pins.length > 0)
+  );
+}
+
 function normalize(d) {
   if (!d || !Array.isArray(d.themes)) throw new Error('This is not a SmarTag themes file.');
   let pictures = d.pictures;
@@ -373,7 +384,7 @@ class ThemeStore {
     if (sess.path && (!sess.keepPath || !cur.path)) cur.path = String(sess.path);
     if (on) cur.star = true;
     else delete cur.star;
-    if (cur.star || (cur.note && cur.note.trim())) this.data.sessions[key] = cur;
+    if (cur.star || (cur.note && cur.note.trim()) || _hasSummary(cur.summary)) this.data.sessions[key] = cur;
     else delete this.data.sessions[key];
     this.save();
     return true;
@@ -439,6 +450,31 @@ class ThemeStore {
     return (x && x.note) || '';
   }
 
+  sessionSummary(sess) {
+    const x = (this.data.sessions || {})[this._sessionKey(sess)];
+    return (x && x.summary && typeof x.summary === 'object') ? x.summary : null;
+  }
+
+  setSessionSummary(sess, summary) {
+    const key = this._sessionKey(sess, { forWrite: true });
+    const cur = Object.assign({ name: sess.name || '', note: '' }, this.data.sessions[key] || {});
+    cur.name = sess.name || cur.name;
+    if (sess.path && (!sess.keepPath || !cur.path)) cur.path = String(sess.path);
+    const clean = summary && typeof summary === 'object' ? {
+      main: String(summary.main || ''),
+      setups: String(summary.setups || ''),
+      rules: String(summary.rules || ''),
+      practice: String(summary.practice || ''),
+      pins: Array.isArray(summary.pins) ? summary.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
+      updatedAt: summary.updatedAt || new Date().toISOString(),
+    } : null;
+    if (_hasSummary(clean)) cur.summary = clean;
+    else delete cur.summary;
+    if ((cur.note && cur.note.trim()) || cur.star || _hasSummary(cur.summary)) this.data.sessions[key] = cur;
+    else delete this.data.sessions[key];
+    this.save();
+  }
+
   // sess: { id, name, path? }
   setSessionNote(sess, text) {
     text = String(text || '');
@@ -449,7 +485,7 @@ class ThemeStore {
     cur.name = sess.name || cur.name;
     if (sess.path && (!sess.keepPath || !cur.path)) cur.path = String(sess.path);
     cur.note = text.trim() ? text : '';
-    if (cur.note.trim() || cur.star) this.data.sessions[key] = cur;
+    if (cur.note.trim() || cur.star || _hasSummary(cur.summary)) this.data.sessions[key] = cur;
     else delete this.data.sessions[key];
     this.save();
   }
