@@ -5161,6 +5161,40 @@
   });
   document.addEventListener('scroll', hideSessNoteHover, true);
   document.addEventListener('contextmenu', hideSessNoteHover, true);
+
+  // Smooth 5-second auto-hide for the sidebar bottom dock (.side-foot)
+  let sideFootTimer = null;
+  let sideFootHidden = false;
+  function showSideFoot() {
+    const sf = document.querySelector('aside.side .side-foot');
+    sideFootHidden = false;
+    if (sf) sf.classList.remove('autohide');
+    clearTimeout(sideFootTimer);
+    sideFootTimer = setTimeout(() => {
+      const el = document.querySelector('aside.side .side-foot');
+      if (!el || S.toolsOpen || el.matches(':hover')) return;
+      sideFootHidden = true;
+      el.classList.add('autohide');
+    }, 5000);
+  }
+  document.addEventListener('mousemove', (e) => {
+    const side = document.querySelector('aside.side');
+    if (!side) return;
+    const r = side.getBoundingClientRect();
+    const inSide = e.clientX >= r.left && e.clientX <= r.right;
+    const nearBottom = inSide && e.clientY >= r.bottom - 52 && e.clientY <= r.bottom + 8;
+    if (nearBottom) showSideFoot();
+  });
+  // Keep auto-hide state consistent across re-renders
+  const _sideFootMo = new MutationObserver(() => {
+    const sf = document.querySelector('aside.side .side-foot');
+    if (sf && sideFootHidden && !S.toolsOpen) sf.classList.add('autohide');
+  });
+  setTimeout(() => {
+    const root = document.getElementById('app') || document.body;
+    _sideFootMo.observe(root, { childList: true, subtree: true });
+    showSideFoot();
+  }, 400);
   document.addEventListener('mousedown', (e) => {
     const fb = e.target && e.target.closest && e.target.closest('[data-action="sum-fmt"]');
     if (fb) e.preventDefault();
