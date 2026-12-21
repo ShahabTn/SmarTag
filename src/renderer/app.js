@@ -8453,7 +8453,6 @@
             <span class="ss-save" id="sumSaveInd">${S.sumDraft[s.id] ? 'Saving…' : (has ? '✓ Saved' : '')}</span>
             <button class="btn small" data-action="sum-draft" title="Build first draft from tags, stars & takeaways">✦ Draft</button>
             <button class="btn small ${editing ? 'primary' : ''}" data-action="sum-edit-toggle">${editing ? '✓ Done' : '✎ Edit'}</button>
-            <button class="btn small" data-action="sum-print" ${has ? '' : 'disabled'}>Print / PDF</button>
           </div>
         </div>
         ${section('main', 'Main idea', '')}
