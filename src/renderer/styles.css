@@ -2078,15 +2078,16 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 
 .ss-paper {
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
-  padding: 20px 26px; min-width: 0;
+  padding: 20px 24px; min-width: 0; overflow: hidden;
 }
 .ss-paper-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap;
   padding-bottom: 13px; border-bottom: 1px solid var(--border);
 }
+.ss-ph-l { min-width: 0; flex: 1 1 180px; }
 .ss-ph-l h2 { margin: 0 0 5px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
 .ss-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--text-muted); }
-.ss-ph-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ss-ph-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
 
 .ss-sec { padding: 14px 0; border-bottom: 1px solid var(--border); }
 .ss-sec:last-child { border-bottom: 0; padding-bottom: 2px; }

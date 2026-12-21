@@ -8308,10 +8308,10 @@
     if (takes.length) setupLines.push(...takes.slice(0, 12));
     const pracLines = asked.map((f) => `☐ ${f.name}${f.take ? ' — ' + f.take : ''}`);
     return {
-      main: (s.note || '').trim() || `Summary of ${s.name}. Key concepts: ${topTags.slice(0, 4).join(', ') || 'add main idea here'}.`,
+      main: (s.note || '').trim(),
       setups: setupLines.join('\n'),
-      rules: '• Entry:\n• Invalidation:\n• Avoid:',
-      practice: pracLines.length ? pracLines.join('\n') : '☐ Backtest examples from this session.\n☐ Review key starred charts.',
+      rules: '',
+      practice: pracLines.join('\n'),
       pins: starred.slice(0, 6).map((f) => f.id),
       updatedAt: new Date().toISOString(),
     };
