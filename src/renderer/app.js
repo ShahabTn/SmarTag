@@ -1929,7 +1929,7 @@
       clearTimeout(ocrRenderT);
       const later = () => {
         const t = document.activeElement;
-        if (S.mouseDown || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) ocrRenderT = setTimeout(later, 500);
+        if (S.mouseDown || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) ocrRenderT = setTimeout(later, 500);
         else render();
       };
       ocrRenderT = setTimeout(later, 1500);
@@ -5587,7 +5587,7 @@
       return render();
     }
     const t = e.target;
-    const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+    const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
     if (S.sessNote && e.key === 'Escape') {
       e.preventDefault();
       lockNotes();
@@ -6070,7 +6070,7 @@
       const player = S.viewer && document.querySelector('#vidslot #player');
       if (!player || e.metaKey || e.ctrlKey || e.altKey) return;
       const tg = e.target;
-      if (tg && (/^(TEXTAREA|SELECT)$/.test(tg.tagName) || (tg.tagName === 'INPUT' && tg.type !== 'range'))) return;
+      if (tg && (/^(TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable || (tg.tagName === 'INPUT' && tg.type !== 'range'))) return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         e.stopImmediatePropagation();
