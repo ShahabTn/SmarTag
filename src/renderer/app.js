@@ -5204,13 +5204,11 @@
   }
   let footMouse = null;
   function footZone(x, y) {
-    const side = document.querySelector('aside.side');
-    if (!side) return false;
-    const r = side.getBoundingClientRect();
-    const bottom = Math.min(r.bottom, window.innerHeight);
-    const h = Math.max(1, bottom - Math.max(r.top, 0));
-    // the whole lower part of the left column (at least 140px, or the lower 40%)
-    return x >= r.left && x <= r.right + 24 && y >= bottom - Math.max(140, h * 0.4) && y <= window.innerHeight + 4;
+    // exactly around the bar itself (its real position on screen), 40px margin
+    const sf = document.querySelector('aside.side .side-foot');
+    if (!sf) return false;
+    const r = sf.getBoundingClientRect();
+    return x >= r.left - 40 && x <= r.right + 40 && y >= r.top - 40 && y <= r.bottom + 40;
   }
   function showSideFoot() {
     const sf = document.querySelector('aside.side .side-foot');
@@ -5234,10 +5232,6 @@
   // capture phase so nothing in the page can swallow the event
   document.addEventListener('mousemove', footPointer, true);
   document.addEventListener('pointermove', footPointer, true);
-  document.addEventListener('mousedown', (e) => {
-    const side = document.querySelector('aside.side');
-    if (side && e.target && side.contains(e.target)) showSideFoot();
-  }, true);
   // Keep auto-hide state consistent across re-renders
   const _sideFootMo = new MutationObserver(() => {
     const sf = document.querySelector('aside.side .side-foot');
