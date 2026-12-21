@@ -22,6 +22,7 @@ function _hasSummary(sum) {
     String(sum.setups || '').trim() ||
     String(sum.rules || '').trim() ||
     String(sum.practice || '').trim() ||
+    (Array.isArray(sum.cards) && sum.cards.length > 0) ||
     (Array.isArray(sum.pins) && sum.pins.length > 0) ||
     (sum.videoId !== undefined && sum.videoId !== null && Number.isFinite(Number(sum.videoId)))
   );
@@ -467,6 +468,15 @@ class ThemeStore {
       rules: String(summary.rules || ''),
       practice: String(summary.practice || ''),
       pins: Array.isArray(summary.pins) ? summary.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
+      // "Summary 2": one card per setup, each with its own pinned pictures
+      cards: Array.isArray(summary.cards)
+        ? summary.cards.slice(0, 40).map((c) => ({
+            id: String((c && c.id) || '').slice(0, 24) || Math.random().toString(36).slice(2, 10),
+            title: String((c && c.title) || '').slice(0, 160),
+            text: String((c && c.text) || '').slice(0, 20000),
+            pins: Array.isArray(c && c.pins) ? c.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
+          }))
+        : [],
       videoId: (summary.videoId !== undefined && summary.videoId !== null && summary.videoId !== '' && Number.isFinite(Number(summary.videoId))) ? Number(summary.videoId) : null,
       updatedAt: summary.updatedAt || new Date().toISOString(),
     } : null;

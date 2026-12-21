@@ -2264,3 +2264,18 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .mleg i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
 .mleg i.m-vid { background: transparent; border: 1px solid var(--line2); box-shadow: inset 3px 0 0 #5b8def; width: 12px; vertical-align: -3px; }
 .mleg-v { margin-left: 12px; } .mleg-n { margin-left: 10px; color: var(--accent); }
+
+/* Study sheet, Summary 2: one card per setup */
+.sc-card { background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.sc-card.sc-legacy { border-style: dashed; opacity: .85; }
+.sc-pins { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.sc-th { position: relative; width: 92px; height: 58px; border-radius: 6px; overflow: hidden; background: #0b0c0e; border: 1px solid var(--line2); flex: none; }
+.sc-th img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; display: block; }
+.sc-unpin { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; font-size: 12px; line-height: 18px; padding: 0; cursor: pointer; }
+.sc-add-pin { width: 92px; height: 58px; border-radius: 6px; border: 1px dashed var(--line2); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.sc-add-pin:hover { border-color: var(--accent); color: var(--text); }
+.sc-edit-h { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.sc-title { flex: 1; min-width: 0; height: 30px; font-size: 13px; font-weight: 600; padding: 0 10px; }
+.sc-title-r { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.sc-del { position: static; width: 24px; height: 24px; flex: none; }
+.sc-text { width: 100%; box-sizing: border-box; min-height: 64px; font-size: 12px; line-height: 1.6; resize: vertical; }

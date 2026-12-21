@@ -1232,21 +1232,21 @@
           .join('');
         if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
       }
-    } else if (S.view === 'session' && curSess && !isVideoOnly && S.sessTab === 'summary') {
+    } else if (S.view === 'session' && curSess && !isVideoOnly && (S.sessTab === 'summary' || S.sessTab === 'summary2')) {
       const hasSum = sessHasSummary(curSess);
-      const sumSwitch = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide on" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary</button></span>`;
+      const sumSwitch = `${sumSwitchHtml(S.sessTab)}`;
       subPre = `${sumSwitch}<span class="sep">|</span>` + subPre;
-      body = renderStudySheet(curSess);
+      body = renderStudySheet(curSess, S.sessTab === 'summary2');
     } else if (!groups.length || !total) {
       if (S.view === 'session' && curSess && !isVideoOnly) {
         const hasSum = sessHasSummary(curSess);
-        subPre = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide on" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary</button></span><span class="sep">|</span>` + subPre;
+        subPre = `${sumSwitchHtml('grid')}<span class="sep">|</span>` + subPre;
       }
       body = `<div class="empty">${S.view === 'session' ? (S.snap.sessions.length ? 'Nothing in this session.' : 'No sessions found in this folder.<br><br><button class="btn primary" data-action="change-folder">Change folder</button>') : 'Nothing here yet.'}</div>`;
     } else {
       if (S.view === 'session' && curSess && !isVideoOnly) {
         const hasSum = sessHasSummary(curSess);
-        subPre = `<span class="seg sum-switch" role="group" aria-label="Folder view"><button class="seg-b wide on" data-action="sess-tab" data-tab="grid" title="Picture grid">▦ Grid</button><button class="seg-b wide" data-action="sess-tab" data-tab="summary" title="Study Sheet summary">≡ Summary</button></span><span class="sep">|</span>` + subPre;
+        subPre = `${sumSwitchHtml('grid')}<span class="sep">|</span>` + subPre;
       }
       body = shown
         .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="gh-open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
@@ -5361,6 +5361,8 @@
       if (box) box.innerHTML = sumVidListHtml(S.sumVidQ, session(S.sid));
     } else if (t.classList && (t.classList.contains('sum-ta') || t.classList.contains('sum-ed'))) {
       onSumFieldInput(t);
+    } else if (t.classList && (t.classList.contains('sc-title') || t.classList.contains('sc-text'))) {
+      onCardInput(t);
     } else if (t.id === 'dtFind') {
       S.tabFind = t.value;
       const box = document.getElementById('dtTags');
@@ -6363,7 +6365,8 @@
         return openView('session', { sid: id });
       case 'sess-tab':
         flushSumSave();
-        S.sessTab = el.dataset.tab === 'summary' ? 'summary' : 'grid';
+        S.sessTab = el.dataset.tab === 'summary' || el.dataset.tab === 'summary2' ? el.dataset.tab : 'grid';
+        S.scPin = null;
         S.sumPinOpen = false;
         if (S.sessTab === 'grid') S.sumEdit = false;
         return render();
@@ -6381,6 +6384,40 @@
         toast('Draft created from tags, stars & takeaways');
         return render();
       }
+      case 'sc-add': {
+        const sid = S.sid;
+        const cid = Math.random().toString(36).slice(2, 10);
+        await changeCards(sid, (cards) => cards.push({ id: cid, title: '', text: '', pins: [] }), true);
+        render();
+        const t = document.querySelector(`.sc-title[data-cid="${cid}"]`);
+        if (t) t.focus();
+        return;
+      }
+      case 'sc-del':
+        await changeCards(S.sid, (cards) => {
+          const i = cards.findIndex((c) => String(c.id) === String(el.dataset.cid));
+          if (i >= 0) cards.splice(i, 1);
+        }, true);
+        return render();
+      case 'sc-pin-open':
+        S.scPin = el.dataset.cid;
+        return render();
+      case 'sc-pin-close':
+        S.scPin = null;
+        return render();
+      case 'sc-pin-bg':
+        if (e.target !== el) return;
+        S.scPin = null;
+        return render();
+      case 'sc-pin-toggle':
+        await changeCards(S.sid, (cards) => {
+          const c = cards.find((x) => String(x.id) === String(el.dataset.cid));
+          if (!c) return;
+          const i = c.pins.indexOf(id);
+          if (i >= 0) c.pins.splice(i, 1);
+          else c.pins.push(id);
+        }, true);
+        return render();
       case 'sum-pin-open':
         S.sumPinOpen = !S.sumPinOpen;
         if (S.sumPinOpen) S.sumVidOpen = false;
@@ -8266,15 +8303,19 @@
 
   // ----- Study Sheet summary per session -----
   function sessSummaryObj(s) {
-    if (!s) return { main: '', setups: '', rules: '', practice: '', pins: [], videoId: null, updatedAt: '' };
+    if (!s) return { main: '', setups: '', rules: '', practice: '', pins: [], cards: [], videoId: null, updatedAt: '' };
     if (S.sumDraft[s.id]) return S.sumDraft[s.id];
     const x = s.summary && typeof s.summary === 'object' ? s.summary : null;
-    return x ? { main: x.main || '', setups: x.setups || '', rules: x.rules || '', practice: x.practice || '', pins: Array.isArray(x.pins) ? x.pins.map(Number) : [], videoId: (x.videoId !== undefined && x.videoId !== null && Number.isFinite(Number(x.videoId))) ? Number(x.videoId) : null, updatedAt: x.updatedAt || '' }
-      : { main: '', setups: '', rules: '', practice: '', pins: [], videoId: null, updatedAt: '' };
+    return x ? { main: x.main || '', setups: x.setups || '', rules: x.rules || '', practice: x.practice || '', pins: Array.isArray(x.pins) ? x.pins.map(Number) : [], cards: Array.isArray(x.cards) ? x.cards.map((c) => ({ id: String(c.id), title: c.title || '', text: c.text || '', pins: Array.isArray(c.pins) ? c.pins.map(Number) : [] })) : [], videoId: (x.videoId !== undefined && x.videoId !== null && Number.isFinite(Number(x.videoId))) ? Number(x.videoId) : null, updatedAt: x.updatedAt || '' }
+      : { main: '', setups: '', rules: '', practice: '', pins: [], cards: [], videoId: null, updatedAt: '' };
+  }
+  function sumSwitchHtml(active) {
+    const b = (tab, label, title) => `<button class="seg-b wide ${active === tab ? 'on' : ''}" data-action="sess-tab" data-tab="${tab}" title="${title}">${label}</button>`;
+    return `<span class="seg sum-switch" role="group" aria-label="Folder view">${b('grid', '▦ Grid', 'Picture grid')}${b('summary', '≡ Summary', 'Study Sheet summary')}${b('summary2', '≡ Summary 2', 'Study Sheet with one card per setup')}</span>`;
   }
   function sessHasSummary(s) {
     const x = sessSummaryObj(s);
-    return !!(x.main.trim() || x.setups.trim() || x.rules.trim() || x.practice.trim() || (x.pins && x.pins.length) || (x.videoId !== null && x.videoId !== undefined));
+    return !!(x.main.trim() || x.setups.trim() || x.rules.trim() || x.practice.trim() || (x.cards && x.cards.length) || (x.pins && x.pins.length) || (x.videoId !== null && x.videoId !== undefined));
   }
   function allLibraryVideos() {
     const out = [];
@@ -8329,6 +8370,31 @@
     const tpl = document.createElement('template');
     tpl.innerHTML = str.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n');
     return (tpl.content.textContent || '').replace(/\n{3,}/g, '\n\n');
+  }
+  // Summary 2 cards: change the cards of a session's summary (kept like the other fields: saved a moment after typing)
+  function changeCards(sid, fn, now) {
+    const s = session(sid);
+    if (!s) return;
+    const cur = Object.assign({}, sessSummaryObj(s));
+    cur.cards = (cur.cards || []).map((c) => Object.assign({}, c, { pins: (c.pins || []).slice() }));
+    fn(cur.cards);
+    cur.updatedAt = new Date().toISOString();
+    S.sumDraft[sid] = cur;
+    clearTimeout(sumTimers[sid]);
+    if (now) return saveSumNow(sid);
+    const ind = document.getElementById('sumSaveInd');
+    if (ind) ind.textContent = 'Saving…';
+    sumTimers[sid] = setTimeout(() => saveSumNow(sid), 600);
+  }
+  function onCardInput(el) {
+    const sid = Number(el.dataset.sid);
+    const cid = el.dataset.cid;
+    const isTitle = el.classList.contains('sc-title');
+    changeCards(sid, (cards) => {
+      const c = cards.find((x) => String(x.id) === String(cid));
+      if (c) c[isTitle ? 'title' : 'text'] = el.value;
+    });
+    if (!isTitle) el.rows = noteRows(el.value, 3, 12);
   }
   function onSumFieldInput(el) {
     const sid = Number(el.dataset.sid);
@@ -8423,7 +8489,7 @@
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(s.name)} — Summary</title><style>body{font-family:-apple-system,system-ui,sans-serif;padding:36px 44px;color:#18181b;line-height:1.55;max-width:780px;margin:0 auto}h1{font-size:22px;margin:0 0 4px}p.m{color:#666;font-size:12px;margin:0 0 22px}h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#9a6b1f;border-bottom:1px solid #e5e7eb;padding-bottom:4px;margin:20px 0 8px}.sum-h2{font-weight:700;font-size:14px;margin-top:8px}.sum-line{margin:2px 0}@media print{body{padding:10px}}</style></head><body><h1>${esc(s.name)} — Study Sheet</h1><p class="m">SmarTag Session Summary${sum.updatedAt ? ' · Updated ' + esc(new Date(sum.updatedAt).toLocaleDateString()) : ''}</p>${sec('Main idea', sum.main)}${sec('Setups discussed', sum.setups)}${sec('Entry & invalidation', sum.rules)}${sec('Practice & open questions', sum.practice)}<script>setTimeout(()=>window.print(),150)<\/script></body></html>`);
     w.document.close();
   }
-  function renderStudySheet(s) {
+  function renderStudySheet(s, v2) {
     const sum = sessSummaryObj(s);
     const has = sessHasSummary(s);
     const editing = !!S.sumEdit;
@@ -8481,6 +8547,27 @@
       : `<div class="ss-body">${formatSumText(sum.practice || '')}</div>`;
     const addChkRow = `<div class="ss-add-chk"><input id="sumNewChk" placeholder="Add a practice task or open question…"><button class="btn small" data-action="sum-chk-add">+ Add</button></div>`;
 
+    // Summary 2: one card per setup, each with its own pinned pictures
+    const cardsArr = sum.cards || [];
+    const legacySetups = sumFieldPlainText(sum.setups || '').trim();
+    const cardHtml = (c) => {
+      const pcs = (c.pins || []).map((pid) => picMap.get(Number(pid))).filter(Boolean);
+      const thumbs = pcs.map((f) => `<span class="sc-th"><img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}" data-action="view" data-id="${f.id}" title="${esc(f.name)}">${editing ? `<button class="sc-unpin" data-action="sc-pin-toggle" data-cid="${esc(c.id)}" data-id="${f.id}" title="Unpin" aria-label="Unpin">×</button>` : ''}</span>`).join('');
+      const pinBtn = editing ? `<button class="sc-add-pin" data-action="sc-pin-open" data-cid="${esc(c.id)}">+ pin</button>` : '';
+      return `<div class="sc-card">
+        ${thumbs || pinBtn ? `<div class="sc-pins">${thumbs}${pinBtn}</div>` : ''}
+        ${editing
+          ? `<div class="sc-edit-h"><input class="sc-title" data-sid="${s.id}" data-cid="${esc(c.id)}" value="${esc(c.title)}" placeholder="Setup name, for example OTE entry" dir="auto" autocomplete="off"><button class="ss-unpin sc-del" data-action="sc-del" data-cid="${esc(c.id)}" title="Delete this setup" aria-label="Delete this setup">×</button></div>
+             <textarea class="sc-text" data-sid="${s.id}" data-cid="${esc(c.id)}" rows="${noteRows(c.text, 3, 12)}" placeholder="How it works, entry, stop, what the teacher said…" dir="auto">${esc(c.text)}</textarea>`
+          : `${c.title ? `<div class="sc-title-r" dir="auto">${esc(c.title)}</div>` : ''}${c.text.trim() ? `<div class="ss-body">${formatSumText(c.text)}</div>` : ''}`}
+      </div>`;
+    };
+    const legacyCard = legacySetups ? `<div class="sc-card sc-legacy"><div class="sc-title-r">Setups text from Summary</div><div class="ss-body">${formatSumText(sum.setups || '')}</div></div>` : '';
+    const setupsCardsHtml = (cardsArr.length || legacySetups || editing)
+      ? `<section class="ss-sec"><div class="ss-sec-h"><span>Setups discussed</span><span class="ss-sec-sub">one card per setup</span></div>
+          ${legacyCard}${cardsArr.map(cardHtml).join('')}
+          ${editing ? '<button class="btn small" data-action="sc-add">+ Add a setup</button>' : ''}</section>`
+      : '';
     const sheetInner = `<div class="ss-paper-head">
           <div class="ss-ph-l">
             <h2>${esc(s.name)}</h2>
@@ -8502,7 +8589,7 @@
           </div>
         </div>
         ${section('main', 'Main idea', '')}
-        ${section('setups', 'Setups discussed', '')}
+        ${v2 ? setupsCardsHtml : section('setups', 'Setups discussed', '')}
         ${section('rules', 'Entry & invalidation', '')}
         ${section('practice', 'Practice & open questions', '', editing ? addChkRow : practiceReadHtml)}`;
 
@@ -8531,6 +8618,21 @@
         </div>`
       : '';
 
+    const scCard = S.scPin ? cardsArr.find((c) => String(c.id) === String(S.scPin)) : null;
+    const scPicker = scCard
+      ? `<div class="ss-pin-modal" data-action="sc-pin-bg">
+          <div class="ss-pin-box">
+            <div class="ss-pin-head"><b>Pin charts to ${esc(scCard.title || 'this setup')}</b><button class="btn small" data-action="sc-pin-close">Done</button></div>
+            <div class="ss-pin-grid">${pics.map((f) => {
+              const on = (scCard.pins || []).includes(f.id);
+              return `<button class="ss-pp ${on ? 'on' : ''}" data-action="sc-pin-toggle" data-cid="${esc(scCard.id)}" data-id="${f.id}">
+                <img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}">
+                <span>${f.star ? '★ ' : ''}${esc(f.name)}</span>
+              </button>`;
+            }).join('')}</div>
+          </div>
+        </div>`
+      : '';
     return `<div class="ss-wrap">
       <div class="ss-grid">
         <article class="ss-paper">${sheetInner}</article>
@@ -8557,6 +8659,7 @@
       </div>
       ${pinPicker}
       ${vidPicker}
+      ${scPicker}
     </div>`;
   }
 
