@@ -7929,6 +7929,12 @@
     box.addEventListener('pointerup', up);
   });
   document.addEventListener('dblclick', (e) => {
+    // double click on the video leaves full screen
+    if (document.fullscreenElement && e.target.closest && e.target.closest('#vidslot') && !e.target.closest('.vbar, button, input, a')) {
+      clearTimeout(playTap);
+      document.exitFullscreen().catch(() => {});
+      return;
+    }
     const box = e.target.closest && e.target.closest('#zoombox');
     if (!box || box.classList.contains('vidbox')) return;
     clearTimeout(playTap);
