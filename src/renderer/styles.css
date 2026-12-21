@@ -2234,3 +2234,16 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 @media (max-width: 1100px) { .stiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .stiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .stiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Your themes page: narrower right-hand panel */
+.mg { grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; }
+.mg-side { gap: 10px; }
+.mg-side .panel { padding: 12px 14px; }
+.mg-side .field { font-size: 13px; gap: 5px; }
+.mg-side .field input { height: 32px; font-size: 12px; padding: 0 10px; }
+.mg-side .row { gap: 6px; }
+.mg-side .sw { width: 20px; height: 20px; border-width: 2px; }
+.mg-side .row .hint { font-size: 12px; }
+.mg-side .btn { font-size: 12px; padding: 5px 12px; }
+.mg-side .pal-ed summary { font-size: 12px; }
+@media (max-width: 1100px) { .mg { grid-template-columns: minmax(0, 1fr); } }
