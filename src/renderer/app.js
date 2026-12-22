@@ -1669,7 +1669,7 @@
             const d = sessionDate(s.name);
             const vids = n > 0 && s.videos === n; // a folder of videos reads differently from a folder of pictures
             const noteLine = s.note ? s.note.split('\n').find((l) => l.trim()) || '' : '';
-            return `<button class="stile ${vids ? 'st-vid' : ''} ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}"${vids ? ` style="--c:${sessColor(s)}"` : ''} title="${esc(s.name + (d ? ' · ' + d : '') + (noteLine && !sessNoteHoverOn() ? '\n✎ ' + noteLine : ''))}">
+            return `<button class="stile ${vids ? 'st-vid vb-' + vidBoxStyle() : ''} ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}"${vids ? ` style="--c:${sessColor(s)}"` : ''} title="${esc(s.name + (d ? ' · ' + d : '') + (noteLine && !sessNoteHoverOn() ? '\n✎ ' + noteLine : ''))}">
               <span class="st-name">${esc(s.name)}${noteLine ? ' <span class="st-pen" aria-hidden="true">✎</span>' : ''}</span>
               <span class="st-meta">${vids ? `<span class="st-vi">${ICON_VID}</span> ` : ''}${s.videos && s.videos === n ? plural(n, 'video') : plural(n, 'item')} · ${k} tagged${s.stars ? ` · <b class="st-star">${s.stars} imp</b>` : ''}</span>
               <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
@@ -2108,6 +2108,15 @@
     return `<button class="keys-toggle ${on ? 'on' : ''}" data-action="toggle-keys" aria-pressed="${on}" title="${on ? 'Number keys tag the selected pictures. Click to turn off.' : 'Number keys are off. Click to turn on.'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Keys <b>${on ? 'ON' : 'OFF'}</b></button>`;
   }
 
+
+  // how the video folder boxes on the start page show their colour: a thin arc, or a soft fade
+  function vidBoxStyle() {
+    try {
+      return localStorage.getItem('vidBox') === 'fade' ? 'fade' : 'arc';
+    } catch (e) {
+      return 'arc';
+    }
+  }
 
   // ---- side tab (test branch): opens when a picture is selected --------------------------------
   function sideTabStyle() {
@@ -2963,6 +2972,13 @@
             <span>Click a picture to open details; grey area opens large view.</span>
           </div>
           <div class="opt-seg" role="group" aria-label="Side tab">${[['docked', 'Docked'], ['float', 'Floating'], ['off', 'Off']].map(([v, l]) => `<button class="${sideTabStyle() === v ? 'on' : ''}" data-action="dtab-style" data-v="${v}" aria-pressed="${sideTabStyle() === v}">${l}</button>`).join('')}</div>
+        </div>
+        <div class="opt-row">
+          <div class="opt-info">
+            <b>Video boxes</b>
+            <span>How the folder colour shows on the video boxes of the start page.</span>
+          </div>
+          <div class="opt-seg" role="group" aria-label="Video boxes">${[['arc', 'Thin arc'], ['fade', 'Colour fade']].map(([v, l]) => `<button class="${vidBoxStyle() === v ? 'on' : ''}" data-action="vidbox-style" data-v="${v}" aria-pressed="${vidBoxStyle() === v}">${l}</button>`).join('')}</div>
         </div>
         <div class="opt-row">
           <div class="opt-info">
@@ -7388,6 +7404,10 @@
         S.tabOpen = false;
         S.sel.clear();
         return updateSelection();
+      case 'vidbox-style': {
+        try { localStorage.setItem('vidBox', el.dataset.v); } catch (err) { /* ignore */ }
+        return render();
+      }
       case 'dtab-style': {
         try { localStorage.setItem('sideTab', el.dataset.v); } catch (err) { /* ignore */ }
         S.tabOpen = el.dataset.v !== 'off' && S.sel.size > 0;
