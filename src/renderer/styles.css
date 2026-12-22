@@ -2352,3 +2352,9 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .ss-free:empty::before { content: attr(data-ph); color: var(--muted); }
 .ss-free-r { font-size: 14px; line-height: 1.7; }
 .sum-ed.ss-free { border: 0; background: transparent; box-shadow: none; border-radius: 0; }
+
+/* one size for everything in the top bar except the title */
+.top-ribbon .sub, .top-ribbon .sub *, .top-ribbon .seg-b, .top-ribbon .topics-tog, .top-ribbon .topics-tog *,
+.top-ribbon .btn, .top-ribbon .btn *, .top-ribbon .keys-toggle, .top-ribbon .keys-toggle *,
+.top-ribbon .chip-btn, .top-ribbon .chip-btn *, .top-ribbon .seg-b * { font-size: 12px !important; }
+.top-ribbon .btn, .top-ribbon .keys-toggle, .top-ribbon .seg-b { font-weight: 600; }
