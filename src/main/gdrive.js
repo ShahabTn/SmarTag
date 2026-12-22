@@ -157,7 +157,7 @@ class GDrive {
     const res = await this._send(this.tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form).toString() });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const e = new Error(j.error === 'invalid_grant' ? 'Google sign-in expired — please sign in again (Settings → Backup check).' : 'Google refused the sign-in (' + (j.error_description || j.error || res.status) + ').');
+      const e = new Error(j.error === 'invalid_grant' ? 'Google sign-in expired — please sign in again (Settings → Accounts).' : 'Google refused the sign-in (' + (j.error_description || j.error || res.status) + ').');
       e.code = j.error;
       throw e;
     }
@@ -320,41 +320,14 @@ class GDrive {
     return out;
   }
 
-  // Folders with exactly this name anywhere in Google Drive, with the name of the folder they are in.
-  async findFolders(name) {
-    const safe = String(name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    const j = await this.get('/drive/v3/files', {
-      q: `name = '${safe}' and mimeType = '${FOLDER}' and trashed = false`,
-      fields: 'files(id, name, parents)',
-      pageSize: 20,
-      supportsAllDrives: true,
-      includeItemsFromAllDrives: true,
-    });
-    const out = [];
-    for (const f of j.files || []) {
-      let parent = '';
-      const pid = f.parents && f.parents[0];
-      if (pid) {
-        try {
-          const pj = await this.get('/drive/v3/files/' + encodeURIComponent(pid), { fields: 'name', supportsAllDrives: true });
-          parent = pj.name || '';
-        } catch (e) {
-          parent = '';
-        }
-      }
-      out.push({ id: f.id, name: f.name, parent });
-    }
-    return out;
-  }
-
   // "My Drive / A / B" -> Google folder ID of B
   async resolvePath(gPath) {
     const parts = String(gPath).split(' / ');
-    if (parts[0] !== 'My Drive') throw new Error(`Please remove this pair and add it again (folder “${gPath}”).`);
+    if (parts[0] !== 'My Drive') throw new Error(`Please take the folder “${gPath}” out and add it again.`);
     let cur = 'root';
     for (const name of parts.slice(1)) {
       const next = (await this.listChildren(cur, { onlyDirs: true })).find((d) => d.name === name);
-      if (!next) throw new Error(`The Google Drive folder “${gPath}” was not found. Remove the pair and add it again.`);
+      if (!next) throw new Error(`The Google Drive folder “${gPath}” was not found. Take it out and add it again.`);
       cur = next.gid;
     }
     return cur;
@@ -461,20 +434,6 @@ class GDrive {
     })().finally(() => this.inflight.delete(key));
     this.inflight.set(key, p);
     return p;
-  }
-
-  // every file below a folder, with its path relative to that folder
-  async walk(folderId, onProgress = () => {}, prefix = '', acc = { files: [], dirs: [] }) {
-    const kids = await this.listChildren(folderId);
-    for (const k of kids) {
-      const p = prefix ? prefix + '/' + k.name : k.name;
-      if (k.isDir) {
-        acc.dirs.push(p);
-        onProgress(p);
-        await this.walk(k.id, onProgress, p, acc);
-      } else acc.files.push({ path: p, size: k.size, mime: k.mime });
-    }
-    return acc;
   }
 }
 

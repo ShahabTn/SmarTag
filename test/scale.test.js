@@ -1,5 +1,5 @@
 // node test/scale.test.js — a much bigger library than today's (≈12,500 files in 201 sessions, one
-// session with 2,500 pictures): reading kDrive, tagging, notes, saving, sync, JSON, exports, backup check.
+// session with 2,500 pictures): reading kDrive, tagging, notes, saving, sync, JSON, exports.
 // Fails if anything breaks or gets too slow, so every future version is checked against it.
 const assert = require('assert');
 const os = require('os');
@@ -12,7 +12,6 @@ const { ThemeStore } = require('../src/main/themes');
 const { RemoteSync } = require('../src/main/sync');
 const report = require('../src/main/report');
 const docs = require('../src/main/docs');
-const compare = require('../src/main/compare');
 
 const SESSIONS = 200;
 const PER = 50;
@@ -121,12 +120,6 @@ async function timed(label, limitMs, fn) {
   await timed('PDF page (HTML) export', 5000, () => report.toHtml(rows, {}));
   const docx = await timed('Word export', 60000, () => docs.makeDocx(report.toSpec(rows, {})));
   assert.ok(docx.length > 10000, 'Word file made');
-
-  // 6) backup check with 12,500 files on each side
-  const kFiles = Object.values(lib.data.files).flat().map((f, i) => ({ path: 'S/' + f.name, size: 1000 + (i % 7) }));
-  const gFiles = kFiles.filter((_, i) => i % 97 !== 0).map((f, i) => (i % 501 === 0 ? Object.assign({}, f, { size: f.size + 1 }) : f));
-  const r = await timed('backup check (compare)', 3000, () => compare.compareTrees({ files: kFiles, dirs: [] }, { files: gFiles, dirs: [] }));
-  assert.strictEqual(r.missing.length, kFiles.filter((_, i) => i % 97 === 0).length, 'missing files found exactly');
 
   fake.server.close();
   for (const [l, ms, lim] of times) console.log('  ' + l.padEnd(42) + String(ms).padStart(8) + (typeof ms === 'number' ? ' ms' : '') + (lim ? '   (limit ' + lim + ')' : ''));

@@ -624,23 +624,8 @@ ol.how { margin: 0; padding-left: 20px; color: var(--c-c9cbd0); line-height: 1.7
   padding: 3px 4px 3px 10px; font-size: 12px; white-space: nowrap; }
 .undo-ask .btn.small { height: 24px; padding: 0 10px; }
 
-/* backup check */
-.pair { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--c-1a1b1e); }
-.pair-paths { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
-.pair-paths .arrow { color: var(--accent); }
-.chip.bad, .cchip.bad { background: var(--c-e5484d22); color: var(--c-ff8589); border: 1px solid var(--c-e5484d77); }
-.chip.warn, .cchip.warn { background: var(--c-f2a52b22); color: var(--c-f5c542); border: 1px solid var(--c-f2a52b77); }
-.chip.good, .cchip.good { background: var(--c-30a46c22); color: var(--c-5fd17a); border: 1px solid var(--c-30a46c77); }
-.cmp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.cchip { font-size: 14px; border-radius: 10px; padding: 8px 14px; border: 1px solid var(--line2); }
-.cchip b { font-size: 18px; margin-right: 4px; }
-.cmp-ok { background: var(--c-30a46c22); border: 1px solid var(--c-30a46c77); color: var(--c-5fd17a); border-radius: 10px; padding: 14px; font-weight: 600; }
-.cmp-h { margin: 8px 0 0; font-size: 15px; }
-.cmp-h.bad { color: var(--c-ff8589); } .cmp-h.warn { color: var(--c-f5c542); }
-.cmp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.cmp-table th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; padding: 6px 8px; border-bottom: 1px solid var(--line2); }
-.cmp-table td { padding: 5px 8px; border-bottom: 1px solid var(--line); word-break: break-all; }
-.cmp-table td:not(:first-child) { white-space: nowrap; color: var(--muted); word-break: normal; }
+.chip.warn { background: var(--c-f2a52b22); color: var(--c-f5c542); border: 1px solid var(--c-f2a52b77); }
+.chip.good { background: var(--c-30a46c22); color: var(--c-5fd17a); border: 1px solid var(--c-30a46c77); }
 .gpick { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 65; width: 620px; max-width: 92vw; background: var(--c-1f2023);
   border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.6); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 
@@ -668,17 +653,9 @@ ol.how { margin: 0; padding-left: 20px; color: var(--c-c9cbd0); line-height: 1.7
 .seg-b:disabled { opacity: .4; cursor: default; }
 .src-badge { align-self: flex-start; display: inline-block; font-style: normal; font-size: 12px; font-weight: 700; color: var(--c-131416); background: var(--c-e8b94a); border-radius: 6px; padding: 2px 8px; margin-top: 6px; }
 
-.found { font-size: 14px; }
 .side .sec-head { gap: 6px; }
 .side .link { white-space: nowrap; }
 .side .seg-b { width: 24px; }
-
-.cmp-running { display: flex; gap: 18px; align-items: flex-start; background: var(--card); border: 1px solid var(--accent); border-radius: 12px; padding: 22px; max-width: 900px; }
-.cr-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
-.cr-line { font-size: 14px; color: var(--accent); word-break: break-all; }
-.spinner { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 4px solid var(--c-3a3c41); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-.cmp-error { background: var(--c-e5484d22); border: 1px solid var(--c-e5484d); color: var(--c-ffb3b5); border-radius: 12px; padding: 16px; max-width: 900px; line-height: 1.5; }
 
 /* fold-away settings panels */
 .fold-head { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 0; text-align: left; color: var(--text); }

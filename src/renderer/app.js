@@ -37,10 +37,6 @@
     zoom: { s: 1, x: 0, y: 0 },
     google: null,
     gpick: null,
-    pairDraft: null,
-    cmp: null,
-    cmpBusy: null,
-    cmpProgress: '',
     pendingSeek: null,
     noteQ: '',
     sessNote: null, // { id, top, left }: the small note window opened by right-clicking a session
@@ -554,7 +550,7 @@
         : '';
       body = `
       <div class="panel">
-        <div class="field">${st.mode === 'pair' ? 'Step 1 of 2 — pick the <b>kDrive</b> folder to check (e.g. 02_Lectures (1-30))' : st.mode === 'add' ? 'Pick folders to add — e.g. your pictures folder and your videos folder' : 'Pick the folder that holds your session folders'}
+        <div class="field">${st.mode === 'add' ? 'Pick folders to add — e.g. your pictures folder and your videos folder' : 'Pick the folder that holds your session folders'}
           <span class="hint" style="font-weight:400">Example: <b>01_Pictures (1-30)</b> — each folder inside it (01_260103, 02_260105 …) becomes one session.</span>
         </div>
         <div class="crumbs">${crumbs}</div>
@@ -564,7 +560,7 @@
         ${st.mode === 'add' ? `<div class="hint">Tick the folders you want (you can open folders and tick in several places), then press <b>Add</b>.</div>` : ''}
         <div class="row">
           ${st.mode === 'add' && st.picked && Object.keys(st.picked).length ? `<button class="btn primary" data-action="add-picked">Add ${plural(Object.keys(st.picked).length, 'folder')}</button>` : ''}
-          <button class="btn ${st.mode === 'add' && st.picked && Object.keys(st.picked).length ? '' : 'primary'}" data-action="setup-save" ${st.loading || st.crumbs.length < 2 ? 'disabled' : ''}>${st.mode === 'pair' ? 'Next: Google Drive folder for' : st.mode === 'add' ? 'Add this one:' : 'Use'} “${esc(here ? here.name : '')}”</button>
+          <button class="btn ${st.mode === 'add' && st.picked && Object.keys(st.picked).length ? '' : 'primary'}" data-action="setup-save" ${st.loading || st.crumbs.length < 2 ? 'disabled' : ''}>${st.mode === 'add' ? 'Add this one:' : 'Use'} “${esc(here ? here.name : '')}”</button>
           ${st.changing ? `<button class="btn small" data-action="setup-cancel">${S.snap || (S.status && S.status.hasToken) ? '← Back to SmarTag' : 'Cancel'}</button>` : '<button class="btn small" data-action="setup-back">← Back</button>'}
         </div>
         ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
@@ -1114,10 +1110,6 @@
   function renderMain() {
     if (S.view === 'manage') return renderTop('Your themes', 'Saved on this Mac and in one file in kDrive (_SmarTag-themes.json). Pictures, comments and categories are never changed.', '') + `<div class="content" id="content">${renderManage()}</div>`;
     if (S.view === 'settings') return renderTop('Settings', '', '') + `<div class="content" id="content">${renderSettings()}</div>`;
-    if (S.view === 'compare') {
-      const pr = S.cmp && S.cmp.pair;
-      return renderTop('Backup check', pr ? `kDrive: ${pr.kPath}  ↔  Google Drive: ${pr.gPath}` + (S.cmp.result ? ' · ' + new Date(S.cmp.result.at).toLocaleString() : '') : '', '') + `<div class="content" id="content">${renderCompare()}</div>`;
-    }
     if (S.view === 'home') {
       S.visibleIds = [];
       return renderHome();
@@ -2630,7 +2622,6 @@
     const G = S.google || {};
     const onG = st.source === 'google';
     const groots = st.groots || [];
-    const pairsG = (G.pairs || []).filter((p) => !groots.some((r) => r.gid === p.gId));
     const sum = onG ? '<span class="chip warn">showing Google Drive copy</span>' : '<span class="chip none">kDrive</span>';
     if (!panelOpen('source')) return `<div class="panel fold">${foldHead('source', '☁ Google Drive copy (if kDrive is not available)', sum)}</div>`;
     return `
@@ -2646,58 +2637,7 @@
         ${groots.map((r) => `<div class="row"><span>📁 ${esc(r.path)}</span><button class="btn small" data-action="groot-remove" data-gid="${esc(r.gid)}">Remove</button></div>`).join('') || '<div class="hint">None yet.</div>'}
         <div class="row">
           <button class="btn" data-action="groot-add">+ Add Google Drive folder</button>
-          ${pairsG.length ? `<button class="btn" data-action="groot-from-pairs">Use my backup-pair folders (${pairsG.length})</button>` : ''}
         </div>` : '<div class="row"><span class="hint">Sign in to Google first.</span><button class="btn" data-action="set-stab" data-tab="accounts">Go to Accounts</button></div>'}
-    </div>`;
-  }
-
-  function renderBackupPanel() {
-    const G = S.google;
-    let body;
-    if (!G) body = '<div class="hint">Loading…</div>';
-    else if (!G.connected) {
-      body = `<div class="row"><span class="hint">Connect Google Drive first.</span><button class="btn primary" data-action="set-stab" data-tab="accounts">Go to Accounts</button></div>`;
-    } else {
-      const pairs = G.pairs
-        .map((p) => {
-          const c = p.last && p.last.counts;
-          const badge = !c ? '<span class="chip none">not checked yet</span>'
-            : c.missing ? `<span class="chip bad">${c.missing} missing in Google Drive</span>`
-            : c.sizeDiff ? `<span class="chip warn">${c.sizeDiff} different size</span>`
-            : '<span class="chip good">✓ complete</span>';
-          const busy = S.cmpBusy === p.id;
-          return `
-          <div class="pair">
-            <div class="pair-paths"><span title="${esc(p.kPath)}">kDrive: <b>${esc(p.kPath.split(' / ').pop())}</b></span><span class="arrow">↔</span><span title="${esc(p.gPath)}">Google: <b>${esc(p.gPath.split(' / ').pop())}</b></span></div>
-            <div class="row">${badge}${p.last ? `<span class="hint">${new Date(p.last.at).toLocaleString()}</span>` : ''}</div>
-            <div class="row">
-              <button class="btn small primary" data-action="cmp-run" data-pid="${p.id}" ${S.cmpBusy ? 'disabled' : ''}>${busy ? 'Checking…' : 'Compare now'}</button>
-              ${p.last ? `<button class="btn small" data-action="cmp-show" data-pid="${p.id}">Show result</button>` : ''}
-              <button class="btn small" data-action="pair-remove" data-pid="${p.id}" ${busy ? 'disabled' : ''}>Remove</button>
-              ${busy ? `<span class="hint" id="cmpProgress">${esc(S.cmpProgress)}</span>` : ''}
-            </div>
-          </div>`;
-        })
-        .join('');
-      body = `
-      <div class="hint">Signed in to Google as <b>${esc(G.email || '…')}</b></div>
-      ${pairs || '<div class="hint">No folder pairs yet.</div>'}
-      <div class="row"><button class="btn" data-action="pair-add">+ Add folder pair</button><span class="hint">e.g. kDrive “02_Lectures (1-30)” ↔ Google Drive “02_Lectures (1-30)”</span></div>`;
-    }
-    let sum = '';
-    if (G && G.pairs && G.pairs.length) {
-      const miss = G.pairs.reduce((a, p) => a + (p.last ? p.last.counts.missing : 0), 0);
-      const checked = G.pairs.filter((p) => p.last).length;
-      sum = !checked ? `<span class="chip none">${plural(G.pairs.length, 'pair')} · not checked yet</span>`
-        : miss ? `<span class="chip bad">${miss} missing in Google Drive</span>`
-        : '<span class="chip good">✓ complete</span>';
-    } else if (G && !G.connected) sum = '<span class="chip none">not set up</span>';
-    if (!panelOpen('backup')) return `<div class="panel fold">${foldHead('backup', '🛡 Backup check — kDrive ↔ Google Drive', sum)}</div>`;
-    return `
-    <div class="panel fold">
-      ${foldHead('backup', '🛡 Backup check — kDrive ↔ Google Drive', sum)}
-      <div class="hint">Finds pictures and videos that are in kDrive but <b>missing</b> (or a different size) in your Google Drive backup. Read-only on both sides: nothing is copied, changed or deleted.</div>
-      ${body}
     </div>`;
   }
 
@@ -2713,20 +2653,13 @@
     return `
     <div class="picker-back"></div>
     <div class="gpick" role="dialog" aria-label="Pick Google Drive folder">
-      ${g.mode === 'groot'
-        ? '<div class="field">Pick a <b>Google Drive</b> folder for your library</div><div class="hint">Use the copy of a kDrive library folder (same name), e.g. 02_Lectures (1-30).</div>'
-        : `<div class="field">Step 2 of 2 — pick the matching <b>Google Drive</b> folder</div><div class="hint">kDrive: ${esc(S.pairDraft ? S.pairDraft.kPath : '')}</div>`}
-      ${g.matches && g.matches.length && !g.browsing ? `
-        <div class="found">Found <b>“${esc(g.name)}”</b> in Google Drive${g.matches.length > 1 ? ` ${g.matches.length} times — pick the right one` : ''}:</div>
-        <div class="dirs">${g.matches.map((m) => `<button data-action="gp-match" data-gid="${esc(m.id)}" data-name="${esc(m.name)}" data-parent="${esc(m.parent)}">📁 ${esc(m.name)} <span class="hint">in ${esc(m.parent || 'My Drive')}</span></button>`).join('')}</div>
-        <div class="row"><button class="btn" data-action="gp-browse-instead">Choose another folder…</button><button class="btn" data-action="gp-cancel">Cancel</button></div>
-      </div>` : `
+      <div class="field">Pick a <b>Google Drive</b> folder for your library</div><div class="hint">Use the copy of a kDrive library folder (same name), e.g. 02_Lectures (1-30).</div>
       <div class="crumbs">${crumbs}</div>
       <div class="dirs">${dirs}</div>
       ${g.error ? `<div class="err">${esc(g.error)}</div>` : ''}
-      ${g.mode === 'groot' ? currentRoots('google') : ''}
+      ${currentRoots('google')}
       <div class="row"><button class="btn primary" data-action="gp-use" ${g.crumbs.length < 2 || g.loading ? 'disabled' : ''}>Use “${esc(here.name)}”</button><button class="btn" data-action="gp-cancel">Cancel</button></div>
-    </div>`}`;
+    </div>`;
   }
 
   // the folders this source already has, each with a way to take it out again.
@@ -2739,59 +2672,6 @@
       <div class="row" style="flex-wrap:wrap">${list
         .map((r) => `<span class="rchip">📁 ${esc(r.path || r.name || '')}<button class="wx" data-action="${kind === 'google' ? 'groot-remove' : 'root-remove'}" data-id="${r.id}" data-gid="${esc(r.gid || '')}" aria-label="Take this folder out" title="Take this folder out of SmarTag">×</button></span>`)
         .join('')}</div></div>`;
-  }
-
-  function renderCompare() {
-    const c = S.cmp;
-    if (S.cmpBusy) {
-      return `<div class="cmp-running">
-        <div class="spinner" aria-hidden="true"></div>
-        <div><div class="cr-title">Checking your backup…</div>
-        <div class="cr-line" id="cmpProgress">${esc(S.cmpProgress)}</div>
-        <div class="hint" id="cmpCount">${S.cmpFolders ? S.cmpFolders + ' folders read' : ''}</div>
-        <div class="hint" style="margin-top:6px">SmarTag reads every folder in kDrive, then every folder in Google Drive. A big folder with many videos can take a few minutes. You can keep using the app.</div></div>
-      </div>`;
-    }
-    if (c && c.error) {
-      return `<div class="cmp-error"><b>The check could not finish.</b><br>${esc(c.error)}</div>
-        <div class="row"><button class="btn primary" data-action="cmp-run" data-pid="${c.pair ? c.pair.id : ''}">Try again</button><button class="btn" data-action="open-settings">Back to Settings</button></div>`;
-    }
-    if (!c || !c.result) return '<div class="empty">No result yet.</div>';
-    const r = c.result;
-    const n = r.counts;
-    const MAX = 3000;
-    const table = (rows, cols, cls) =>
-      rows.length
-        ? `<table class="cmp-table ${cls}"><thead><tr>${cols.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows
-            .slice(0, MAX)
-            .map((row) => `<tr>${row.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`)
-            .join('')}</tbody></table>${rows.length > MAX ? `<div class="hint">… and ${rows.length - MAX} more not shown</div>` : ''}`
-        : '';
-    return `
-    <div class="cmp-chips">
-      <span class="cchip bad"><b>${n.missing}</b> missing in Google Drive</span>
-      <span class="cchip warn"><b>${n.sizeDiff}</b> different size</span>
-      <span class="cchip"><b>${n.onlyInGoogle}</b> only in Google Drive</span>
-      <span class="cchip good"><b>${n.ok}</b> of ${n.kFiles} OK</span>
-    </div>
-    <div class="row">
-      <button class="btn" data-action="cmp-run" data-pid="${c.pair.id}" ${S.cmpBusy ? 'disabled' : ''}>${S.cmpBusy ? 'Checking…' : 'Check again'}</button>
-      ${S.cmpBusy ? `<span class="hint" id="cmpProgress">${esc(S.cmpProgress)}</span>` : ''}
-    </div>
-    ${n.missing === 0 && n.sizeDiff === 0 ? '<div class="cmp-ok">✓ Every file in this kDrive folder is in Google Drive with the same size.</div>' : ''}
-    ${n.missingDirs ? `<h3 class="cmp-h bad">Whole folders missing in Google Drive (${n.missingDirs})</h3>${table(r.missingDirs.map((d) => [d]), ['Folder'], 'bad')}` : ''}
-    ${n.missing ? `<h3 class="cmp-h bad">Missing in Google Drive (${n.missing})</h3>${table(r.missing.map((f) => [f.path, fmtSize(f.size)]), ['File', 'Size in kDrive'], 'bad')}` : ''}
-    ${n.sizeDiff ? `<h3 class="cmp-h warn">Different size (${n.sizeDiff}) — the Google copy may be broken or older</h3>${table(r.sizeDiff.map((f) => [f.path, fmtSize(f.kSize), fmtSize(f.gSize)]), ['File', 'kDrive', 'Google Drive'], 'warn')}` : ''}
-    ${n.onlyInGoogle ? `<h3 class="cmp-h">Only in Google Drive (${n.onlyInGoogle})</h3>${table(r.onlyInGoogle.map((f) => [f.path, fmtSize(f.size)]), ['File', 'Size'], '')}` : ''}`;
-  }
-
-  function fmtSize(x) {
-    if (x === null || x === undefined) return '—';
-    x = Number(x);
-    if (x < 1024) return x + ' B';
-    if (x < 1048576) return (x / 1024).toFixed(1) + ' KB';
-    if (x < 1073741824) return (x / 1048576).toFixed(1) + ' MB';
-    return (x / 1073741824).toFixed(2) + ' GB';
   }
 
   // after switching source or changing Google folders: reload everything, stay in Settings
@@ -2835,7 +2715,7 @@
     try {
       S.google = await api.googleStatus();
     } catch (e) {
-      S.google = { hasClient: false, connected: false, pairs: [] };
+      S.google = { hasClient: false, connected: false };
     }
   }
 
@@ -2851,26 +2731,6 @@
       g.error = e.message;
     }
     g.loading = false;
-    render();
-  }
-
-  async function runCompare(pid) {
-    if (S.cmpBusy) return;
-    const pair = ((S.google || {}).pairs || []).find((p) => p.id === pid);
-    S.cmpBusy = pid;
-    S.cmpProgress = 'Starting…';
-    S.cmpFolders = 0;
-    S.cmp = { pair, result: S.cmp && S.cmp.pair && S.cmp.pair.id === pid ? S.cmp.result : null, error: '' };
-    openView('compare'); // show the progress right away on its own page
-    try {
-      const r = await api.runCompare(pid);
-      await loadGoogle();
-      S.cmp = { pair: S.google.pairs.find((p) => p.id === pid) || pair, result: r, error: '' };
-      toast(r.counts.missing ? `${plural(r.counts.missing, 'file')} missing in Google Drive` : 'Backup complete ✓', !!r.counts.missing);
-    } catch (e) {
-      S.cmp.error = e.message;
-    }
-    S.cmpBusy = null;
     render();
   }
 
@@ -3080,7 +2940,6 @@
       </div>
       ${renderAutoPanel()}
       ${renderReconnectPanel()}
-      ${renderBackupPanel()}
       ${renderSourcePanel()}`;
     } else if (tab === 'export') {
       body = `
@@ -5011,23 +4870,6 @@
   async function setupSave() {
     const st = S.setup;
     const here = st.crumbs[st.crumbs.length - 1];
-    if (st.mode === 'pair') {
-      S.pairDraft = { kId: here.id, kPath: st.crumbs.slice(1).map((c) => c.name).join(' / ') };
-      S.mode = 'app';
-      S.view = 'settings';
-      S.gpick = { crumbs: [{ id: 'root', name: 'My Drive' }], dirs: [], loading: true, error: '', matches: null, name: here.name };
-      render();
-      try {
-        S.gpick.matches = await api.googleFindFolder(here.name);
-      } catch (e) {
-        S.gpick.matches = [];
-      }
-      if (S.gpick.matches.length) {
-        S.gpick.loading = false;
-        return render();
-      }
-      return gpBrowse();
-    }
     st.loading = true;
     render();
     try {
@@ -7031,28 +6873,6 @@
         await api.googleForget();
         await loadGoogle();
         return render();
-      case 'pair-add': {
-        const st0 = S.status || {};
-        S.setup = { step: 3, changing: true, mode: 'pair', token: '', drives: [], driveId: String(st0.driveId), driveName: st0.driveName || '', crumbs: [{ id: 1, name: st0.driveName || 'kDrive' }], dirs: [], images: 0, error: '', loading: false };
-        S.mode = 'setup';
-        return setupBrowse();
-      }
-      case 'gp-match': {
-        const gPath = (el.dataset.parent ? el.dataset.parent + ' / ' : '') + el.dataset.name;
-        try {
-          await api.addPair(Object.assign({}, S.pairDraft, { gId: el.dataset.gid, gPath }));
-          toast('Pair added — press “Compare now”');
-        } catch (err) {
-          toast(err.message, true);
-        }
-        S.gpick = null;
-        S.pairDraft = null;
-        await loadGoogle();
-        return render();
-      }
-      case 'gp-browse-instead':
-        S.gpick.browsing = true;
-        return gpBrowse();
       case 'gp-enter':
         S.gpick.crumbs.push({ id: el.dataset.gid, name: el.dataset.name });
         return gpBrowse();
@@ -7061,31 +6881,18 @@
         return gpBrowse();
       case 'gp-cancel':
         S.gpick = null;
-        S.pairDraft = null;
         return render();
       case 'gp-use': {
         const here = S.gpick.crumbs[S.gpick.crumbs.length - 1];
         const gPath = S.gpick.crumbs.map((c) => c.name).join(' / ');
-        if (S.gpick.mode === 'groot') {
-          try {
-            await api.addGRoot(here.id, gPath);
-            toast('Google Drive folder added');
-          } catch (err) {
-            toast(err.message, true);
-          }
-          S.gpick = null;
-          return reloadAfterSource();
-        }
         try {
-          await api.addPair(Object.assign({}, S.pairDraft, { gId: here.id, gPath }));
-          toast('Pair added — press “Compare now”');
+          await api.addGRoot(here.id, gPath);
+          toast('Google Drive folder added');
         } catch (err) {
           toast(err.message, true);
         }
         S.gpick = null;
-        S.pairDraft = null;
-        await loadGoogle();
-        return render();
+        return reloadAfterSource();
       }
       case 'grp-edit-tens':
         setGroupRules({ mode: 'custom', groups: window.SmarGroups.tensAsRules(S.snap.sessions) });
@@ -7381,7 +7188,7 @@
         return reloadAfterSource();
       }
       case 'groot-add':
-        S.gpick = { mode: 'groot', crumbs: [{ id: 'root', name: 'My Drive' }], dirs: [], loading: true, error: '' };
+        S.gpick = { crumbs: [{ id: 'root', name: 'My Drive' }], dirs: [], loading: true, error: '' };
         return gpBrowse();
       case 'groot-remove': {
         const gid = el.dataset.gid;
@@ -7400,32 +7207,6 @@
           },
         });
       }
-      case 'groot-from-pairs': {
-        const groots = (S.status || {}).groots || [];
-        for (const p of (S.google || {}).pairs || []) if (!groots.some((r) => r.gid === p.gId)) await api.addGRoot(p.gId, p.gPath);
-        toast('Added');
-        return reloadAfterSource();
-      }
-      case 'pair-remove':
-        await api.removePair(el.dataset.pid);
-        await loadGoogle();
-        return render();
-      case 'cmp-run':
-        return runCompare(el.dataset.pid);
-      case 'cmp-show': {
-        const pid = el.dataset.pid;
-        const pair = (S.google.pairs || []).find((p) => p.id === pid);
-        S.cmp = { pair, result: await api.compareResult(pid) };
-        return openView('compare');
-      }
-      case 'cmp-export':
-        try {
-          const f = await api.exportCompare(S.cmp.pair.id, el.dataset.format);
-          if (f) toast('Saved: ' + f);
-        } catch (err) {
-          toast('Export failed: ' + err.message, true);
-        }
-        return;
       case 'vid-toggle': {
         const pl = document.getElementById('player');
         if (pl) { if (pl.paused) pl.play().catch(() => {}); else pl.pause(); }
@@ -8327,7 +8108,6 @@
           return render();
         }
         S.mode = 'app';
-        if (S.setup.mode === 'pair') S.view = 'settings';
         // no folder in the library: go back to Settings with an empty library, never to a dead end
         if (!S.snap || !(S.status && S.status.configured)) {
           S.snap = S.snap || { sessions: [], files: {}, categories: [] };
@@ -8477,14 +8257,6 @@
     e.target.addEventListener('pointerup', up);
   });
 
-  api.onCompareProgress((p) => {
-    S.cmpProgress = p.done ? 'Comparing…' : `Reading ${p.side}: ${p.folder}`;
-    if (!p.done) S.cmpFolders = (S.cmpFolders || 0) + 1;
-    const el = document.getElementById('cmpProgress');
-    if (el) el.textContent = S.cmpProgress;
-    const c2 = document.getElementById('cmpCount');
-    if (c2) c2.textContent = S.cmpFolders + ' folders read';
-  });
   api.onGsync((st) => {
     S.gsync = st;
     updateFoot();

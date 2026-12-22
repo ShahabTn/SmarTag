@@ -1,14 +1,10 @@
-// node test/google.test.js — Google Drive client (read-only) + backup comparison, against fakes.
+// node test/google.test.js — Google Drive client (read-only) against fakes.
 const assert = require('assert');
 const http = require('http');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const { GDrive } = require('../src/main/gdrive');
-const { KDrive } = require('../src/main/kdrive');
-const { makeFake } = require('./fake-kdrive');
-const compare = require('../src/main/compare');
-const docs = require('../src/main/docs');
 
 let base = () => '';
 function fakeGoogle() {
@@ -146,23 +142,11 @@ function fakeGoogle() {
   assert.deepStrictEqual(dirs.map((d) => d.name), ['02_Lectures (1-30)', '01_Pictures (1-30)']);
   assert.ok(g.log.filter((l) => l === 'POST /token').length >= 2, 'refreshed');
 
-  // ---- browsing gives Google's real IDs; old broken pairs are found again by path ----
+  // ---- browsing gives Google's real IDs; old broken folders are found again by path ----
   assert.deepStrictEqual(dirs.map((d) => d.gid), ['G1', 'L1'], 'real Google folder IDs');
   assert.strictEqual(await gd.resolvePath('My Drive / 02_Lectures (1-30)'), 'G1');
   assert.strictEqual(await gd.resolvePath('My Drive / 02_Lectures (1-30) / Week 2'), 'G2');
   await assert.rejects(gd.resolvePath('My Drive / Nope'), /not found/);
-  // walking from a real ID works with a fresh client (no internal numbers needed)
-  const fresh = new GDrive({ clientId: 'x', apiBase: B, tokenUrl: B + '/token', tokens: gd.tokens });
-  assert.strictEqual((await fresh.walk('G1')).files.length, 9);
-
-  // ---- recursive listing with paging ----
-  const gt = await gd.walk('G1');
-  assert.strictEqual(gt.files.length, 9);
-
-  // ---- auto-find a folder by name ----
-  const found = await gd.findFolders('01_Pictures (1-30)');
-  assert.deepStrictEqual(found, [{ id: 'L1', name: '01_Pictures (1-30)', parent: '' }]);
-
   // ---- Google Drive as library source: same themes by folder + name ----
   const { ThemeStore } = require('../src/main/themes');
   const { Library } = require('../src/main/library');
@@ -217,55 +201,9 @@ function fakeGoogle() {
   const glib2 = new Library({ kd: gd3, store, roots: [{ id: rootId, gid: 'L1', name: '01_Pictures (1-30)' }], matchByName: true, indexFile: path.join(tdir, 'index-google.json') });
   glib2.load();
   assert.strictEqual(gd3._gid(g0101.id), 'img1');
-  assert.ok(gt.files.some((f) => f.path === 'Week 2/Lecture 03.mp4' && f.size === 300));
-
-  // ---- kDrive side ----
-  const fk = makeFake();
-  // add a lectures tree to the fake kDrive
-  const add = (id, parent, name, type, extra = {}) => fk.files.set(id, Object.assign({ id, parent_id: parent, name, type, mime_type: type === 'dir' ? '' : 'video/mp4', last_modified_at: 1, has_thumbnail: true, cats: [], size: 0 }, extra));
-  add(700, 1, '02_Lectures (1-30)', 'dir');
-  add(701, 700, 'Lecture 01.mp4', 'file', { size: 100 });
-  add(702, 700, 'Lecture 02.mp4', 'file', { size: 60 });
-  add(703, 700, 'Week 2', 'dir');
-  add(704, 703, 'Lecture 03.mp4', 'file', { size: 300 });
-  add(705, 703, 'Lecture 04.mp4', 'file', { size: 400 });
-  add(706, 700, 'Week 3', 'dir');
-  add(707, 706, 'Lecture 05.mp4', 'file', { size: 500 });
-  add(708, 700, '_SmarTag-themes.json', 'file', { size: 5 });
-  for (let i = 0; i < 5; i++) add(710 + i, 703, `page${i}.png`, 'file', { size: 10 });
-  // the fake returns "size" only if out() includes it — extend it here
-  await new Promise((r) => fk.server.listen(0, r));
-  const kd = new KDrive({ token: 'TOKEN', driveId: 7, baseUrl: 'http://127.0.0.1:' + fk.server.address().port, cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gk-')) });
-  const kt = await compare.walkKDrive(kd, 700);
-  assert.ok(kt.files.length >= 10);
-
-  // ---- comparison ----
-  const r = compare.compareTrees(kt, gt);
-  assert.deepStrictEqual(r.missing.map((f) => f.path), ['Week 2/Lecture 04.mp4', 'Week 3/Lecture 05.mp4'], 'files missing in Google Drive');
-  assert.deepStrictEqual(r.missingDirs, ['Week 3'], 'whole folder missing');
-  assert.deepStrictEqual(r.sizeDiff.map((f) => [f.path, f.kSize, f.gSize]), [['Lecture 02.mp4', 60, 50]], 'different size');
-  assert.deepStrictEqual(r.onlyInGoogle.map((f) => f.path), ['old.mp4']);
-  assert.strictEqual(r.counts.ok, 7);
-  assert.ok(!r.missing.some((f) => f.path.includes('_SmarTag')), 'own themes file ignored');
-
-  // case / unicode differences still match
-  const r2 = compare.compareTrees({ files: [{ path: 'A/Ünit.MP4', size: 1 }], dirs: ['A'] }, { files: [{ path: 'a/Ünit.mp4', size: 1 }], dirs: ['a'] });
-  assert.strictEqual(r2.counts.ok, 1);
-
-  // ---- exports ----
-  const spec = compare.toSpec({ kPath: 'Private / 02_Lectures (1-30)', gPath: 'My Drive / 02_Lectures (1-30)' }, r);
-  const html = docs.makeHtml(spec);
-  assert.ok(html.includes('Week 3/Lecture 05.mp4') && html.includes('Missing in Google Drive (2)'));
-  const docx = await docs.makeDocx(spec);
-  assert.ok(docx.length > 2000 && docx.slice(0, 2).toString() === 'PK', 'a real .docx (zip) file');
-  fs.writeFileSync(path.join(os.tmpdir(), 'backup-check-example.docx'), docx);
-  fs.writeFileSync(path.join(os.tmpdir(), 'backup-check-example.html'), html);
-  const csv = docs.makeCsv(spec);
-  assert.ok(csv.includes('"Missing in Google Drive (2)","Week 3/Lecture 05.mp4"'));
-
   // nothing but reads went to Google
   assert.ok(g.log.every((l) => l.startsWith('GET ') || l === 'POST /token'));
-  console.log('google + compare tests passed');
+  console.log('google tests passed');
   process.exit(0);
 })().catch((e) => {
   console.error(e);

@@ -1207,7 +1207,7 @@ const assert = require('assert');
   await page.screenshot({ path: shots + '/33-reconnect.png' });
   await page.click('[data-action=reco-apply]');
   await page.waitForSelector('.ok:has-text("8 tagged files reconnected")');
-  // --- Google account (Accounts tab), then the backup check ---
+  // --- Google account (Accounts tab) ---
   assert.strictEqual(await page.locator('#gClientId').count(), 0, 'Google sign-in lives in Accounts');
   await page.click('.panel [data-action=set-stab][data-tab=accounts]');
   await page.waitForSelector('.acct >> text=kDrive');
@@ -1228,37 +1228,12 @@ const assert = require('assert');
   await page.waitForSelector('.acct:has-text("Themes saved in Google Drive")');
   await page.screenshot({ path: shots + '/29-accounts.png', fullPage: true });
   await tab('backup');
-  await page.waitForSelector('text=Signed in to Google as');
-  await page.click('[data-action=pair-add]');
-  await page.waitForSelector('text=Step 1 of 2');
-  await page.click('.dirs button:has-text("My folder")');
-  await page.waitForSelector('.dirs button:has-text("01_Pictures (1-30)")');
-  await page.click('[data-action=setup-save]');
-  await page.waitForSelector('.gpick');
+
+  // library source: switch to the Google Drive copy and back
+  await page.click('[data-action=groot-add]');
   await page.click('.gpick .dirs button:has-text("02_Lectures (1-30)")');
   await page.waitForSelector('.gpick button[data-action=gp-use]:has-text("02_Lectures")');
   await page.click('[data-action=gp-use]');
-  await page.waitForSelector('.pair');
-  const pairCall = await page.evaluate(() => window.__calls.find((c) => c[0] === 'addPair')[1]);
-  assert.deepStrictEqual(pairCall, { kId: 50, kPath: 'My folder', gId: 'G1', gPath: 'My Drive / 02_Lectures (1-30)' });
-  await page.screenshot({ path: shots + '/18-backup-settings.png' });
-  // second pair: the same folder name is found in Google Drive automatically
-  await page.click('[data-action=pair-add]');
-  await page.click('.dirs button:has-text("My folder")');
-  await page.waitForSelector('.dirs button:has-text("01_Pictures (1-30)")');
-  await page.click('.dirs button:has-text("01_Pictures (1-30)")');
-  await page.waitForSelector('.crumbs b:has-text("01_Pictures (1-30)")');
-  await page.click('[data-action=setup-save]');
-  await page.waitForSelector('.gpick .found');
-  assert.match(await page.textContent('.gpick'), /in Backup/);
-  await page.click('[data-action=gp-match]');
-  await page.waitForFunction(() => window.__calls.filter((c) => c[0] === 'addPair').length === 2);
-  const pair2 = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'addPair')[1][1]);
-  assert.deepStrictEqual(pair2, { kId: 100, kPath: 'My folder / 01_Pictures (1-30)', gId: 'G7', gPath: 'Backup / 01_Pictures (1-30)' });
-  await page.waitForSelector('.pair >> nth=1');
-
-  // library source: switch to the Google Drive copy and back
-  await page.click('[data-action=groot-from-pairs]');
   await page.waitForSelector('[data-action=groot-remove]');
   await page.click('[data-action=set-source][data-source=google]');
   await page.waitForSelector('.src-badge');
@@ -1267,18 +1242,6 @@ const assert = require('assert');
   await page.waitForFunction(() => !document.querySelector('.src-badge'));
   assert.deepStrictEqual(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setSource').map((c) => c[1])), ['google', 'kdrive']);
 
-  await page.click('[data-action=cmp-run] >> nth=0');
-  await page.waitForSelector('.cmp-running');
-  await page.waitForSelector('h1:has-text("Backup check")');
-  await page.waitForSelector('.cmp-chips');
-  assert.ok((await page.textContent('.content')).includes('Week 3/Lecture 05.mp4'));
-  assert.match(await page.textContent('.cmp-chips'), /2\s*missing in Google Drive/);
-  await page.screenshot({ path: shots + '/19-backup-result.png' });
-  assert.strictEqual(await page.locator('[data-action=cmp-export]').count(), 0, 'no export in the backup check');
-  await page.click('[data-action=open-settings]');
-  await page.waitForSelector('.stab.on[data-tab=backup]');
-  await page.waitForSelector('.chip.bad:has-text("2 missing")');
-  await page.screenshot({ path: shots + '/22-backup-tab.png', fullPage: true });
   await tab('export');
   await page.click('[data-action=export-report][data-format=docx]');
   await page.waitForSelector('.toast:has-text("SmarTag export.docx")');

@@ -62,9 +62,8 @@
   const asks = new Set();
   const each = (ids, fn) => Object.values(files).forEach((l) => l.forEach((f) => ids.includes(f.id) && fn(f)));
   let progressCb = () => {};
-  let cmpCb = () => {};
   const roots = [{ id: 100, path: 'My folder / 01_Pictures (1-30)', mac: '/Users/me/kDrive/My folder/01_Pictures (1-30)' }, { id: 500, path: 'My folder / 02_Videos' }];
-  const G = { clientId: '', connected: false, pairs: [], results: {}, source: 'kdrive', groots: [] };
+  const G = { clientId: '', connected: false, source: 'kdrive', groots: [] };
   window.__calls = [];
   window.api = {
     status: async () => ({ configured, source: G.source, groots: G.groots, hasToken: configured, driveId: 7, driveName: 'Shahab kDrive', rootId: roots[0] ? roots[0].id : null, rootPath: roots[0] ? roots[0].path : '', roots, secureToken: true }),
@@ -241,8 +240,8 @@
       return on ? { state: 'ok', text: 'Themes saved in Google Drive' } : null;
     },
     googleSyncNow: async () => ({ state: 'ok', text: 'Themes saved in Google Drive' }),
-    // --- Google / backup check ---
-    googleStatus: async () => ({ hasClient: !!G.clientId, clientId: G.clientId, connected: G.connected, email: G.connected ? 'me@gmail.com' : '', canWrite: !!G.canWrite, syncOn: !!G.syncOn, pairs: G.pairs.map((p) => Object.assign({}, p, { last: G.results[p.id] ? { at: G.results[p.id].at, counts: G.results[p.id].counts } : null })) }),
+    // --- Google ---
+    googleStatus: async () => ({ hasClient: !!G.clientId, clientId: G.clientId, connected: G.connected, email: G.connected ? 'me@gmail.com' : '', canWrite: !!G.canWrite, syncOn: !!G.syncOn }),
     googleSetClient: async (id) => {
       if (!/\.apps\.googleusercontent\.com$/.test(id)) throw new Error('That does not look like a Google client ID');
       G.clientId = id;
@@ -266,24 +265,6 @@
     },
     removeGRoot: async (gid) => ((G.groots = G.groots.filter((r) => r.gid !== gid)), true),
     googleBrowse: async (id) => ({ dirs: id === 'root' ? [{ id: 'G1', name: '02_Lectures (1-30)' }, { id: 'G9', name: 'Other' }] : [] }),
-    addPair: async (p) => {
-      window.__calls.push(['addPair', p]);
-      G.pairs.push(Object.assign({ id: 'p1' }, p));
-      return 'p1';
-    },
-    removePair: async (id) => ((G.pairs = G.pairs.filter((p) => p.id !== id)), true),
-    runCompare: async (id) => {
-      cmpCb({ side: 'kDrive', folder: 'Week 2' });
-      await wait(50);
-      const r = { at: Date.now(), counts: { kFiles: 10, gFiles: 9, ok: 7, missing: 2, sizeDiff: 1, onlyInGoogle: 1, missingDirs: 1, dupes: 0 },
-        missing: [{ path: 'Week 2/Lecture 04.mp4', size: 400 }, { path: 'Week 3/Lecture 05.mp4', size: 500 }],
-        sizeDiff: [{ path: 'Lecture 02.mp4', kSize: 60, gSize: 50 }], onlyInGoogle: [{ path: 'old.mp4', size: 7 }], missingDirs: ['Week 3'], dupes: [] };
-      G.results[id] = r;
-      return r;
-    },
-    compareResult: async (id) => G.results[id] || null,
-    exportCompare: async (id, f) => '/Users/me/Documents/SmarTag backup check.' + f,
-    onCompareProgress: (cb) => (cmpCb = cb),
     onProgress: (cb) => ((progressCb = cb), (window.__emitProgress = cb)),
     onQueue: () => {},
   };

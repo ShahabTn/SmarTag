@@ -10,7 +10,6 @@ const { RemoteSync, SyncSet } = require('./sync');
 const report = require('./report');
 const docs = require('./docs');
 const { GDrive, numId } = require('./gdrive');
-const compare = require('./compare');
 const { DiskCache } = require('./cache');
 
 protocol.registerSchemesAsPrivileged([
@@ -274,7 +273,7 @@ function startGoogleLibrary() {
     return false;
   }
   const ktoken = readToken();
-  kd = ktoken && config.driveId ? makeClient(ktoken, config.driveId) : null; // still needed for the backup check
+  kd = ktoken && config.driveId ? makeClient(ktoken, config.driveId) : null; // for “On my Mac”: finds the folder in kDrive
   src = g;
   store = new ThemeStore({ file: path.join(userDir(), `themes-${config.driveId || 'google'}.json`), backupDir: backupDir() }).load();
   const gs = makeGoogleSync();
@@ -294,7 +293,7 @@ function startGoogleLibrary() {
   return true;
 }
 
-// ---------- Google Drive (read-only: backup check and library) ----------
+// ---------- Google Drive (read-only: the library copy) ----------
 
 function encStr(v) {
   if (v === undefined || v === null) return null;
@@ -388,15 +387,6 @@ async function restartGoogleSync() {
     if (r === 'downloaded' && sync.main) await sync.main.saveNow().catch(() => {});
   }
   return gs ? gs.status : gsyncStatus;
-}
-
-const resultFile = (id) => path.join(userDir(), `backup-check-${id}.json`);
-function lastResult(id) {
-  try {
-    return JSON.parse(fs.readFileSync(resultFile(id), 'utf8'));
-  } catch (e) {
-    return null;
-  }
 }
 
 // ---------- IPC ----------
@@ -872,10 +862,6 @@ handle('google:status', async () => {
     canWrite: !!(googleClient() && googleClient().canWrite()),
     syncOn: !!config.googleSync,
     syncStatus: gsyncStatus,
-    pairs: (config.pairs || []).map((p) => {
-      const r = lastResult(p.id);
-      return Object.assign({}, p, { last: r ? { at: r.at, counts: r.counts } : null });
-    }),
   };
 });
 
@@ -900,7 +886,7 @@ handle('google:login', async () => {
 handle('google:sync', async ({ on }) => {
   if (on) {
     let g = googleClient();
-    if (!g) throw new Error('Connect Google Drive first (Settings → Backup check).');
+    if (!g) throw new Error('Connect Google Drive first (Settings → Accounts).');
     if (!g.canWrite()) {
       const me = await g.login((url) => shell.openExternal(url), { write: true });
       config.google.email = me.email || config.google.email || '';
@@ -943,12 +929,6 @@ handle('google:forget', async () => {
   return true;
 });
 
-handle('google:findFolder', async ({ name }) => {
-  const g = googleClient();
-  if (!g) throw new Error('Not connected to Google Drive.');
-  return g.findFolders(name);
-});
-
 handle('google:browse', async ({ folderId }) => {
   const g = googleClient();
   if (!g) throw new Error('Not connected to Google Drive.');
@@ -984,33 +964,12 @@ handle('groots:remove', async ({ gid }) => {
   return true;
 });
 
-handle('pairs:add', async ({ kId, kPath, gId, gPath }) => {
-  config.pairs = config.pairs || [];
-  const id = 'p' + Date.now();
-  config.pairs.push({ id, kId: Number(kId), kPath, gId, gPath });
-  saveConfig();
-  return id;
-});
-
-handle('pairs:remove', async ({ id }) => {
-  config.pairs = (config.pairs || []).filter((p) => p.id !== id);
-  saveConfig();
-  fs.unlink(resultFile(id), () => {});
-  return true;
-});
-
 // Version 0.5.0 saved app-internal numbers instead of Google folder IDs when you browsed.
 // Find such folders again by their path ("My Drive / A / B").
 const looksBroken = (gid) => /^-?\d+$/.test(String(gid));
 const resolveGooglePath = (g, gPath) => g.resolvePath(gPath);
 async function repairGoogleIds(g) {
   let changed = false;
-  for (const p of config.pairs || []) {
-    if (looksBroken(p.gId)) {
-      p.gId = await resolveGooglePath(g, p.gPath);
-      changed = true;
-    }
-  }
   for (const r of config.groots || []) {
     if (looksBroken(r.gid)) {
       try {
@@ -1023,45 +982,6 @@ async function repairGoogleIds(g) {
   }
   if (changed) saveConfig();
 }
-
-handle('compare:run', async ({ id }) => {
-  const pair = (config.pairs || []).find((p) => p.id === id);
-  if (!pair) throw new Error('Pair not found.');
-  // the backup check always needs kDrive, whatever the library source is
-  let kdc = kd;
-  if (!kdc) {
-    const t = readToken();
-    if (t && config.driveId) kdc = makeClient(t, config.driveId);
-  }
-  if (!kdc) throw new Error('Not connected to kDrive — connect it in Settings first.');
-  const g = googleClient();
-  if (!g || !g.tokens) throw new Error('Sign in to Google Drive first.');
-  await repairGoogleIds(g);
-  const send = (p) => win && !win.isDestroyed() && win.webContents.send('compare:progress', p);
-  send({ side: 'kDrive', folder: pair.kPath });
-  const k = await compare.walkKDrive(kdc, pair.kId, (f) => send({ side: 'kDrive', folder: f }));
-  send({ side: 'Google Drive', folder: pair.gPath });
-  const gt = await g.walk(pair.gId, (f) => send({ side: 'Google Drive', folder: f }));
-  const r = compare.compareTrees(k, gt);
-  fs.writeFileSync(resultFile(id), JSON.stringify(r));
-  send({ done: true });
-  return r;
-});
-
-handle('compare:result', async ({ id }) => lastResult(id));
-
-handle('compare:export', async ({ id, format }) => {
-  const pair = (config.pairs || []).find((p) => p.id === id);
-  const r = lastResult(id);
-  if (!pair || !r) throw new Error('Run the check first.');
-  const spec = compare.toSpec(pair, r);
-  const day = new Date(r.at).toISOString().slice(0, 10);
-  return saveDocument(format, `SmarTag backup check ${day}`, 'Export the backup check', {
-    html: () => docs.makeHtml(spec),
-    docx: () => docs.makeDocx(spec),
-    csv: () => docs.makeCsv(spec),
-  });
-});
 
 handle('backup:import', async ({ from } = {}) => {
   if (!store) throw new Error('Not connected yet.');

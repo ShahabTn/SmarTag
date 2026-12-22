@@ -17,7 +17,6 @@ Nothing is synced to your Mac: the app reads kDrive over the internet and keeps 
 - Themes and notes are saved on your Mac, in kDrive (`_SmarTag-themes.json`) and — if you like — in Google Drive.
   That file is the **only** thing SmarTag ever writes. Pictures, videos, folders, comments and kDrive categories are never changed.
 - **Export / import** everything as one JSON file; lists as PDF, Word or Excel
-- **Backup check**: finds pictures and videos missing in your Google Drive backup
 
 ---
 
@@ -121,17 +120,13 @@ SmarTag uses the same folder in kDrive, so tags stay intact), *Choose in kDrive�
 | Manage themes | **+ New / Edit** next to THEMES |
 | New pictures or sessions | **↻ Refresh** (every folder is read again) |
 
-## Backup check: kDrive ↔ Google Drive
-
-Settings → **Backup check** (click the header to open it) compares a kDrive folder with its copy in Google Drive and lists:
-🔴 files **missing in Google Drive** · 🟠 files with a **different size** · ⚪ files **only in Google Drive**.
-The result is shown in the app. Read-only on both sides — nothing is copied, changed or deleted.
+## Google Drive (optional)
 
 ### Google Drive — one-time setup (about 5 minutes)
 
 Google only lets an app read your Drive with a "client ID" that you create yourself:
 
-1. Open **console.cloud.google.com** and sign in with the Google account that has your backup.
+1. Open **console.cloud.google.com** and sign in with the Google account that has your copy of the library.
 2. Top left: project menu → **New project** → name it `SmarTag` → **Create**, and select it.
 3. Search bar: **Google Drive API** → **Enable**.
 4. Menu → **Google Auth Platform** (older name: *OAuth consent screen*) → **Get started**:
@@ -140,14 +135,13 @@ Google only lets an app read your Drive with a "client ID" that you create yours
    *Important:* if it stays in "Testing", Google signs you out every 7 days.
 6. **Clients** → **Create client** → Application type **Desktop app**, name `SmarTag` → **Create**.
    Copy the **Client ID** and **Client secret**.
-7. SmarTag → **Settings** → **Backup check** → paste both → **Save** → **Sign in with Google**.
+7. SmarTag → **Settings** → **Accounts** → paste both → **Save** → **Sign in with Google**.
 8. In the browser Google shows *"Google hasn't verified this app"* — that is normal, it is your own app:
    **Advanced** → **Go to SmarTag** → allow *"See and download all your Google Drive files"* (read-only — SmarTag cannot change or delete anything). Only if you later switch on *Also save to Google Drive*, Google asks once more for *"files created by SmarTag"* — that permission reaches only SmarTag's own themes file.
-9. Back in SmarTag: **+ Add folder pair** → pick the kDrive folder → SmarTag finds the folder with the same name in Google Drive → confirm → **Compare now**.
 
 ### Google Drive as library (if kDrive is not available)
 
-Settings → **Library source** → *Google Drive copy*. Add the Google folders (or *Use my backup-pair folders*).
+Settings → **Library source** → *Google Drive copy*. Add the Google folders.
 You see the same sessions and tag the same way: themes and notes are matched by **folder + file name**.
 Changes are kept on this Mac and saved to kDrive the next time you switch back to kDrive.
 
@@ -170,7 +164,6 @@ src/main/gdrive.js     Google Drive client (read; writes only SmarTag's own them
 src/main/themes.js     your themes + which files have them + notes, stored locally, with backups, JSON import/merge
 src/main/sync.js       keeps the themes file in kDrive (and Google Drive) up to date — newest wins
 src/main/library.js    sessions / files index, relinking by folder + file name
-src/main/compare.js    backup check kDrive ↔ Google Drive
 src/main/main.js       Electron main process, IPC, kimg:// and kvid:// protocols
 src/preload/preload.js bridge → window.api
 src/renderer/          the window (plain HTML/CSS/JS; groups.js = session groups)

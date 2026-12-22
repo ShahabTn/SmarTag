@@ -1,5 +1,9 @@
 # SmarTag — changes
 
+## Unreleased
+
+- Removed: the backup check (kDrive ↔ Google Drive comparison). The Google Drive copy of your library and saving themes to Google Drive stay as they were.
+
 ## 0.37.1
 
 - Linking a picture: when nothing is typed, the search window lists all your folders. Click a folder to see its pictures as thumbnails and click one to link it (arrow keys and Enter work too, Backspace goes back). Typing still searches everywhere.

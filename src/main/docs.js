@@ -1,8 +1,7 @@
-// Turns a simple table "spec" into a Word file, an HTML page (for PDF) or a CSV file.
+// Turns a simple table "spec" into a Word file.
 // spec = { title, meta, chips?: [{ text, color }], sections: [{ heading, color?, columns: [..], rows: [[..], ..] }] }
 
 const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/; // Hebrew, Arabic, Persian
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 async function makeDocx(spec) {
   const d = require('docx');
@@ -46,39 +45,4 @@ async function makeDocx(spec) {
   return Packer.toBuffer(doc);
 }
 
-function makeHtml(spec) {
-  const secs = spec.sections
-    .map(
-      (sec) => `<h2 style="color:${esc(sec.color || '#111')}">${esc(sec.heading)}</h2>
-      ${sec.rows.length
-        ? `<table><thead><tr>${sec.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${sec.rows
-            .map((r) => `<tr>${r.map((c) => `<td dir="auto">${esc(c).replace(/\n/g, '<br>')}</td>`).join('')}</tr>`)
-            .join('')}</tbody></table>`
-        : `<p class="empty">${esc(sec.empty || 'Nothing here.')}</p>`}`
-    )
-    .join('');
-  const chips = (spec.chips || []).map((c) => `<span class="chip" style="border-color:${esc(c.color || '#999')}">${esc(c.text)}</span>`).join(' ');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(spec.title)}</title><style>
-    body { font: 10.5pt -apple-system, "Helvetica Neue", Arial, sans-serif; color: #111; margin: 0; }
-    h1 { font-size: 18pt; margin: 0 0 4px; } h2 { font-size: 13pt; margin: 18px 0 6px; }
-    .meta { color: #555; font-size: 10pt; margin-bottom: 8px; }
-    table { width: 100%; border-collapse: collapse; }
-    th { text-align: left; font-size: 9pt; color: #555; border-bottom: 1.5px solid #111; padding: 4px 6px; }
-    td { vertical-align: top; padding: 4px 6px; border-bottom: 1px solid #ddd; font-size: 9.5pt; word-break: break-word; }
-    tr { page-break-inside: avoid; }
-    .chip { display: inline-block; border: 1.5px solid #999; border-radius: 10px; padding: 0 7px; font-size: 9.5pt; margin: 2px 0; }
-    .empty { color: #666; }
-  </style></head><body><h1>${esc(spec.title)}</h1><div class="meta">${esc(spec.meta || '')}</div>${chips ? `<div>${chips}</div>` : ''}${secs}</body></html>`;
-}
-
-function makeCsv(spec) {
-  const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const out = [];
-  for (const sec of spec.sections) {
-    for (const r of sec.rows) out.push([sec.heading, ...r]);
-  }
-  const cols = spec.sections[0] ? ['Group', ...spec.sections[0].columns] : ['Group'];
-  return '﻿' + [cols, ...out].map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
-}
-
-module.exports = { makeDocx, makeHtml, makeCsv };
+module.exports = { makeDocx };
