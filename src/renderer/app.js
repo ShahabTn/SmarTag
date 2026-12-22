@@ -6,13 +6,39 @@
   const root = document.getElementById('root');
   // every folder keeps its own colour, the same one every time you open the app
   const FOLDER_COLORS = ['#5b9cf5', '#c58af9', '#4fc6c9', '#f5b942', '#5fd17a', '#ff8a3d'];
+  // colours you picked yourself, saved on this computer like the bags: f = folders, b = bags
+  const PICK_COLORS = ['#5b9cf5', '#c58af9', '#4fc6c9', '#5fd17a', '#a3d65c', '#f5b942', '#ff8a3d', '#e5534b', '#8b8ff7', '#c3cad6'];
+  const isHex = (c) => /^#[0-9a-f]{6}$/i.test(String(c || ''));
+  function pickedColors() {
+    try {
+      const v = JSON.parse(localStorage.getItem('colours') || '{}') || {};
+      return { f: v.f || {}, b: v.b || {} };
+    } catch (e) {
+      return { f: {}, b: {} };
+    }
+  }
+  // a folder's own colour wins, then its bag's (the innermost coloured bag), then the automatic one
   const sessColor = (s) => {
+    const picked = pickedColors();
+    if (isHex(picked.f[s.id])) return picked.f[s.id];
+    const fromBag = (nodes, inherited) => {
+      for (const n of nodes || []) {
+        const c = isHex(picked.b[n.id]) ? picked.b[n.id] : inherited;
+        if ((n.sessions || []).some((id) => String(id) === String(s.id))) return { c };
+        const deeper = fromBag(n.kids, c);
+        if (deeper) return deeper;
+      }
+      return null;
+    };
+    const bag = fromBag(bagsRaw(), null);
+    if (bag && bag.c) return bag.c;
     let h = 0;
     const key = String(s.name || '') + ':' + String(s.id);
     for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
     return FOLDER_COLORS[h % FOLDER_COLORS.length];
   };
-  // the video-folder symbol, used on the left and on the dashboard boxes
+  // the folder symbols, used on the left, on the dashboard boxes and in Settings → Bags
+  const ICON_PIC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>';
   const ICON_VID = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>';
   const PALETTE = [
     '#5b9cf5', '#f5b942', '#5fd17a', '#c58af9', '#f2766b', '#4fc6c9', '#c3cad6', '#f78fc4',
@@ -727,7 +753,7 @@
   const BAG_HIST = [];
   function pushBagHist() {
     try {
-      BAG_HIST.push(localStorage.getItem('bags') || '[]');
+      BAG_HIST.push({ bags: localStorage.getItem('bags') || '[]', colours: localStorage.getItem('colours') || '{}' });
       if (BAG_HIST.length > 40) BAG_HIST.shift();
     } catch (e) {
       /* ignore */
@@ -737,7 +763,8 @@
     if (!BAG_HIST.length) return toast('Nothing to undo');
     const prev = BAG_HIST.pop();
     try {
-      localStorage.setItem('bags', prev);
+      localStorage.setItem('bags', prev.bags);
+      localStorage.setItem('colours', prev.colours);
     } catch (e) {
       /* ignore */
     }
@@ -748,6 +775,20 @@
     pushBagHist();
     try {
       localStorage.setItem('bags', JSON.stringify(b || []));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  // key is 'f:<folder id>' or 'b:<bag id>'; an empty colour puts it back to automatic
+  function setPickedColor(key, color) {
+    pushBagHist();
+    const picked = pickedColors();
+    const map = picked[key.slice(0, 1)];
+    const id = key.slice(2);
+    if (isHex(color)) map[id] = color;
+    else delete map[id];
+    try {
+      localStorage.setItem('colours', JSON.stringify(picked));
     } catch (e) {
       /* ignore */
     }
@@ -977,7 +1018,6 @@
 
   function renderSide() {
     const roots = S.snap.roots || [];
-    const ICON_PIC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>';
     let ordKey = '';
     // one list of sessions, in the order you dragged them into
     const rowsOf = (list, key) => {
@@ -1955,6 +1995,12 @@
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (t && t.classList && t.classList.contains('col-input')) {
+      setPickedColor(t.dataset.key, t.value);
+      S.pickColour = null;
+      render();
+      return;
+    }
     if (t && t.classList && t.classList.contains('cnote') && t.dataset.bag) {
       const b = bagsRaw();
       window.SmarGroups.walkTree(b, (n) => {
@@ -2454,11 +2500,22 @@
     const all = S.snap.sessions || [];
     const G = window.SmarGroups;
 
+    const picked = pickedColors();
+    const swatches = (key, current, depth) =>
+      S.pickColour !== key
+        ? ''
+        : `<div class="col-pick" style="margin-left:${depth * 18 + 30}px">
+            ${PICK_COLORS.map((c) => `<button class="col-sw ${c === current ? 'on' : ''}" data-action="colour-set" data-key="${esc(key)}" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}
+            <label class="col-own" title="Pick your own colour">+ own<input type="color" class="col-input" data-key="${esc(key)}" value="${isHex(current) ? current : '#5b9cf5'}"></label>
+            <button class="btn small" data-action="colour-set" data-key="${esc(key)}" data-c="" title="Back to the automatic colour">auto</button>
+          </div>`;
+    const symbolBtn = (key, color, icon, what) =>
+      `<button class="col-sym ${color ? '' : 'none'} ${S.pickColour === key ? 'picking' : ''}" data-action="colour-open" data-key="${esc(key)}"${color ? ` style="--c:${color}"` : ''} title="Colour of this ${what}" aria-label="Colour of this ${what}">${icon}</button>`;
     const sRow = (x, from, depth) =>
       `<div class="bg-it" draggable="true" data-sid="${x.id}" data-from="${esc(String(from))}" style="margin-left:${depth * 18}px">
-        <span class="tr-grip" aria-hidden="true">⠿</span><span class="bg-ic">${x.videos === x.count && x.count ? '🎬' : '🖼'}</span>
+        <span class="tr-grip" aria-hidden="true">⠿</span>${symbolBtn('f:' + x.id, sessColor(x), x.videos === x.count && x.count ? ICON_VID : ICON_PIC, 'folder')}
         <span class="tr-name">${esc(x.name)}</span><span class="hint">${x.count}</span>
-      </div>`;
+      </div>${swatches('f:' + x.id, picked.f[x.id], depth)}`;
     // the folders of the drive, as they really sit there
     const nodeRows = (nodes, from, depth) =>
       (nodes || [])
@@ -2509,13 +2566,14 @@
       return `<div class="bag-card" draggable="true" style="margin-left:${depth * 14}px">
         <div class="row" style="gap:6px">
           <button class="ibtn" data-action="bag-fold" data-id="${esc(n.id)}" aria-label="${shut ? 'Show' : 'Fold'}">${shut ? '▸' : '▾'}</button>
-          <span class="bg-ic">${depth ? '📁' : '📚'}</span>
+          ${symbolBtn('b:' + n.id, picked.b[n.id], depth ? '📁' : '📚', 'bag')}
           <input class="inp bagname" data-id="${esc(n.id)}" value="${esc(n.name)}" aria-label="Bag name" style="flex:1;min-width:0;height:30px;font-weight:500">
           <span class="chip none">${plural(mine.length, 'folder')}</span>
           <button class="ibtn" data-action="bag-new-inside" data-id="${esc(n.id)}" title="New bag inside this one">+</button>
           <button class="ibtn" data-action="bag-new-line" data-id="${esc(n.id)}" title="A line inside this bag: it keeps the folders under it together and can hide them">―</button>
           <button class="ibtn" data-action="bag-del" data-id="${esc(n.id)}" title="Remove this bag — what is in it goes back to the left" aria-label="Remove bag">🗑</button>
         </div>
+        ${swatches('b:' + n.id, picked.b[n.id], 0)}
         ${shut ? '' : S.noteUnlock === 'cat-' + n.id
           ? `<div class="cnote-wrap editing"><textarea class="inp cnote" data-bag="${esc(n.id)}" data-field="note" data-focus="cnote-${esc(n.id)}" rows="${noteRows(n.note, 2, 8)}" placeholder="A note about this bag…">${esc(n.note || '')}</textarea>${noteLockBtn('cat-' + n.id)}</div>`
           : (n.note || '').trim()
@@ -2534,7 +2592,7 @@
     return `<div class="panel fold">
       ${foldHead('cats', 'Your bags', `<span class="chip none">${v.tree.length ? v.tree.map((n) => esc(n.name)).join(' · ') : 'none yet'}</span>${v.loose.length ? `<span class="chip warn">${plural(v.loose.length, 'folder')} not in a bag</span>` : ''}`)}
       ${panelOpen('cats')
-        ? `<div class="hint">Make a bag, name it, drag your folders into it. A bag can hold other bags, and ― adds a line inside a bag to keep folders together and hide them with one click. The left column shows exactly this: a folder you leave out of every bag is not shown there.</div>
+        ? `<div class="hint">Make a bag, name it, drag your folders into it. A bag can hold other bags, and ― adds a line inside a bag to keep folders together and hide them with one click. The left column shows exactly this: a folder you leave out of every bag is not shown there. Click the symbol of a folder or a bag to give it a colour; a folder’s own colour wins over its bag’s.</div>
       <div class="bags">
         <div>
           <div class="hint" style="margin:0 0 6px 2px">Not in a bag${v.loose.length ? ' · ' + v.loose.length : ''}</div>
@@ -7020,6 +7078,13 @@
       }
       case 'bag-undo':
         return bagUndo();
+      case 'colour-open':
+        S.pickColour = S.pickColour === el.dataset.key ? null : el.dataset.key;
+        return render();
+      case 'colour-set':
+        setPickedColor(el.dataset.key, el.dataset.c);
+        S.pickColour = null;
+        return render();
       case 'bag-fold-all': {
         const ids = [];
         window.SmarGroups.walkTree(bagsRaw(), (n) => ids.push(String(n.id)));

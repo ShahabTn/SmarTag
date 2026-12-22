@@ -2353,3 +2353,14 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .st-vi { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; color: var(--c); }
 .st-vi svg { display: block; width: 11px; height: 11px; }
 .stiles + .stiles { margin-top: 10px; }
+
+/* Settings → Bags: pick a colour for a folder or a bag */
+.col-sym { width: 24px; height: 24px; flex: none; padding: 0; border: 0; border-radius: 7px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px;
+  color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+.col-sym.none { background: transparent; }
+.col-sym:hover, .col-sym.picking { outline: 2px solid var(--c, var(--muted)); outline-offset: 1px; }
+.col-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 4px 0 8px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: 9px; background: var(--panel); }
+.col-sw { width: 20px; height: 20px; flex: none; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
+.col-sw.on { outline: 2px solid var(--text); outline-offset: 1px; }
+.col-own { position: relative; font-size: 12px; color: var(--muted); cursor: pointer; }
+.col-own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
