@@ -1307,8 +1307,9 @@
         const hasSum = sessHasSummary(curSess);
         subPre = `${sumSwitchHtml('grid')}<span class="sep">|</span>` + subPre;
       }
+      const smallPics = S.view === 'session' && curSess && !isVideoOnly && picLayout() === 'small';
       body = shown
-        .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="gh-open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
+        .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="gh-open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid${smallPics ? ' grid-small' : ''}">${g.files.map(card).join('')}</div></section>`)
         .join('');
       if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
     }
@@ -6387,6 +6388,9 @@
       case 'sess-tab':
         flushSumSave();
         S.sessTab = el.dataset.tab === 'summary' ? 'summary' : 'grid';
+        if (el.dataset.size) {
+          try { localStorage.setItem('picLayout', el.dataset.size); } catch (e) {}
+        }
         S.scPin = null;
         S.sumPinOpen = false;
         if (S.sessTab === 'grid') S.sumEdit = false;
@@ -8344,8 +8348,13 @@
       : { main: '', setups: '', rules: '', practice: '', pins: [], cards: [], poster: { headline: '', remember: '', week: '' }, videoId: null, updatedAt: '' };
   }
   function sumSwitchHtml(active) {
-    const b = (tab, label, title) => `<button class="seg-b wide ${active === tab ? 'on' : ''}" data-action="sess-tab" data-tab="${tab}" title="${title}">${label}</button>`;
-    return `<span class="seg sum-switch" role="group" aria-label="Folder view">${b('grid', '▦ Grid', 'Picture grid')}${b('summary', '≡ Summary', 'Study Sheet summary')}</span>`;
+    const size = picLayout();
+    const b = (on, tab, extra, label, title) => `<button class="seg-b wide ${on ? 'on' : ''}" data-action="sess-tab" data-tab="${tab}"${extra} title="${title}">${label}</button>`;
+    return `<span class="seg sum-switch" role="group" aria-label="Folder view">${b(active === 'grid' && size === 'grid', 'grid', ' data-size="grid"', '▦ Grid', 'Picture grid')}${b(active === 'grid' && size === 'small', 'grid', ' data-size="small"', '⊞ Small', 'Small thumbnails, about half the size')}${b(active === 'summary', 'summary', '', '≡ Summary', 'Study Sheet summary')}</span>`;
+  }
+  // tile size in picture folders, remembered apart from the video folders' choice
+  function picLayout() {
+    try { return localStorage.getItem('picLayout') === 'small' ? 'small' : 'grid'; } catch (e) { return 'grid'; }
   }
   function sessHasSummary(s) {
     const x = sessSummaryObj(s);
