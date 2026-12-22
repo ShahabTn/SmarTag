@@ -1205,7 +1205,7 @@
         star: allVids.filter((f) => !!f.star).length,
         ask: allVids.filter((f) => !!f.ask).length,
       };
-      const plSwitch = `<span class="seg pl-switch" role="group" aria-label="Video folder layout"><button class="seg-b wide ${mode === 'playlist' ? 'on' : ''}" data-action="vid-layout" data-mode="playlist" title="Course Playlist view" aria-pressed="${mode === 'playlist'}">☰ Playlist</button><button class="seg-b wide ${mode === 'grid' ? 'on' : ''}" data-action="vid-layout" data-mode="grid" title="Thumbnail Grid view" aria-pressed="${mode === 'grid'}">▦ Grid</button></span>`;
+      const plSwitch = `<span class="seg pl-switch" role="group" aria-label="Video folder layout"><button class="seg-b wide ${mode === 'playlist' ? 'on' : ''}" data-action="vid-layout" data-mode="playlist" title="Course Playlist view" aria-pressed="${mode === 'playlist'}">☰ Playlist</button><button class="seg-b wide ${mode === 'grid' ? 'on' : ''}" data-action="vid-layout" data-mode="grid" title="Thumbnail Grid view" aria-pressed="${mode === 'grid'}">▦ Grid</button><button class="seg-b wide ${mode === 'small' ? 'on' : ''}" data-action="vid-layout" data-mode="small" title="Small thumbnails, about half the size" aria-pressed="${mode === 'small'}">⊞ Small</button></span>`;
       const plPills = [
         ['all', 'All'],
         ['progress', 'In Progress'],
@@ -1287,7 +1287,7 @@
         if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
       } else {
         body = shown
-          .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="gh-open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid">${g.files.map(card).join('')}</div></section>`)
+          .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="gh-open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid${mode === 'small' ? ' grid-small' : ''}">${g.files.map(card).join('')}</div></section>`)
           .join('');
         if (hidden > 0) body += `<div class="more-sentinel" id="moreSentinel">Showing ${total - hidden} of ${total} · more appear as you scroll</div>`;
       }
@@ -3205,10 +3205,10 @@
     } catch (e) { /* ignore */ }
   }
   function vidLayout() {
-    try { return localStorage.getItem('vidLayout') === 'grid' ? 'grid' : 'playlist'; } catch (e) { return 'playlist'; }
+    try { const m = localStorage.getItem('vidLayout'); return m === 'grid' || m === 'small' ? m : 'playlist'; } catch (e) { return 'playlist'; }
   }
   function setVidLayout(mode) {
-    try { localStorage.setItem('vidLayout', mode === 'grid' ? 'grid' : 'playlist'); } catch (e) {}
+    try { localStorage.setItem('vidLayout', mode === 'grid' || mode === 'small' ? mode : 'playlist'); } catch (e) {}
   }
   function vidTimelineOpen() {
     try { return localStorage.getItem('vidTimelineOpen') !== '0'; } catch (e) { return true; }

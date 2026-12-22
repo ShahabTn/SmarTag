@@ -2335,3 +2335,16 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .top-ribbon .btn, .top-ribbon .btn *, .top-ribbon .keys-toggle, .top-ribbon .keys-toggle *,
 .top-ribbon .chip-btn, .top-ribbon .chip-btn *, .top-ribbon .seg-b *, .top-ribbon h1 { font-size: 12px !important; }
 .top-ribbon .btn, .top-ribbon .keys-toggle, .top-ribbon .seg-b { font-weight: 600; }
+
+/* video folder, "Small": tiles about half the Grid size */
+.grid.grid-small { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.grid-small .card { padding: 4px; border-radius: 8px; min-width: 0; }
+.grid-small .fname { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid-small .chips { gap: 3px; }
+.grid-small .chip { font-size: 10px; padding: 0 5px; }
+.grid-small .card .stopped { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid-small .take-line, .grid-small .note-line { font-size: 10px; }
+.grid-small .vbadge { left: 3px; bottom: 3px; padding: 1px 4px; font-size: 0; gap: 2px; }
+.grid-small .vbadge svg { width: 8px; height: 8px; }
+.grid-small .vbadge-dur { font-size: 9.5px; }
+.grid-small .starb, .grid-small .askb, .grid-small .open { zoom: .7; }
