@@ -51,6 +51,13 @@ function loadConfig() {
     config = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
   } catch (e) {
     config = {};
+    if (e.code !== 'ENOENT') {
+      try {
+        fs.copyFileSync(configFile(), configFile() + '.damaged');
+      } catch (e2) {
+        /* nothing to keep */
+      }
+    }
   }
   // one library folder (older versions) -> list of library folders
   if (!Array.isArray(config.roots) && config.rootId) {
@@ -61,7 +68,9 @@ function loadConfig() {
 
 function saveConfig() {
   fs.mkdirSync(userDir(), { recursive: true });
-  fs.writeFileSync(configFile(), JSON.stringify(config, null, 2));
+  const tmp = configFile() + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(config, null, 2));
+  fs.renameSync(tmp, configFile());
 }
 
 function encryptToken(token) {
@@ -114,6 +123,7 @@ function startLibrary() {
     kd,
     store,
     folderId: config.roots[0].id,
+    baseFile: path.join(userDir(), `syncbase-kdrive-${config.driveId}.json`),
     getFileInfo: () => (config.themesFile && config.themesFile.driveId === config.driveId ? config.themesFile : null),
     setFileInfo: (fi) => {
       config.themesFile = Object.assign({ driveId: config.driveId }, fi);
@@ -122,6 +132,7 @@ function startLibrary() {
     onStatus: (st) => win && !win.isDestroyed() && win.webContents.send('sync:status', st),
   });
   sync = new SyncSet(ksync, makeGoogleSync());
+  sync.onMerged = themesChanged;
   store.onChange = () => sync.schedule();
   store.onWrite = scheduleAutoBackup;
   lib = new Library({
@@ -225,6 +236,24 @@ function ocrRecompute() {
   }, 300);
 }
 
+// another computer's changes arrived with a save or a check: let the screen show them
+function themesChanged() {
+  if (win && !win.isDestroyed()) win.webContents.send('themes:changed');
+}
+
+// say it openly if the themes file on this Mac was damaged
+function tellIfDamaged() {
+  const d = store && store.damaged;
+  if (!d || d.told) return;
+  d.told = true;
+  dialog.showMessageBox(win, {
+    type: 'warning',
+    message: 'Your themes file on this Mac was damaged.',
+    detail: (d.restored ? `SmarTag restored ${d.restored}. ` : 'No backup could be read. ') +
+      `The damaged file was kept here:\n${d.kept}\n\nNewer changes are taken from your drive when it is reachable.`,
+  });
+}
+
 // Restart the library after folders changed: finish pending saves of the old one first,
 // and stop its background preview loading, so nothing old runs next to the new one.
 async function restartLibrary() {
@@ -250,6 +279,7 @@ function startGoogleLibrary() {
   store = new ThemeStore({ file: path.join(userDir(), `themes-${config.driveId || 'google'}.json`), backupDir: backupDir() }).load();
   const gs = makeGoogleSync();
   sync = gs ? new SyncSet(null, gs) : null;
+  if (sync) sync.onMerged = themesChanged;
   store.onChange = sync ? () => sync.schedule() : null; // without Google sync: stays on this Mac until kDrive is used again
   store.onWrite = scheduleAutoBackup;
   const roots = groots.map((r) => {
@@ -328,6 +358,7 @@ function makeGoogleSync() {
     store,
     folderId: null, // SmarTag's own folder in My Drive (made on first save)
     label: 'Google Drive',
+    baseFile: path.join(userDir(), `syncbase-google-${config.driveId || 'google'}.json`),
     getFileInfo: () => (config.gthemesFile && config.gthemesFile.email === (config.google || {}).email ? config.gthemesFile : null),
     setFileInfo: (fi) => {
       config.gthemesFile = Object.assign({ email: (config.google || {}).email }, fi);
@@ -347,6 +378,10 @@ async function restartGoogleSync() {
   if (sync) sync.google = gs;
   else if (gs) sync = new SyncSet(null, gs);
   if (sync && !sync.list.length) sync = null;
+  if (sync) {
+    sync.onMerged = themesChanged;
+    sync.link();
+  }
   store.onChange = sync ? () => sync.schedule() : null;
   if (gs) {
     const r = await gs.start();
@@ -431,10 +466,11 @@ handle('setup:save', async ({ driveId, driveName, rootId, rootPath, mode }) => {
   if (sync) await sync.flush();
   prefetchGen++;
   config.token = encryptToken(token);
+  const sameDrive = Number(driveId) === Number(config.driveId);
   config.driveId = Number(driveId);
   config.driveName = driveName || '';
   const root = { id: Number(rootId), path: rootPath || '' };
-  if (mode === 'add' && Number(driveId) === Number(config.driveId)) {
+  if (mode === 'add' && sameDrive) {
     if (!config.roots.some((r) => r.id === root.id)) config.roots.push(root);
   } else {
     config.roots = [root];
@@ -498,7 +534,9 @@ handle('roots:remove', async ({ id }) => {
 handle('setup:logout', async () => {
   if (sync) await sync.flush();
   prefetchGen++;
-  config = { cacheLimitMB: config.cacheLimitMB, themesFile: config.themesFile, roots: [] };
+  // automatic backup, Google sign-in and the other settings stay
+  for (const k of ['token', 'driveId', 'driveName', 'rootId', 'rootPath', 'source']) delete config[k];
+  config.roots = [];
   saveConfig();
   kd = null;
   lib = null;
@@ -507,7 +545,11 @@ handle('setup:logout', async () => {
   return true;
 });
 
-handle('lib:load', async () => needLib().snapshot());
+handle('lib:load', async () => {
+  const snap = needLib().snapshot();
+  tellIfDamaged();
+  return snap;
+});
 
 handle('sync:start', async () => {
   needLib();
@@ -652,9 +694,10 @@ handle('take:set', async ({ fileId, text }) => needLib().setTake(fileId, text));
 handle('session:note', async ({ id, text }) => needLib().setSessionNote(id, text));
 handle('session:summary', async ({ id, summary }) => needLib().setSessionSummary(id, summary));
 // the window is closing with a note still being typed: save it right away (synchronous)
-ipcMain.on('note:setNow', (e, { fileId, text, session, take }) => {
+ipcMain.on('note:setNow', (e, { fileId, text, session, take, summary }) => {
   try {
-    if (lib && session) lib.setSessionNote(fileId, text);
+    if (lib && summary) lib.setSessionSummary(fileId, summary);
+    else if (lib && session) lib.setSessionNote(fileId, text);
     else if (lib && take) lib.setTake(fileId, text);
     else if (lib) lib.setNote(fileId, text);
     e.returnValue = true;

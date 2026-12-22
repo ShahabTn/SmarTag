@@ -28,6 +28,7 @@
     sync: null,
     picker: null,
     noteDraft: {},
+    proseDraft: {}, // the Notes box of a video while you type: { [id]: { text, base: the note before } }
     takeDraft: {},
     undo: [],
     confirmMark: null,
@@ -314,12 +315,73 @@
 
   // ---------- rendering ----------
 
+  // Text fields: the one you are typing in survives a redraw with its text, cursor and undo history.
+  const FIELDS = 'textarea, [contenteditable="true"], input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])';
+  const fieldKey = (el) =>
+    [el.tagName, el.id, el.dataset.focus, el.dataset.keep, el.dataset.id, el.dataset.sid, el.dataset.field, el.dataset.cid, el.dataset.f, el.dataset.pf, el.dataset.bag, el.dataset.grp, el.dataset.gid, el.dataset.fid, el.dataset.line]
+      .map((v) => v || '')
+      .join('|');
+
+  document.addEventListener('change', (e) => { e.target.committedValue = e.target.value; }, true);
+
+  function holdField() {
+    const el = document.activeElement;
+    if (!el || !root.contains(el) || !el.matches(FIELDS)) return null;
+    const held = { el, key: fieldKey(el) };
+    if (el.isContentEditable) {
+      const sel = window.getSelection();
+      if (sel.rangeCount && el.contains(sel.anchorNode)) held.range = [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset];
+    } else if (typeof el.selectionStart === 'number') held.sel = [el.selectionStart, el.selectionEnd, el.selectionDirection];
+    held.scroll = el.scrollTop;
+    return held;
+  }
+
+  function returnField(held) {
+    const fresh = [...root.querySelectorAll(FIELDS)].find((x) => fieldKey(x) === held.key);
+    if (!fresh) return false;
+    const old = held.el;
+    // keep the old element, unless the app itself put something else into the field meanwhile
+    // (stored text is trimmed, and a redraw makes the browser report a half-typed value as "changed": neither counts)
+    const tidy = (v) => String(v === undefined ? '\u0000' : v).replace(/\s+/g, ' ').trim();
+    const keep = old.isContentEditable || [old.defaultValue, old.value, old.committedValue].map(tidy).includes(tidy(fresh.defaultValue));
+    const el = keep ? old : fresh;
+    if (keep) {
+      for (const a of fresh.attributes) if (a.name !== 'value') old.setAttribute(a.name, a.value);
+      fresh.replaceWith(old);
+    }
+    el.focus({ preventScroll: true });
+    try {
+      if (keep && held.range) window.getSelection().setBaseAndExtent(...held.range);
+      else if (held.sel) el.setSelectionRange(...held.sel);
+    } catch (e) {
+      /* e.g. a number field has no cursor */
+    }
+    el.scrollTop = held.scroll;
+    return true;
+  }
+
   function render() {
     if (S.seeking) {
       S.deferRender = true;
       return;
     }
+    const shownId = S.viewer ? S.viewer.ids[S.viewer.i] : null;
+    if (shownId !== S.lastShownId) {
+      S.lastShownId = shownId;
+      S.abLoop = { a: null, b: null };
+      S.skipStart = null;
+      S.skipIgnoreEnd = null;
+      S.skipToast = null;
+      S.skipDraft = { from: '', to: '', label: '' };
+      S.chartPin = null;
+    }
     const active = document.activeElement;
+    const held = holdField();
+    // fields whose text exists only on screen keep it even when you have clicked somewhere else
+    const kept = new Map([...root.querySelectorAll('[data-keep]')].map((x) => [x.dataset.keep, x.value]));
+    for (const id of Object.keys(S.proseDraft)) {
+      if (!(held && held.el.id === 'vidProseBox' && held.el.dataset.id === id)) delete S.proseDraft[id];
+    }
     const focusKey = active && active.dataset ? active.dataset.focus : null;
     const selStart = active && 'selectionStart' in active ? active.selectionStart : null;
     const content = document.getElementById('content');
@@ -449,6 +511,10 @@
     }
     const vs2 = document.querySelector('.v-side');
     if (vs2) vs2.scrollTop = vsideScroll;
+    root.querySelectorAll('[data-keep]').forEach((x) => {
+      if (kept.has(x.dataset.keep)) x.value = kept.get(x.dataset.keep);
+    });
+    if (held && returnField(held)) return;
     if (focusKey) {
       const el = root.querySelector(`[data-focus="${focusKey}"]`);
       if (el) {
@@ -2854,8 +2920,8 @@
     else if (!G.hasClient) {
       body = `
       <div class="hint">One-time setup: create a free Google “client ID” (about 5 minutes — the steps are in README.md, section <b>Google Drive</b>), then paste it here.</div>
-      <label class="field">Client ID<input id="gClientId" data-focus="gClientId" placeholder="…apps.googleusercontent.com" autocomplete="off"></label>
-      <label class="field">Client secret<input id="gClientSecret" data-focus="gClientSecret" type="password" placeholder="GOCSPX-…" autocomplete="off"></label>
+      <label class="field">Client ID<input id="gClientId" data-focus="gClientId" data-keep="gClientId" placeholder="…apps.googleusercontent.com" autocomplete="off"></label>
+      <label class="field">Client secret<input id="gClientSecret" data-focus="gClientSecret" data-keep="gClientSecret" type="password" placeholder="GOCSPX-…" autocomplete="off"></label>
       <div class="row"><button class="btn primary" data-action="g-save-client">Save</button></div>`;
     } else if (!G.connected) {
       chip = '<span class="chip warn">signed out</span>';
@@ -3160,7 +3226,26 @@
     }
     return vidPosMemo;
   }
+  // The path is only a second way to find a video (new ID after a re-upload, Google copy).
+  // It is never used when two videos of the library would get the same one.
+  const twinKeys = new WeakMap(); // per file list: path keys that more than one file has
   function vidPathKey(id) {
+    const key = pathKeyOf(id);
+    if (!key) return null;
+    let twins = twinKeys.get(byId);
+    if (!twins) {
+      const seen = new Set();
+      twins = new Set();
+      for (const other of byId.keys()) {
+        const k = pathKeyOf(other);
+        if (k && seen.has(k)) twins.add(k);
+        if (k) seen.add(k);
+      }
+      twinKeys.set(byId, twins);
+    }
+    return twins.has(key) ? null : key;
+  }
+  function pathKeyOf(id) {
     const en = byId.get(id);
     if (!en || !en.f || !en.f.path) return null;
     const segs = String(en.f.path).split(/[\\/]+/).map((s) => s.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean);
@@ -3175,7 +3260,7 @@
       all[pk] = all[id];
       try { localStorage.setItem('vidPos', JSON.stringify(all)); } catch (e) { /* ignore */ }
     }
-    const r = (pk && all[pk]) || all[id];
+    const r = all[id] || (pk && all[pk]);
     return r && r[0] > 5 && r[1] > 0 && r[0] < r[1] - 10 ? { t: r[0], d: r[1] } : null;
   }
   function vidPosSet(id, t, d) {
@@ -3211,7 +3296,7 @@
       all[pk] = all[id];
       try { localStorage.setItem('vidWatched', JSON.stringify(all)); } catch (e) { /* ignore */ }
     }
-    return !!((pk && all[pk]) || all[id]);
+    return !!(all[id] || (pk && all[pk]));
   }
   function vidWatchedSet(id, on) {
     try {
@@ -3246,7 +3331,7 @@
       all[pk] = all[id];
       try { localStorage.setItem('vidDur', JSON.stringify(all)); } catch (e) { /* ignore */ }
     }
-    return Number((pk && all[pk]) || all[id]) || 0;
+    return Number(all[id] || (pk && all[pk])) || 0;
   }
   function vidDurSet(id, d) {
     const sec = Math.floor(Number(d) || 0);
@@ -3786,12 +3871,12 @@
         ${jumpListHtml}
         <div class="vi-quick-add">
           <span class="vi-qa-time" id="quickNoteTime">${fmtTime(curT)}</span>
-          <input id="quickNoteInput" class="vi-qa-inp" type="text" placeholder="Add jump-note at current time (Enter)…" autocomplete="off">
+          <input id="quickNoteInput" data-keep="qn-${f.id}" data-id="${f.id}" class="vi-qa-inp" type="text" placeholder="Add jump-note at current time (Enter)…" autocomplete="off">
         </div>
       </div>
       <div class="vi-sec">
         <div class="vp-h">NOTES</div>
-        <textarea id="vidProseBox" data-focus="vprose-${f.id}" data-id="${f.id}" class="note-box vi-note-box" placeholder="Write your explanation of this video…">${esc(window.SmarVideo ? window.SmarVideo.extractProse(note) : note)}</textarea>
+        <textarea id="vidProseBox" data-focus="vprose-${f.id}" data-id="${f.id}" class="note-box vi-note-box" placeholder="Write your explanation of this video…">${esc(S.proseDraft[f.id] ? S.proseDraft[f.id].text : window.SmarVideo ? window.SmarVideo.extractProse(note) : note)}</textarea>
       </div>
       <div class="vi-meta">
         <div><span>File</span><b>${esc(f.name)}</b></div>
@@ -4210,7 +4295,7 @@
     S.confirmUndo = false;
     const last = S.undo.pop();
     if (!last || S.busy) return render();
-    await applyTheme(last.cid, last.ids, { isUndo: true, force: !last.on });
+    for (const cid of last.cids || [last.cid]) await applyTheme(cid, last.ids, { isUndo: true, force: !last.on });
     toast('Undone');
   }
 
@@ -4226,8 +4311,14 @@
     S.busy = true;
     render();
     try {
-      for (const c of add) S.snap = await api.setTheme(c, [cur.id], true);
+      const done = [];
+      for (const c of add) {
+        S.snap = await api.setTheme(c, [cur.id], true);
+        done.push(c);
+      }
       reindex();
+      S.undo.push({ cids: done, ids: [cur.id], on: true, desc: `copy ${plural(done.length, 'theme')} from the previous item` });
+      if (S.undo.length > 50) S.undo.shift();
     } catch (e) {
       toast('Could not save: ' + e.message, true);
     }
@@ -4985,7 +5076,10 @@
   function onVidProseInput(el) {
     const id = Number(el.dataset.id);
     const e = byId.get(id);
-    const full = window.SmarVideo ? window.SmarVideo.combineProseAndTimes(el.value, e ? noteText(e.f) : '') : el.value;
+    // every key press starts from the note as it was BEFORE typing, so a time typed here is never doubled
+    const p = S.proseDraft[id] || (S.proseDraft[id] = { base: e ? noteText(e.f) : '' });
+    p.text = el.value;
+    const full = window.SmarVideo ? window.SmarVideo.combineProseAndTimes(el.value, p.base) : el.value;
     S.noteDraft[id] = full;
     clearTimeout(noteTimers[id]);
     noteTimers[id] = setTimeout(() => saveNote(id), 700);
@@ -5286,6 +5380,13 @@
 
   // closing the window or quitting: save notes still waiting for their 0.7 s pause
   window.addEventListener('beforeunload', () => {
+    for (const [id, sum] of Object.entries(S.sumDraft || {})) {
+      try {
+        api.setSessionSummaryNow(Number(id), sum);
+      } catch (e) {
+        /* closing */
+      }
+    }
     for (const [id, text] of Object.entries(S.sessDraft || {})) {
       clearTimeout(sessTimers[id]);
       try {
@@ -5991,6 +6092,7 @@
 
   function updateVideoNote(fid, nextText) {
     if (!fid) return;
+    delete S.proseDraft[fid]; // the note changed: the Notes box starts again from it
     S.noteDraft[fid] = nextText;
     const box = document.getElementById('noteBox');
     if (box && Number(box.dataset.id) === fid) box.value = nextText;
@@ -6594,7 +6696,8 @@
         if (!s) return;
         const idx = Number(el.dataset.idx);
         const sum = Object.assign({}, sessSummaryObj(s));
-        const lines = String(sum.practice || '').split('\n');
+        // formatted text has no plain lines: it is turned into lines first
+        const lines = sumFieldPlainText(sum.practice || '').split('\n');
         if (idx >= 0 && idx < lines.length) {
           const ln = lines[idx];
           if (/^\s*☑\s*/.test(ln)) lines[idx] = ln.replace(/^(\s*)☑\s*/, '$1☐ ');
@@ -8400,6 +8503,29 @@
       el.className = 'status sync st-' + st.state;
     }
   });
+  if (api.onThemesChanged) {
+    api.onThemesChanged(async () => {
+      const ids = Object.keys(S.noteDraft).map(Number);
+      const before = new Map(ids.map((id) => [id, byId.has(id) ? byId.get(id).f.note || '' : '']));
+      try {
+        S.snap = await api.load();
+      } catch (e) {
+        return;
+      }
+      reindex();
+      // a note you are typing right now also gets the lines the other computer added to it
+      for (const id of ids) {
+        if (S.noteDraft[id] === undefined || !byId.has(id)) continue;
+        const had = new Set(before.get(id).split('\n'));
+        const added = (byId.get(id).f.note || '').split('\n').filter((l) => l.trim() && !had.has(l) && !S.noteDraft[id].split('\n').includes(l));
+        if (!added.length) continue;
+        const join = (t) => [t, ...added].filter(Boolean).join('\n');
+        S.noteDraft[id] = join(S.noteDraft[id]);
+        if (S.proseDraft[id]) S.proseDraft[id].base = join(S.proseDraft[id].base);
+      }
+      render();
+    });
+  }
   api.onQueue((n) => {
     S.queue = n;
     updateFoot();
@@ -8561,7 +8687,10 @@
     S.sumFocusField = field;
     const cur = Object.assign({}, sessSummaryObj(s));
     const isEd = el.classList && el.classList.contains('sum-ed');
-    const raw = isEd ? sanitizeSumHtml(el.innerHTML) : el.value;
+    let html = isEd ? el.innerHTML : '';
+    // the editor's HTML has codes such as &amp; even without any formatting: mark it as HTML, or they are coded twice
+    if (isEd && !/<[a-z]/i.test(html) && /&(amp|lt|gt|nbsp|quot|#\d+);/.test(html)) html = `<div>${html}</div>`;
+    const raw = isEd ? sanitizeSumHtml(html) : el.value;
     cur[field] = sumFieldPlainText(raw).trim() || /<li/i.test(raw) ? raw : '';
     cur.updatedAt = new Date().toISOString();
     S.sumDraft[sid] = cur;
@@ -8576,6 +8705,8 @@
     clearTimeout(sumTimers[sid]);
     try {
       S.snap = await api.setSessionSummary(sid, sum);
+      // keep the draft if more was typed while it was being saved
+      if (S.sumDraft[sid] !== sum) return;
       delete S.sumDraft[sid];
       const ind = document.getElementById('sumSaveInd');
       if (ind) ind.textContent = '✓ Saved';
@@ -8702,7 +8833,7 @@
          <div class="ss-chks">${chkItems.map((it) => `<button class="ss-chk ${it.done ? 'done' : ''}" data-action="sum-chk-toggle" data-idx="${it.idx}" dir="auto"><span class="ss-chk-b">${it.done ? '✓' : ''}</span><span class="ss-chk-t">${esc(it.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</span></button>`).join('')}</div>
          ${plainPractice.length ? `<div class="ss-body" style="margin-top:8px">${formatSumText(plainPractice.join('\n'))}</div>` : ''}`
       : `<div class="ss-body">${formatSumText(sum.practice || '')}</div>`;
-    const addChkRow = `<div class="ss-add-chk"><input id="sumNewChk" placeholder="Add a practice task or open question…"><button class="btn small" data-action="sum-chk-add">+ Add</button></div>`;
+    const addChkRow = `<div class="ss-add-chk"><input id="sumNewChk" data-keep="chk-${s.id}" placeholder="Add a practice task or open question…"><button class="btn small" data-action="sum-chk-add">+ Add</button></div>`;
 
     // Summary 2, three views: board (A), poster (B), lecture story (C)
     const v2view = v2 ? (['board', 'poster', 'story'].includes(S.s2view) ? S.s2view : 'board') : '';

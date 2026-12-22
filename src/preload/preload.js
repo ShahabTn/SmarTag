@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('api', {
   setTakeNow: (fileId, text) => ipcRenderer.sendSync('note:setNow', { fileId, text, take: true }),
   setSessionNote: (id, text) => call('session:note', { id, text }),
   setSessionSummary: (id, summary) => call('session:summary', { id, summary }),
+  setSessionSummaryNow: (id, summary) => ipcRenderer.sendSync('note:setNow', { fileId: id, summary }),
   setSessionNoteNow: (id, text) => ipcRenderer.sendSync('note:setNow', { fileId: id, text, session: true }),
   removeRoot: (id) => call('roots:remove', { id }),
   addRootFromMac: () => call('roots:addFromMac'),
@@ -100,5 +101,6 @@ contextBridge.exposeInMainWorld('api', {
   ocrTest: (id) => call('ocr:test', { id }),
   onOcr: (cb) => ipcRenderer.on('ocr:update', (_e, p) => cb(p)),
   onSync: (cb) => ipcRenderer.on('sync:status', (_e, s) => cb(s)),
+  onThemesChanged: (cb) => ipcRenderer.on('themes:changed', () => cb()),
   onGsync: (cb) => ipcRenderer.on('gsync:status', (_e, s) => cb(s)),
 });

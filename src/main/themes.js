@@ -144,7 +144,10 @@ function normalize(d) {
     }
   }
   const maxId = themes.reduce((m, t) => Math.max(m, t.id || 0), 0);
-  return { version: 2, updatedAt: Number(d.updatedAt) || 0, nextId: Math.max(Number(d.nextId) || 1, maxId + 1), themes, pictures: clean, sessions, palette: cleanPalette(d.palette) };
+  // which computer's save this data already contains: { computer: time of its latest save }
+  const seen = {};
+  for (const [k, v] of Object.entries(d.seen && typeof d.seen === 'object' ? d.seen : {})) if (Number(v) > 0) seen[k] = Number(v);
+  return { version: 2, updatedAt: Number(d.updatedAt) || 0, nextId: Math.max(Number(d.nextId) || 1, maxId + 1), themes, pictures: clean, sessions, palette: cleanPalette(d.palette), seen };
 }
 
 // the words of a theme's dictionary: [{ w: 'پی اس پی', n: 1 }] (n = 2: counts only when found twice in a picture)
@@ -175,17 +178,53 @@ class ThemeStore {
   constructor({ file, backupDir }) {
     this.file = file;
     this.backupDir = backupDir;
-    this.data = { version: 2, updatedAt: 0, nextId: 1, themes: [], pictures: {}, sessions: {}, palette: { custom: [], hidden: [] } };
+    this.data = { version: 2, updatedAt: 0, nextId: 1, themes: [], pictures: {}, sessions: {}, palette: { custom: [], hidden: [] }, seen: {} };
     this.onChange = null; // called after every change (used to save to kDrive)
   }
 
   load() {
+    let text;
     try {
-      this.data = normalize(JSON.parse(fs.readFileSync(this.file, 'utf8')));
+      text = fs.readFileSync(this.file, 'utf8');
     } catch (e) {
-      /* first run */
+      if (e.code !== 'ENOENT') throw e; // cannot be read: never go on as if there were no tags
+      return this; // first run
+    }
+    try {
+      this.data = normalize(JSON.parse(text));
+    } catch (e) {
+      this._recover();
     }
     return this;
+  }
+
+  // The file is damaged (crash, full disk). It is moved aside, never overwritten, and the newest
+  // backup that can be read takes its place. this.damaged tells the app to say so.
+  _recover() {
+    const kept = `${this.file}.damaged-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`;
+    fs.renameSync(this.file, kept);
+    this.damaged = { kept, restored: '' };
+    let list = [];
+    try {
+      list = fs
+        .readdirSync(this.backupDir)
+        .filter((n) => /^themes-.*\.json$/.test(n))
+        .map((n) => path.join(this.backupDir, n))
+        .map((f) => ({ f, t: fs.statSync(f).mtimeMs }))
+        .sort((a, b) => b.t - a.t);
+    } catch (e) {
+      /* no backups yet */
+    }
+    for (const { f } of list) {
+      try {
+        this.data = normalize(JSON.parse(fs.readFileSync(f, 'utf8')));
+        this.damaged.restored = 'the backup ' + path.basename(f);
+        this._write();
+        return;
+      } catch (e) {
+        /* try the next older one */
+      }
+    }
   }
 
   get isEmpty() {
@@ -216,7 +255,13 @@ class ThemeStore {
     }
     const json = JSON.stringify(this.data, null, 1);
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, json);
+    const fd = fs.openSync(tmp, 'w');
+    try {
+      fs.writeFileSync(fd, json);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
     fs.renameSync(tmp, this.file);
     if (prev && this.backupDir) {
       const daily = path.join(this.backupDir, `themes-${new Date().toISOString().slice(0, 10)}.json`);
@@ -292,7 +337,9 @@ class ThemeStore {
         const suf = fp.slice(fp.length - k).join('/');
         if (ix.byEnd.has(suf)) {
           const hit = ix.byEnd.get(suf);
-          return hit !== null ? hit : file.id;
+          if (hit === null) return file.id;
+          const owned = this._live && this.data.pictures[hit] && this._better(this._live.fileEnds, entryPath(this.data.pictures[hit]), k);
+          return owned ? file.id : hit;
         }
       }
     } else if (!file.dupName && fp.length === 2) {
@@ -455,9 +502,12 @@ class ThemeStore {
     const all = this.data.sessions || (this.data.sessions = {});
     if (all[sess.id]) return String(sess.id);
     const sp = parts(sess.path || '');
+    const live = this._live;
+    const taken = (k) => !!live && live.ids.has(k); // that folder is there itself
     if (sp.length >= 2) {
       const byEnd = new Map();
       for (const [k, x] of Object.entries(all)) {
+        if (taken(k)) continue;
         const xp = parts(x && x.path ? x.path : '');
         if (xp.length < 2) continue;
         for (let len = 2; len <= Math.min(6, xp.length); len++) {
@@ -469,12 +519,13 @@ class ThemeStore {
         const suf = sp.slice(sp.length - len).join('/');
         if (byEnd.has(suf)) {
           const hit = byEnd.get(suf);
-          return hit || String(sess.id);
+          if (!hit || (live && this._better(live.sessionEnds, all[hit].path, len))) return String(sess.id);
+          return hit;
         }
       }
     }
     if ((forWrite && sess.keepPath) || sess.dupName) return String(sess.id);
-    const hits = Object.keys(all).filter((k) => sess.name && all[k].name === sess.name);
+    const hits = Object.keys(all).filter((k) => !taken(k) && sess.name && all[k].name === sess.name);
     if (hits.length === 1 && (sp.length < 2 || parts((all[hits[0]] && all[hits[0]].path) || '').length < 2)) return hits[0];
     return String(sess.id);
   }
@@ -561,11 +612,18 @@ class ThemeStore {
     this.save();
   }
 
+  // clock + chance: two computers never give different themes the same number
+  _newThemeId() {
+    const id = Math.max(this.data.nextId || 1, Date.now() * 1000 + Math.floor(Math.random() * 1000));
+    this.data.nextId = id + 1;
+    return id;
+  }
+
   create(name, color) {
     name = String(name || '').trim();
     if (!name) throw new Error('Type a name first.');
     if (this.data.themes.some((t) => t.name.toLowerCase() === name.toLowerCase())) throw new Error('“' + name + '” already exists.');
-    const t = { id: this.data.nextId++, name, color: color || '#5b9cf5' };
+    const t = { id: this._newThemeId(), name, color: color || '#5b9cf5' };
     this.data.themes.push(t);
     this.save();
     return t;
@@ -638,7 +696,12 @@ class ThemeStore {
       if (pp.length >= 3) {
         for (let k = Math.min(6, pp.length); k >= 3; k--) {
           const suf = pp.slice(pp.length - k).join('/');
-          if (byEnd.has(suf)) return byEnd.get(suf);
+          if (byEnd.has(suf)) {
+            const hit = byEnd.get(suf);
+            // only part of the path fits (another chapter or drive): it must also be the same size
+            if (hit && k < pp.length && p.size > 0 && hit.size > 0 && p.size !== hit.size) return null;
+            return hit;
+          }
         }
       }
       const n = p.name ? p.session + '/' + p.name : '';
@@ -704,10 +767,11 @@ class ThemeStore {
       const fp = parts(f.path || ((f.session || '') + '/' + (f.name || '')));
       if (fp.length) {
         const full = fp.join('/');
-        byFullPath.set(full, byFullPath.has(full) && byFullPath.get(full).id !== f.id ? null : f);
+        const twice = (m, key) => m.has(key) && (m.get(key) === null || m.get(key).id !== f.id);
+        byFullPath.set(full, twice(byFullPath, full) ? null : f);
         for (let k = 3; k <= Math.min(6, fp.length); k++) {
           const suf = fp.slice(fp.length - k).join('/');
-          byEnd.set(suf, byEnd.has(suf) && byEnd.get(suf).id !== f.id ? null : f);
+          byEnd.set(suf, twice(byEnd, suf) ? null : f);
         }
       }
     }
@@ -736,8 +800,10 @@ class ThemeStore {
           to = Number(mappedId);
           remapped = true;
         } else if (!liveById.has(String(to)) && toPath) {
-          // Strict exact path or >= 3-part unique suffix match (never guess 2-part session/file across chapters)
-          const hit = resolveTargetPath(toPath);
+          // Strict exact path or >= 3-part unique suffix match (never guess 2-part session/file across chapters).
+          // A target that still has its own entry is only followed to the very same path.
+          const found = resolveTargetPath(toPath);
+          const hit = found && this.data.pictures[to] && parts(found.path || '').join('/') !== parts(toPath).join('/') ? null : found;
           if (hit && String(hit.id) !== String(to)) {
             to = Number(hit.id);
             remapped = true;
@@ -849,10 +915,72 @@ class ThemeStore {
     return JSON.stringify(this.data, null, 1);
   }
 
+  // the combination of this computer and the drive (see merge.js)
+  applyMerged(d) {
+    if (this.backupDir && !this.isEmpty) {
+      const hour = path.join(this.backupDir, `themes-before-sync-${new Date().toISOString().slice(0, 13)}.json`);
+      if (!fs.existsSync(hour)) this._writeBackup(hour, this.toText());
+    }
+    this.data = normalize(d);
+    this._write();
+  }
+
+  // after a damaged file: take the copy last shared with the drive
+  restoreShared(d) {
+    this.data = normalize(JSON.parse(JSON.stringify(d)));
+    this.damaged.restored = 'the copy last synced with your drive';
+    this._write();
+  }
+
+  // this Mac holds exactly what the drive holds: it contains those saves too
+  noteSeen(others) {
+    const seen = Object.assign({}, this.data.seen);
+    let changed = false;
+    for (const [k, v] of Object.entries(others || {})) {
+      if (seen[k] >= v) continue;
+      seen[k] = v;
+      changed = true;
+    }
+    if (!changed) return;
+    this.data.seen = seen;
+    this._write();
+  }
+
+  // written just before this computer uploads the themes file
+  stampSave(computer, others = {}) {
+    const seen = Object.assign({}, this.data.seen);
+    for (const [k, v] of Object.entries(others || {})) seen[k] = Math.max(seen[k] || 0, v);
+    seen[computer] = Math.max(Date.now(), (seen[computer] || 0) + 1);
+    this.data.seen = seen;
+    this._write();
+  }
+
+  // Which folders and files exist in the library right now. A stored note then stays with the
+  // folder or file that fits it best and is never borrowed by a look-alike in another chapter.
+  setLive(sessions, files) {
+    const ends = (list, min) => {
+      const out = new Set();
+      for (const x of list) {
+        const p = parts(x.path || '');
+        for (let k = min; k <= p.length; k++) out.add(p.slice(p.length - k).join('/'));
+      }
+      return out;
+    };
+    this._live = { ids: new Set(sessions.map((s) => String(s.id))), sessionEnds: ends(sessions, 2), fileEnds: ends(files, 3) };
+  }
+
+  // is there something in the library that fits this stored path better than n parts?
+  _better(ends, stored, n) {
+    const p = parts(stored || '');
+    for (let k = p.length; k > n; k--) if (ends.has(p.slice(p.length - k).join('/'))) return true;
+    return false;
+  }
+
   // Replace everything with data from kDrive or a backup file (a copy of the current state is kept).
   replaceWith(text, label, { keepTimestamp = true } = {}) {
     const d = normalize(JSON.parse(text));
     this.snapshot(label);
+    if (!keepTimestamp) d.seen = this.data.seen || {};
     this.data = d;
     if (!keepTimestamp) this.data.updatedAt = Date.now();
     this._write();
@@ -880,7 +1008,7 @@ class ThemeStore {
         map.set(t.id, same.id);
         if (t.words) same.words = cleanWords((same.words || []).concat(t.words));
       } else {
-        const id = this.data.nextId++;
+        const id = this._newThemeId();
         this.data.themes.push(Object.assign({ id, name: t.name, color: t.color }, t.words ? { words: t.words } : {}, t.noSpell ? { noSpell: true } : {}));
         map.set(t.id, id);
         themesAdded++;

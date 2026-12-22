@@ -50,6 +50,7 @@ class Library {
     } catch (e) {
       /* first run */
     }
+    this._tellStore();
     if (!this.matchByName && this.data.sessions.length) this.store.fillSessionPaths(this.data.sessions);
     return this.snapshot();
   }
@@ -63,6 +64,15 @@ class Library {
 
   _key(f, sessionName, filePath, dupName = false) {
     return { id: f.id, name: f.sub ? f.sub + '/' + f.name : f.name, session: sessionName, path: filePath || f.path || '', dupName };
+  }
+
+  // the store needs to know what is there, to keep look-alike folders and files apart
+  _tellStore() {
+    const paths = this._sessPaths();
+    this.store.setLive(
+      this.data.sessions.map((s) => ({ id: s.id, path: paths.get(String(s.id)) })),
+      this.allFiles()
+    );
   }
 
   _liveNameCounts() {
@@ -106,6 +116,7 @@ class Library {
   }
 
   snapshot() {
+    this._tellStore();
     const files = {};
     const names = new Map(this.data.sessions.map((s) => [String(s.id), s.name]));
     const under = this._sessPaths();
@@ -210,6 +221,7 @@ class Library {
     this.data.files = files;
     this.data.updatedAt = Date.now();
     this.save();
+    this._tellStore();
     if (!this.matchByName) this.store.fillSessionPaths(this.data.sessions);
     const relinked = this.matchByName ? 0 : this.relink();
     onProgress({ step: 'done', done: 1, total: 1 });

@@ -157,7 +157,13 @@ class KDrive {
       try {
         res = await this.fetch(this._url(p, query), init);
       } catch (e) {
-        throw new ApiError('No connection to kDrive (' + e.message + ')', 0, 'network');
+        // a connection left over from earlier (sleep, a long pause) can be dead: reading is tried once more
+        try {
+          if (method !== 'GET') throw e;
+          res = await this.fetch(this._url(p, query), init);
+        } catch (e2) {
+          throw new ApiError('No connection to kDrive (' + e2.message + ')', 0, 'network');
+        }
       }
       if (res.status === 429 && retries > 0) {
         const wait = (parseInt(res.headers.get('retry-after'), 10) || 10) * 1000;
@@ -408,7 +414,8 @@ class KDrive {
       const route = routes[kind] || routes.thumb;
       const r = await this.request('GET', route.p, { query: route.q, raw: true, priority: route.pr });
       await fs.promises.mkdir(path.dirname(file), { recursive: true });
-      await fs.promises.writeFile(file, r.buffer);
+      await fs.promises.writeFile(file + '.part', r.buffer);
+      await fs.promises.rename(file + '.part', file);
       this.disk.noteWrite(r.buffer.length);
       return r;
     })().finally(() => this.inflight.delete(key));

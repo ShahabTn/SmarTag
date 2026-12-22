@@ -21,7 +21,7 @@ CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir
 APP="$(ls -d dist/mac*/SmarTag.app | head -1)"
 [ -d "$APP" ] || { echo "✗ Build failed: SmarTag.app not found in dist/"; exit 1; }
 
-echo "→ 3/4  Installing into $DEST…"
+echo "→ 3/4  Installing into ${DEST}…"
 pkill -x SmarTag 2>/dev/null || true
 sleep 1
 mkdir -p "$DEST"

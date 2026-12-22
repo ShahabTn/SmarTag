@@ -106,6 +106,7 @@
       return snap();
     },
     setSessionNoteNow: (id, text) => ((sessNotes[id] = text), true),
+    setSessionSummaryNow: (id, sum) => (window.__calls.push(['setSessionSummaryNow', id, sum]), true),
     setNoteNow: (id, text) => ((notes[id] = text), true),
     setTakeNow: (id, text) => ((takes[id] = text), true),
     addLink: async (a, b, label) => {

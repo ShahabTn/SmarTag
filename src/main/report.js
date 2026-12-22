@@ -1,13 +1,23 @@
 // Builds the "everything you tagged" list: one row per picture/video with themes or notes.
 // Used for the PDF and the Excel/Numbers (CSV) export in Settings.
 
+// every folder on the way, not only the first and the last
+function folderOf(s, base) {
+  if (s.id === s.rootId) return base;
+  const list = (p) => String(p || '').split('/').map((x) => x.trim()).filter(Boolean);
+  const trail = list(s.path);
+  const at = trail.lastIndexOf(list(base).pop()); // where your library folder sits in the session's path
+  const below = at >= 0 && at < trail.length - 1 ? trail.slice(at + 1) : [s.name];
+  return (base ? [base] : []).concat(below).join(' / ');
+}
+
 function buildRows({ sessions, files, roots, store }) {
   const rootPath = new Map(roots.map((r) => [r.id, r.path || '']));
   const themeName = new Map(store.themes.map((t) => [t.id, t.name]));
   const byId = new Map();
   for (const s of sessions) {
     const base = rootPath.get(s.rootId) || '';
-    const folder = s.id === s.rootId ? base : (base ? base + ' / ' : '') + s.name;
+    const folder = folderOf(s, base);
     for (const f of files[s.id] || []) {
       const fullFolder = f.sub ? folder + ' / ' + f.sub.split('/').join(' / ') : folder;
       byId.set(String(f.id), { f, folder: fullFolder });
@@ -16,7 +26,7 @@ function buildRows({ sessions, files, roots, store }) {
   const rows = [];
   for (const s of sessions) {
     const base = rootPath.get(s.rootId) || '';
-    const folder = s.id === s.rootId ? base : (base ? base + ' / ' : '') + s.name;
+    const folder = folderOf(s, base);
     for (const f of files[s.id] || []) {
       // f.categories / f.note: already matched (Google Drive copy: by folder + file name)
       const themes = (f.categories || store.tagsOf(f.id)).map((id) => themeName.get(id)).filter(Boolean);

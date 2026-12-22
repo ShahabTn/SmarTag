@@ -191,14 +191,63 @@
       .filter((l) => isTimeLine(l));
   }
 
-  /** Combine clean prose explanation with existing Jump-Note & Skip Zone lines. */
+  /**
+   * Put the edited explanation back into the full note. Jump-Notes and Skip Zones stay where they are,
+   * and each explanation line stays at its place between them; only what was edited changes.
+   */
   function combineProseAndTimes(proseText, existingFullNote) {
     const prose = String(proseText || '').replace(/\s+$/, '');
-    const times = extractTimeLines(existingFullNote);
-    if (!prose && !times.length) return '';
-    if (!times.length) return prose;
-    if (!prose) return times.join('\n');
-    return `${prose}\n${times.join('\n')}`;
+    const next = prose ? prose.split('\n') : [];
+    const old = String(existingFullNote || '') ? String(existingFullNote).split('\n') : [];
+    // the explanation lines the box was showing (blank lines at its two ends stay as they are)
+    let slots = old.map((l, i) => (isTimeLine(l) ? -1 : i)).filter((i) => i >= 0);
+    while (slots.length && !old[slots[0]].trim()) slots.shift();
+    while (slots.length && !old[slots[slots.length - 1]].trim()) slots.pop();
+    const n = slots.length;
+    const m = next.length;
+    // longest run of unchanged lines, in order
+    const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let a = n - 1; a >= 0; a--) {
+      for (let b = m - 1; b >= 0; b--) L[a][b] = old[slots[a]] === next[b] ? L[a + 1][b + 1] + 1 : Math.max(L[a + 1][b], L[a][b + 1]);
+    }
+    const pairs = [];
+    for (let a = 0, b = 0; a < n && b < m; ) {
+      if (old[slots[a]] === next[b]) pairs.push([a++, b++]);
+      else if (L[a + 1][b] >= L[a][b + 1]) a++;
+      else b++;
+    }
+    pairs.push([n, m]);
+    const put = new Map(); // old line -> what stands there now
+    const before = []; // typed above the first explanation line
+    let a0 = 0;
+    let b0 = 0;
+    let last = -1; // the old line after which extra lines go
+    for (const [a1, b1] of pairs) {
+      // changed lines take the place of the ones they replace
+      for (let k = 0; a0 + k < a1 || b0 + k < b1; k++) {
+        if (a0 + k < a1) {
+          const line = slots[a0 + k];
+          put.set(line, b0 + k < b1 ? [next[b0 + k]] : []);
+          last = line;
+        } else if (last >= 0) put.get(last).push(next[b0 + k]);
+        else before.push(next[b0 + k]);
+      }
+      if (a1 < n) {
+        put.set(slots[a1], [next[b1]]);
+        last = slots[a1];
+      }
+      a0 = a1 + 1;
+      b0 = b1 + 1;
+    }
+    const out = [];
+    const first = n ? slots[0] : old.findIndex((l) => isTimeLine(l));
+    old.forEach((l, i) => {
+      if (i === first) out.push(...before);
+      if (put.has(i)) out.push(...put.get(i));
+      else if (isTimeLine(l) || n) out.push(l);
+    });
+    if (first < 0) out.push(...before);
+    return out.join('\n').replace(/\s+$/, '');
   }
 
   /** Extract timestamp { t, timeLabel, text } from a link label like "37:43 · SMT". */

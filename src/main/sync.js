@@ -1,11 +1,14 @@
 // Keeps the themes on this Mac and the themes file in kDrive (and, if switched on, Google Drive) the same.
-// On start: whichever is newer wins (the other side is backed up first).
+// The drive file is ALWAYS read before it is written. If another computer changed it, both sets of
+// changes are combined (merge.js). "base" is the version this computer last shared with the drive.
 // After each change: saves to kDrive a few seconds later (several quick changes = one save).
 
+const fs = require('fs');
 const { normalize } = require('./themes');
+const { merge3, sameContent, descends } = require('./merge');
 
 class RemoteSync {
-  constructor({ kd, store, folderId, getFileInfo, setFileInfo, onStatus = () => {}, delayMs = 3000, retryMs = 30000, label = 'kDrive' }) {
+  constructor({ kd, store, folderId, getFileInfo, setFileInfo, onStatus = () => {}, delayMs = 3000, retryMs = 30000, label = 'kDrive', baseFile = null }) {
     this.kd = kd;
     this.label = label;
     this.store = store;
@@ -19,6 +22,52 @@ class RemoteSync {
     this.saving = null;
     this.dirty = false;
     this.status = { state: 'idle', text: '' };
+    this.baseFile = baseFile;
+    this.base = null;
+    this.onMerged = null; // the themes on this Mac changed because of the drive
+    // a name for this computer in the file's history
+    this.computer = Math.random().toString(36).slice(2, 10);
+    try {
+      if (baseFile) this.computer = fs.readFileSync(baseFile + '.id', 'utf8').trim() || this.computer;
+    } catch (e) {
+      try {
+        fs.writeFileSync(baseFile + '.id', this.computer);
+      } catch (e2) {
+        /* a new name each start works too */
+      }
+    }
+    try {
+      if (baseFile) this.base = normalize(JSON.parse(fs.readFileSync(baseFile, 'utf8')));
+    } catch (e) {
+      /* nothing shared yet */
+    }
+    // the file on this Mac was damaged: what was last shared with the drive is usually newer than any backup
+    if (this.base && store.damaged && (this.base.updatedAt || 0) >= (store.data.updatedAt || 0)) store.restoreShared(this.base);
+  }
+
+  _setBase(text) {
+    this.base = normalize(JSON.parse(text));
+    if (!this.baseFile) return;
+    try {
+      fs.writeFileSync(this.baseFile + '.tmp', text);
+      fs.renameSync(this.baseFile + '.tmp', this.baseFile);
+    } catch (e) {
+      /* without it the next combination only adds, never removes */
+    }
+  }
+
+  // may removals be trusted? only if both versions were made from the one last shared
+  _trusted(remote) {
+    return !!(this.base && descends(remote, this.base) && descends(this.store.data, this.base));
+  }
+
+  // bring what is in the drive file into the themes of this Mac; true if anything changed here
+  _combine(remote) {
+    const merged = normalize(merge3(this._trusted(remote) ? this.base : null, this.store.data, remote));
+    if (sameContent(merged, this.store.data)) return false;
+    this.store.applyMerged(merged);
+    if (this.onMerged) this.onMerged();
+    return true;
   }
 
   _status(state, text) {
@@ -61,7 +110,7 @@ class RemoteSync {
         this._status('ok', 'No themes yet');
         return 'none';
       }
-      await this.saveNow();
+      await this.saveNow().catch(() => {});
       return 'uploaded';
     }
     let rd;
@@ -72,25 +121,34 @@ class RemoteSync {
       return 'none';
     }
     const local = this.store.data.updatedAt || 0;
-    if (local !== before && rd.updatedAt > before) {
-      // you tagged something during the check AND the other side is newer: keep both
-      // (same as "Add to my tags": nothing is removed, a copy is saved first)
-      this.store.mergeJson(remote.text);
-      await this.saveNow().catch(() => {});
-      this._status('ok', `Themes combined with ${this.label}`);
-      return 'downloaded';
-    }
-    if (rd.updatedAt > local || (this.store.isEmpty && local === 0)) {
+    const load = () => {
       this.store.replaceWith(remote.text, 'download');
+      this._setBase(remote.text);
+      if (this.onMerged) this.onMerged();
       this._status('ok', `Themes loaded from ${this.label}`);
       return 'downloaded';
+    };
+    if (sameContent(rd, this.store.data)) {
+      this.store.noteSeen(rd.seen);
+      this._setBase(remote.text);
+      this._status('ok', `Themes saved in ${this.label}`);
+      return 'same';
     }
-    if (local > rd.updatedAt) {
-      await this.saveNow();
-      return 'uploaded';
+    if (this._trusted(rd)) {
+      // only the drive changed: take it as it is
+      if (sameContent(this.store.data, this.base)) return load();
+    } else if (this.store.isEmpty && local === 0) {
+      return load(); // a new computer
+    } else if (!this.base && !Object.keys(rd.seen).length && local === before && rd.updatedAt > local) {
+      // both still from the older SmarTag: as it did, the newer file wins (a copy is kept)
+      return load();
     }
-    this._status('ok', `Themes saved in ${this.label}`);
-    return 'same';
+    // combine both and send the result back
+    const mine = this.store.toText();
+    await this.saveNow().catch(() => {});
+    const changed = !sameContent(normalize(JSON.parse(mine)), this.store.data);
+    if (changed && this.status.state === 'ok') this._status('ok', `Themes combined with ${this.label}`);
+    return changed ? 'downloaded' : 'uploaded';
   }
 
   // call after every change
@@ -111,11 +169,23 @@ class RemoteSync {
     this.dirty = false;
     this._status('saving', `Saving themes to ${this.label}…`);
     this.saving = (async () => {
+      // read first: if it cannot be read (offline), nothing is written over it
+      const remote = await this._findRemote();
+      let rd = null;
+      try {
+        if (remote) rd = normalize(JSON.parse(remote.text));
+      } catch (e) {
+        /* damaged: the drive keeps it as an older version, ours takes its place */
+      }
+      if (rd) this._combine(rd);
+      this.store.stampSave(this.computer, rd ? rd.seen : {});
+      const text = this.store.toText();
       const info = this.getFileInfo();
       // always the main folder of the library, never a session folder deep inside it
       const folder = this.folderId || (info && info.parentId);
-      const r = await this.kd.saveThemesFile(folder, this.store.toText(), info);
+      const r = await this.kd.saveThemesFile(folder, text, info);
       if (r.id) this.setFileInfo({ id: r.id, parentId: r.parentId || folder });
+      this._setBase(text);
       if (this.movedHome) {
         this.movedHome = false;
         this._status('ok', `Themes now saved in your main folder (${this.label})`);
@@ -153,6 +223,17 @@ class SyncSet {
   constructor(main, google = null) {
     this.main = main; // kDrive (null in Google-library mode)
     this.google = google;
+    this.onMerged = null; // the themes on this Mac changed: the screen should read them again
+    this.link();
+  }
+  // what one drive brought in is also saved to the other (call again after replacing one)
+  link() {
+    for (const s of this.list) {
+      s.onMerged = () => {
+        for (const o of this.list) if (o !== s) o.schedule();
+        if (this.onMerged) this.onMerged();
+      };
+    }
   }
   get list() {
     return [this.main, this.google].filter(Boolean);

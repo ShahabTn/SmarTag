@@ -453,7 +453,8 @@ class GDrive {
       }
       if (file) {
         await fs.promises.mkdir(path.dirname(file), { recursive: true });
-        await fs.promises.writeFile(file, buf);
+        await fs.promises.writeFile(file + '.part', buf);
+        await fs.promises.rename(file + '.part', file);
         if (this.disk) this.disk.noteWrite(buf.length);
       }
       return { buffer: buf, type: 'image/jpeg' };
