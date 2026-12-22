@@ -4,6 +4,16 @@
 
   const api = window.api;
   const root = document.getElementById('root');
+  // every folder keeps its own colour, the same one every time you open the app
+  const FOLDER_COLORS = ['#5b9cf5', '#c58af9', '#4fc6c9', '#f5b942', '#5fd17a', '#ff8a3d'];
+  const sessColor = (s) => {
+    let h = 0;
+    const key = String(s.name || '') + ':' + String(s.id);
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return FOLDER_COLORS[h % FOLDER_COLORS.length];
+  };
+  // the video-folder symbol, used on the left and on the dashboard boxes
+  const ICON_VID = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>';
   const PALETTE = [
     '#5b9cf5', '#f5b942', '#5fd17a', '#c58af9', '#f2766b', '#4fc6c9', '#c3cad6', '#f78fc4',
     '#a3d65c', '#ff9f5a', '#e5534b', '#56c8f0', '#8b8ff7', '#c8a27a', '#e36fe0', '#2dd4bf',
@@ -967,16 +977,7 @@
 
   function renderSide() {
     const roots = S.snap.roots || [];
-    const ROOT_COLORS = ['#5b9cf5', '#c58af9', '#4fc6c9', '#f5b942', '#5fd17a', '#f78fc4'];
-    // every session keeps its own colour, the same one every time you open the app
-    const sessColor = (s) => {
-      let h = 0;
-      const key = String(s.name || '') + ':' + String(s.id);
-      for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-      return ROOT_COLORS[h % ROOT_COLORS.length];
-    };
     const ICON_PIC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>';
-    const ICON_VID = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>';
     let ordKey = '';
     // one list of sessions, in the order you dragged them into
     const rowsOf = (list, key) => {
@@ -1628,10 +1629,10 @@
             const d = sessionDate(s.name);
             const vids = n > 0 && s.videos === n; // a folder of videos reads differently from a folder of pictures
             const noteLine = s.note ? s.note.split('\n').find((l) => l.trim()) || '' : '';
-            return `<button class="stile ${vids ? 'st-vid' : ''} ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}" title="${esc(s.name + (d ? ' · ' + d : '') + (noteLine && !sessNoteHoverOn() ? '\n✎ ' + noteLine : ''))}">
-              <span class="st-name">${vids ? '<svg class="st-play" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>' : ''}${esc(s.name)}${noteLine ? ' <span class="st-pen" aria-hidden="true">✎</span>' : ''}</span>
+            return `<button class="stile ${vids ? 'st-vid' : ''} ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}"${vids ? ` style="--c:${sessColor(s)}"` : ''} title="${esc(s.name + (d ? ' · ' + d : '') + (noteLine && !sessNoteHoverOn() ? '\n✎ ' + noteLine : ''))}">
+              ${vids ? `<span class="st-vi">${ICON_VID}</span><span class="st-body">` : ''}<span class="st-name">${esc(s.name)}${noteLine ? ' <span class="st-pen" aria-hidden="true">✎</span>' : ''}</span>
               <span class="st-meta">${s.videos && s.videos === n ? plural(n, 'video') : plural(n, 'item')} · ${k} tagged${s.stars ? ` · <b class="st-star">${s.stars} imp</b>` : ''}</span>
-              <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+              <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>${vids ? '</span>' : ''}
             </button>`;
           })
           .join('');

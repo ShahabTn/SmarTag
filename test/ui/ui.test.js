@@ -228,7 +228,7 @@ const assert = require('assert');
   assert.ok(await page.locator('.side .nav.sess.is-vid').count(), 'and so does its row on the left');
   const vbar = await page.$eval('.stile.st-vid', (e) => getComputedStyle(e).borderLeftWidth);
   assert.strictEqual(vbar, '5px', 'a blue bar on the left of the tile');
-  assert.ok(await page.locator('.stile.st-vid .st-play').count(), 'and a play icon before the name');
+  assert.ok(await page.locator('.stile.st-vid .st-vi').count(), 'and the video symbol');
   await openSession('07_260530');
   await page.evaluate(() => (window.__calls.length = 0));
 

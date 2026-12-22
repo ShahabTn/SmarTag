@@ -340,9 +340,7 @@ input { font: inherit; }
 .st-star { color: var(--c-e8b94a); }
 /* a folder of videos reads a little differently from a folder of pictures */
 /* a folder of videos: a blue edge at the left (it follows the rounded corner) and a play icon, nothing else changes */
-.stile.st-vid { border-left: 5px solid var(--c-5b8def); }
-.stile .st-play { color: var(--c-7fa6f5); margin-right: 6px; vertical-align: -1px; }
-.nav.sess.is-vid { box-shadow: inset 3px 0 0 var(--c-5b8def); }
+.nav.sess.is-vid { box-shadow: inset 4px 0 0 var(--c); }
 /* important */
 .chip-star { color: var(--c-e8b94a); background: color-mix(in srgb, var(--c-e8b94a) 14.0%, transparent); border: 1px solid var(--c-8a6d25); }
 .chip-star.on { background: var(--c-e8b94a); color: var(--c-1a1608); border-color: var(--c-e8b94a); }
@@ -1848,12 +1846,10 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 /* start page: small tiles (0.38) - half the height, one meta line, 4 to 6 per row */
 .stiles { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 8px; }
 .stile { padding: 8px 10px; gap: 3px; border-radius: 9px; }
-.stile.st-vid { border-left-width: 3px; }
 .st-name { font-size: 13px; font-weight: 600; line-height: 17px; }
 .st-meta { font-size: 11px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-bar { height: 3px; margin-top: 2px; }
 .st-pen { color: var(--muted); font-size: 11px; font-weight: 400; margin-left: 3px; }
-.stile .st-play { margin-right: 5px; vertical-align: -1px; }
 
 /* start page top bar: buttons shrink and wrap instead of being cut off */
 .top.top-ribbon .rh-actions { min-width: 0; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
@@ -2351,3 +2347,10 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .grid-small .card .vlink-badge { right: 3px; bottom: 3px; padding: 1px 4px; font-size: 9px; border-radius: 4px; }
 .grid-small .card:hover .vlink-badge { bottom: 27px; }
 .grid-small .sgb { left: 3px; bottom: 3px; padding: 0 4px; font-size: 9px; }
+
+/* video folder boxes: arc and symbol in the folder's own colour */
+.stiles .stile.st-vid { flex-direction: row; align-items: center; gap: 9px; border-left: 6px solid var(--c); }
+.st-vi { width: 30px; height: 30px; flex: none; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+.st-vi svg { width: 17px; height: 17px; }
+.st-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
