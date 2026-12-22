@@ -2349,10 +2349,7 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .grid-small .sgb { left: 3px; bottom: 3px; padding: 0 4px; font-size: 9px; }
 
 /* video folder boxes: arc and symbol in the folder's own colour */
-.stiles .stile.st-vid { flex-direction: row; align-items: center; gap: 9px; border-left: 6px solid var(--c); }
-.st-vi { width: 30px; height: 30px; flex: none; border-radius: 8px; display: flex; align-items: center; justify-content: center;
-  color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
-.st-vi svg { width: 17px; height: 17px; }
-.st-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.stiles .stile.st-vid { border-left: 6px solid var(--c); padding-left: 6px; }
+.st-vi { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; color: var(--c); }
+.st-vi svg { display: block; width: 11px; height: 11px; }
 .stiles + .stiles { margin-top: 10px; }
-.stile.st-vid .st-name, .stile.st-vid .st-meta { white-space: normal; overflow-wrap: anywhere; }

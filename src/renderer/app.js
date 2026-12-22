@@ -1630,9 +1630,9 @@
             const vids = n > 0 && s.videos === n; // a folder of videos reads differently from a folder of pictures
             const noteLine = s.note ? s.note.split('\n').find((l) => l.trim()) || '' : '';
             return `<button class="stile ${vids ? 'st-vid' : ''} ${last && last.id === s.id ? 'last' : ''}" data-action="open-session" data-id="${s.id}"${vids ? ` style="--c:${sessColor(s)}"` : ''} title="${esc(s.name + (d ? ' · ' + d : '') + (noteLine && !sessNoteHoverOn() ? '\n✎ ' + noteLine : ''))}">
-              ${vids ? `<span class="st-vi">${ICON_VID}</span><span class="st-body">` : ''}<span class="st-name">${esc(s.name)}${noteLine ? ' <span class="st-pen" aria-hidden="true">✎</span>' : ''}</span>
-              <span class="st-meta">${s.videos && s.videos === n ? plural(n, 'video') : plural(n, 'item')} · ${k} tagged${s.stars ? ` · <b class="st-star">${s.stars} imp</b>` : ''}</span>
-              <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>${vids ? '</span>' : ''}
+              <span class="st-name">${esc(s.name)}${noteLine ? ' <span class="st-pen" aria-hidden="true">✎</span>' : ''}</span>
+              <span class="st-meta">${vids ? `<span class="st-vi">${ICON_VID}</span> ` : ''}${s.videos && s.videos === n ? plural(n, 'video') : plural(n, 'item')} · ${k} tagged${s.stars ? ` · <b class="st-star">${s.stars} imp</b>` : ''}</span>
+              <span class="st-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
             </button>`;
           })
           .join('');
