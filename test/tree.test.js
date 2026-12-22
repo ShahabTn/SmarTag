@@ -80,11 +80,10 @@ lib.load();
   assert.strictEqual(f.path, 'Private/01_Learning Materials/01_Level 01/01_Pictures (1-60)/17/1700.png');
   assert.strictEqual(f.session, '17');
 
-  // reading again does not ask the drive for the picture folders that did not change
-  const was = kd.calls;
+  // reading again asks for every folder: remembered lists went stale when files were moved
+  const first = kd.calls;
   await lib.refresh({});
-  const asked = kd.calls - was;
-  assert.ok(asked <= 8, `only the folders that hold other folders, and empty ones, are read again (${asked})`);
+  assert.strictEqual(kd.calls - first, first, 'every folder is read again');
   assert.strictEqual(lib.data.sessions.length, 7, 'and the sessions are still all there');
 
   // a changed folder is read again, with its new pictures
@@ -95,10 +94,10 @@ lib.load();
   assert.strictEqual(by('17').length, 2, 'the new picture is found');
   assert.strictEqual(lib.data.sessions.length, 7);
 
-  // "Re-read all folders" reads everything
-  const before = kd.calls;
-  await lib.refresh({ full: true });
-  assert.ok(kd.calls > before + 5);
+  // a picture added while the folder keeps its date is found too
+  s17.kids.push({ id: next++, name: '1702.png', type: 'file', size: 56, modified: 1 });
+  await lib.refresh({});
+  assert.strictEqual(by('17').length, 3, 'found without a new folder date');
   console.log('folder tree tests passed');
 })().catch((e) => {
   console.error(e);

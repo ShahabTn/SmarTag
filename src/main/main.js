@@ -139,7 +139,7 @@ function startLibrary() {
 // the stored list of files of a library we no longer have (the tags themselves are never touched)
 function forgetIndex() {
   try {
-    if (lib) lib.data = { sessions: [], files: {}, tree: {}, updatedAt: 0 };
+    if (lib) lib.data = { sessions: [], files: {}, updatedAt: 0 };
     for (const f of [`index-${config.driveId}.json`, 'index-google.json']) {
       const p = path.join(userDir(), f);
       if (fs.existsSync(p)) fs.unlinkSync(p);
@@ -570,11 +570,10 @@ async function syncRootNames(mine) {
   if (changed) saveConfig();
 }
 
-handle('lib:refresh', async ({ full, current } = {}) => {
+handle('lib:refresh', async ({ current } = {}) => {
   const mine = needLib();
   await syncRootNames(mine);
   const snap = await mine.refresh({
-    full: !!full,
     onProgress: (p) => win && !win.isDestroyed() && win.webContents.send('lib:progress', p),
   });
   // folders were added/removed while this was reading: its result is outdated

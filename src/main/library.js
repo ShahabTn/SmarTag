@@ -41,7 +41,7 @@ class Library {
         d.sessions = d.sessions.filter((s) => keep.has(s.rootId));
         const files = {};
         d.sessions.forEach((s) => (files[s.id] = (d.files || {})[s.id] || []));
-        this.data = { driveId: d.driveId, sessions: d.sessions, files, tree: d.tree && typeof d.tree === 'object' ? d.tree : {}, updatedAt: d.updatedAt || 0 };
+        this.data = { driveId: d.driveId, sessions: d.sessions, files, updatedAt: d.updatedAt || 0 };
         if (this.kd.rememberIds) {
           this.kd.rememberIds(d.sessions);
           Object.values(files).forEach((l) => this.kd.rememberIds(l));
@@ -166,17 +166,12 @@ class Library {
     };
   }
 
-  // full=false: only re-read folders that changed since last time.
-  //
   // A session is a folder that holds pictures or videos ITSELF, however deep it sits under the
   // folder you added. So you can add one session folder, a level folder or the whole library and
   // your folders keep their shape instead of being thrown together.
-  async refresh({ full = false, onProgress = () => {} } = {}) {
-    const old = new Map(this.data.sessions.map((s) => [s.id, s]));
-    const prevTree = this.data.tree || {};
+  async refresh({ onProgress = () => {} } = {}) {
     const sessions = [];
     const files = {};
-    const tree = {};
     let seen = 0;
 
     for (const root of this.roots) {
@@ -184,22 +179,8 @@ class Library {
 
       const walk = async (dir, depth, trail) => {
         const here = trail.concat(dir.fullName || dir.name).filter(Boolean);
-        const prev = prevTree[String(dir.id)];
-        // A folder that holds only pictures (no sub-folders) and did not change: take last time's
-        // list. Folders that hold other folders are always read again, because a drive does not
-        // change their date when something changes deep inside. An EMPTY folder is always read again too:
-        // a drive may keep its date when pictures are added to it again (a remembered empty list never filled up).
-        if (!full && prev && prev.leaf && prev.sessions.length > 0 && prev.modified === (dir.modified || 0) && prev.sessions.every((sid) => old.has(sid) && this.data.files[sid])) {
-          tree[String(dir.id)] = prev;
-          const subSessions = [];
-          for (const sid of prev.sessions) {
-            // the folder's name comes fresh from the listing: a rename on the drive may not change its date
-            const fresh = String(sid) === String(dir.id) ? { name: dir.name, path: here.join('/') } : {};
-            subSessions.push(Object.assign({}, old.get(sid), { rootId: root.id }, fresh));
-            files[sid] = this.data.files[sid];
-          }
-          return { ids: prev.sessions, sessions: subSessions };
-        }
+        // Every folder is read every time. A drive does not reliably change a folder's date when files
+        // are moved, added or removed, so a remembered list showed a moved video twice, or hid new pictures.
         onProgress({ step: 'pictures', name: dir.name, done: seen, total: seen + 1 });
         const { media, dirs } = await this.kd.listOne(dir.id);
         seen++;
@@ -218,7 +199,6 @@ class Library {
             subSessions.push(...k.sessions);
           }
         }
-        tree[String(dir.id)] = { modified: dir.modified || 0, sessions: mine, leaf: dirs.length === 0 };
         return { ids: mine, sessions: subSessions };
       };
 
@@ -228,7 +208,6 @@ class Library {
 
     this.data.sessions = sessions;
     this.data.files = files;
-    this.data.tree = tree;
     this.data.updatedAt = Date.now();
     this.save();
     if (!this.matchByName) this.store.fillSessionPaths(this.data.sessions);

@@ -60,7 +60,7 @@ async function timed(label, limitMs, fn) {
   assert.strictEqual(new Set(snap.sessions.map((s) => s.id)).size, snap.sessions.length, 'no session twice');
   const reqs1 = fake.log.length;
   await timed('second read (nothing changed)', 15000, () => lib.refresh());
-  assert.ok(fake.log.length - reqs1 <= 5, 'unchanged sessions are not read again (' + (fake.log.length - reqs1) + ' requests)');
+  assert.strictEqual(fake.log.length - reqs1, reqs1, 'every folder is read again, so moved files never show twice');
 
   // 2) tagging lots at once, notes
   const allIds = Object.values(snap.files).flat().map((f) => f.id);

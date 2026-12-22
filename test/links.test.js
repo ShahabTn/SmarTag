@@ -270,7 +270,7 @@ assert.ok(toHtml(rows).includes('CISD + FVG entry'), 'HTML/PDF Databook includes
   assert.strictEqual(snapAfter.sessions[1].note, 'Ch2 new note', 'Ch2 keeps its own separate note');
 }
 
-// 8. Startup rescan cache: Library.load() preserves `tree` so unchanged leaf folders are skipped after restart
+// 8. After a restart every folder is read again (a remembered list showed moved files twice)
 (async () => {
   const s10 = new ThemeStore({ file: path.join(dir, 't10.json'), backupDir: path.join(dir, 'b10') }).load();
   const calls = [];
@@ -294,8 +294,8 @@ assert.ok(toHtml(rows).includes('CISD + FVG entry'), 'HTML/PDF Databook includes
   const lib2 = new Library({ kd: fakeKd, store: s10, indexFile: idxFile, roots: [{ id: 1, name: 'Root', path: 'Root' }] });
   lib2.load();
   await lib2.refresh();
-  assert.deepStrictEqual(calls, [1], 'after restart, unchanged leaf sessions 2 & 3 are skipped (0 API calls)');
-  assert.strictEqual(lib2.data.sessions.length, 2, 'both sessions preserved from cache');
+  assert.deepStrictEqual(calls.slice().sort((a, b) => a - b), [1, 2, 3], 'after restart every folder is read again');
+  assert.strictEqual(lib2.data.sessions.length, 2, 'both sessions still there');
 
   // 9. Renaming/moving a folder inside kDrive immediately updates and saves file paths, link toPath, and session note path
   const s11 = new ThemeStore({ file: path.join(dir, 't11.json'), backupDir: path.join(dir, 'b11') }).load();

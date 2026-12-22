@@ -119,7 +119,7 @@ SmarTag uses the same folder in kDrive, so tags stay intact), *Choose in kDrive�
 | Combine themes | Search `psp + smt` |
 | Pictures with no theme | **Untagged** on the left |
 | Manage themes | **+ New / Edit** next to THEMES |
-| New pictures or sessions | **↻ Refresh** (only changed sessions are re-read) |
+| New pictures or sessions | **↻ Refresh** (every folder is read again) |
 
 ## Backup check: kDrive ↔ Google Drive
 

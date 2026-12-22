@@ -172,15 +172,11 @@ async function split(videosAsRoot) {
   const themesBefore = JSON.parse(pc.store.toText());
 
   // the ordinary refresh button after the move
-  move(w, first, ONE);
-  move(w, second, TWO);
+  move(w, first, ONE, { bumpDate: false });
+  move(w, second, TWO, { bumpDate: false });
   let snap = await pc.lib.refresh();
-  const noticed = snap.sessions.some((s) => s.id === ONE) && snap.sessions.some((s) => s.id === TWO);
-  if (!noticed) {
-    say(false, `${layout}: the normal refresh does not notice the new folders (only "Re-read all folders" does)`);
-    same(before, snap, storage, 'stale view');
-    snap = await pc.lib.refresh({ full: true });
-  } else say(true, `${layout}: the normal refresh shows folders 1 and 2`);
+  assert.ok(snap.sessions.some((s) => s.id === ONE) && snap.sessions.some((s) => s.id === TWO), 'new folders shown');
+  say(true, `${layout}: the normal refresh shows folders 1 and 2`);
   assert.strictEqual((snap.files[ONE] || []).length, 25);
   assert.strictEqual((snap.files[TWO] || []).length, 25);
   same(before, snap, storage, 'after move');
@@ -202,7 +198,7 @@ async function split(videosAsRoot) {
 
   // again, full re-read, restart
   same(before, await pc.lib.refresh(), storage, 'second refresh');
-  same(before, await pc.lib.refresh({ full: true }), storage, 'full re-read');
+  same(before, await pc.lib.refresh(), storage, 'third refresh');
   pc = computer(w, pcDir);
   same(before, pc.lib.snapshot(), storage, 'after restart');
   same(before, await pc.lib.refresh(), storage, 'after restart + refresh');
@@ -225,11 +221,45 @@ async function split(videosAsRoot) {
   // taking them back out again
   for (const id of first.concat(second)) w.fake.files.get(id).parent_id = VIDS;
   w.fake.files.get(VIDS).last_modified_at++;
-  snap = await pc.lib.refresh({ full: true });
+  snap = await pc.lib.refresh();
   same(before, snap, storage, 'moved back');
   checkSessions(snap, 'moved back', { parentStays: true });
   say(true, `${layout}: moving the videos back restores the old view, folder note included`);
   w.fake.server.close();
+}
+
+// Move one video into a new folder and back, then between two folders, without any folder date
+// changing: the ordinary refresh must show each video exactly once, where it really is.
+async function movedBackAndForth() {
+  for (const videosAsRoot of [false, true]) {
+    const w = await world({ videosAsRoot });
+    const storage = macStorage();
+    const pc = computer(w, tmp('stale'));
+    await pc.lib.refresh();
+    annotate(pc, storage);
+    const before = seen(pc.lib.snapshot(), storage);
+    const check = async (folder, label) => {
+      const snap = await pc.lib.refresh();
+      const hits = Object.entries(snap.files).flatMap(([sid, l]) => l.filter((f) => f.id === VID(3)).map(() => Number(sid)));
+      assert.deepStrictEqual(hits, [folder], label + ': shown once, in the right folder');
+      assert.strictEqual(all(snap).length, 2 * N, label + ': no file twice, none missing');
+      same(before, snap, storage, label);
+      assert.strictEqual(path.posix.dirname(pc.store.data.pictures[VID(3)].path).split('/').pop().trim(), snap.sessions.find((x) => x.id === folder).name, label + ': stored path');
+    };
+    w.add(ONE, VIDS, 'test', 'dir');
+    w.add(TWO, VIDS, 'test2', 'dir');
+    w.fake.files.get(VIDS).last_modified_at++;
+    move(w, [VID(3)], ONE, { bumpDate: false });
+    await check(ONE, 'into test');
+    move(w, [VID(3)], VIDS, { bumpDate: false });
+    await check(VIDS, 'back again');
+    move(w, [VID(3)], ONE, { bumpDate: false });
+    await check(ONE, 'into test again');
+    move(w, [VID(3)], TWO, { bumpDate: false });
+    await check(TWO, 'from one sub-folder to another');
+    w.fake.server.close();
+  }
+  say(true, 'moving a video back and forth shows it once, in the right place, with the normal refresh');
 }
 
 async function halfway() {
@@ -327,10 +357,10 @@ async function google() {
   move(w, second, TWO);
   await mac.lib.refresh();
   store.replaceWith(mac.store.toText(), 'download');
-  const old = visible(await lib.refresh({ full: true }));
+  const old = visible(await lib.refresh());
   say(old === 50, `Windows/Google, copy NOT re-organised after the kDrive move: ${old} of 50 videos show their notes`);
   split_ = true;
-  const now = visible(await lib.refresh({ full: true }));
+  const now = visible(await lib.refresh());
   say(now === 50, `Windows/Google, copy re-organised with the SAME folder names: ${now} of 50 videos show their notes`);
   w.fake.server.close();
 }
@@ -341,6 +371,7 @@ async function google() {
   assert.strictEqual(differences({ 1: { note: 'a' } }, {}).length, 1);
   await split(false);
   await split(true);
+  await movedBackAndForth();
   await halfway();
   await reupload();
   await google();
