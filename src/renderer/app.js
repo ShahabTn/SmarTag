@@ -1621,7 +1621,7 @@
       .concat(bagsH.loose.length ? [{ cat: bagsH.tree.length ? { id: 'none', name: 'Not in a bag' } : null, sessions: bagsH.loose, groups: [{ key: 'g:other', name: '', sessions: bagsH.loose }] }] : []);
     const groupTiles = (groups) => groups
       .map((g) => {
-        const t = g.sessions
+        const boxes = (list) => list
           .map((s) => {
             const n = s.count || 0;
             const k = per.get(s.id) || 0;
@@ -1636,8 +1636,14 @@
             </button>`;
           })
           .join('');
-        if (!g.name) return `<div class="stiles">${t || '<div class="hint">empty</div>'}</div>`;
-        return `<div class="home-group"><div class="hg-head">${esc(g.name)} <span class="hint">${plural(g.sessions.length, 'session')}</span></div><div class="stiles">${t || '<div class="hint">empty</div>'}</div></div>`;
+        // picture folders and video folders each start on their own line
+        const onlyVids = (s) => s.count > 0 && s.videos === s.count;
+        const lines = [g.sessions.filter((s) => !onlyVids(s)), g.sessions.filter(onlyVids)]
+          .filter((list) => list.length)
+          .map((list) => `<div class="stiles">${boxes(list)}</div>`)
+          .join('') || '<div class="stiles"><div class="hint">empty</div></div>';
+        if (!g.name) return lines;
+        return `<div class="home-group"><div class="hg-head">${esc(g.name)} <span class="hint">${plural(g.sessions.length, 'session')}</span></div>${lines}</div>`;
       })
       .join('');
     const shut = homeShut();

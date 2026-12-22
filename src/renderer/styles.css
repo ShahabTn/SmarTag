@@ -2354,3 +2354,5 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
   color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
 .st-vi svg { width: 17px; height: 17px; }
 .st-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.stiles + .stiles { margin-top: 10px; }
+.stile.st-vid .st-name, .stile.st-vid .st-meta { white-space: normal; overflow-wrap: anywhere; }
