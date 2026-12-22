@@ -29,6 +29,55 @@ function _hasSummary(sum) {
   );
 }
 
+// the Summary tab of a folder: text, pinned charts, matching lecture
+function cleanSummary(summary) {
+  return summary && typeof summary === 'object' ? {
+    main: String(summary.main || ''),
+    setups: String(summary.setups || ''),
+    rules: String(summary.rules || ''),
+    practice: String(summary.practice || ''),
+    pins: Array.isArray(summary.pins) ? summary.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
+    // "Summary 2": one card per setup, each with its own pinned pictures
+    cards: Array.isArray(summary.cards)
+      ? summary.cards.slice(0, 40).map((c) => ({
+          id: String((c && c.id) || '').slice(0, 24) || Math.random().toString(36).slice(2, 10),
+          title: String((c && c.title) || '').slice(0, 160),
+          text: String((c && c.text) || '').slice(0, 20000),
+          idea: String((c && c.idea) || '').slice(0, 2000),
+          entry: String((c && c.entry) || '').slice(0, 2000),
+          stop: String((c && c.stop) || '').slice(0, 2000),
+          mistake: String((c && c.mistake) || '').slice(0, 2000),
+          pins: Array.isArray(c && c.pins) ? c.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
+        }))
+      : [],
+    // "Summary 2" poster page: headline + two boxes
+    poster: {
+      headline: String((summary.poster && summary.poster.headline) || '').slice(0, 300),
+      remember: String((summary.poster && summary.poster.remember) || '').slice(0, 4000),
+      week: String((summary.poster && summary.poster.week) || '').slice(0, 4000),
+    },
+    videoId: (summary.videoId !== undefined && summary.videoId !== null && summary.videoId !== '' && Number.isFinite(Number(summary.videoId))) ? Number(summary.videoId) : null,
+    updatedAt: String(summary.updatedAt || ''),
+  } : null;
+}
+
+// two versions of one study sheet: nothing is removed, the added text goes below yours
+function mergeSummary(mine, theirs) {
+  if (!_hasSummary(mine)) return theirs;
+  const out = Object.assign({}, mine);
+  // formatted text (from the writing box) needs <br> to start a new line
+  const join = (a, b) => (!a ? b || '' : !b || a.indexOf(b) >= 0 ? a : a + (/<[a-z]/i.test(a + b) ? '<br>' : '\n') + b);
+  for (const k of ['main', 'setups', 'rules', 'practice']) out[k] = join(mine[k], theirs[k]);
+  out.pins = [...new Set([...(mine.pins || []), ...(theirs.pins || [])])].slice(0, 24);
+  const ids = new Set((mine.cards || []).map((c) => c.id));
+  out.cards = (mine.cards || []).concat((theirs.cards || []).filter((c) => !ids.has(c.id))).slice(0, 40);
+  const mp = mine.poster || {};
+  const tp = theirs.poster || {};
+  out.poster = { headline: mp.headline || tp.headline || '', remember: join(mp.remember, tp.remember), week: join(mp.week, tp.week) };
+  if (out.videoId === null || out.videoId === undefined) out.videoId = theirs.videoId;
+  return out;
+}
+
 function normalize(d) {
   if (!d || !Array.isArray(d.themes)) throw new Error('This is not a SmarTag themes file.');
   let pictures = d.pictures;
@@ -86,9 +135,11 @@ function normalize(d) {
   for (const [sid, x] of Object.entries(d.sessions && typeof d.sessions === 'object' ? d.sessions : {})) {
     if (!x) continue;
     const note = typeof x.note === 'string' ? x.note : '';
-    if (note.trim() || x.star) {
+    const summary = cleanSummary(x.summary);
+    if (note.trim() || x.star || _hasSummary(summary)) {
       sessions[sid] = { name: String(x.name || ''), note: note.trim() ? note : '' };
       if (x.star) sessions[sid].star = true;
+      if (_hasSummary(summary)) sessions[sid].summary = summary;
       if (typeof x.path === 'string' && x.path.trim()) sessions[sid].path = x.path.trim().slice(0, 500);
     }
   }
@@ -463,34 +514,8 @@ class ThemeStore {
     const cur = Object.assign({ name: sess.name || '', note: '' }, this.data.sessions[key] || {});
     cur.name = sess.name || cur.name;
     if (sess.path && (!sess.keepPath || !cur.path)) cur.path = String(sess.path);
-    const clean = summary && typeof summary === 'object' ? {
-      main: String(summary.main || ''),
-      setups: String(summary.setups || ''),
-      rules: String(summary.rules || ''),
-      practice: String(summary.practice || ''),
-      pins: Array.isArray(summary.pins) ? summary.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
-      // "Summary 2": one card per setup, each with its own pinned pictures
-      cards: Array.isArray(summary.cards)
-        ? summary.cards.slice(0, 40).map((c) => ({
-            id: String((c && c.id) || '').slice(0, 24) || Math.random().toString(36).slice(2, 10),
-            title: String((c && c.title) || '').slice(0, 160),
-            text: String((c && c.text) || '').slice(0, 20000),
-            idea: String((c && c.idea) || '').slice(0, 2000),
-            entry: String((c && c.entry) || '').slice(0, 2000),
-            stop: String((c && c.stop) || '').slice(0, 2000),
-            mistake: String((c && c.mistake) || '').slice(0, 2000),
-            pins: Array.isArray(c && c.pins) ? c.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
-          }))
-        : [],
-      // "Summary 2" poster page: headline + two boxes
-      poster: {
-        headline: String((summary.poster && summary.poster.headline) || '').slice(0, 300),
-        remember: String((summary.poster && summary.poster.remember) || '').slice(0, 4000),
-        week: String((summary.poster && summary.poster.week) || '').slice(0, 4000),
-      },
-      videoId: (summary.videoId !== undefined && summary.videoId !== null && summary.videoId !== '' && Number.isFinite(Number(summary.videoId))) ? Number(summary.videoId) : null,
-      updatedAt: summary.updatedAt || new Date().toISOString(),
-    } : null;
+    const clean = cleanSummary(summary);
+    if (clean && !clean.updatedAt) clean.updatedAt = new Date().toISOString();
     if (_hasSummary(clean)) cur.summary = clean;
     else delete cur.summary;
     if ((cur.note && cur.note.trim()) || cur.star || _hasSummary(cur.summary)) this.data.sessions[key] = cur;
@@ -903,7 +928,8 @@ class ThemeStore {
         if (!curNote.trim()) next.note = x.note;
         else if (curNote.indexOf(x.note) < 0) next.note = curNote + '\n' + x.note;
       }
-      if (next.note.trim() || next.star) this.data.sessions[key] = next;
+      if (x.summary) next.summary = mergeSummary(prev.summary, x.summary);
+      if ((next.note || '').trim() || next.star || _hasSummary(next.summary)) this.data.sessions[key] = next;
     }
     const pal = cleanPalette(d.palette);
     this.data.palette = cleanPalette({ custom: this.palette.custom.concat(pal.custom), hidden: this.palette.hidden.concat(pal.hidden) });
