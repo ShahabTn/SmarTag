@@ -340,7 +340,7 @@ input { font: inherit; }
 .st-star { color: var(--c-e8b94a); }
 /* a folder of videos reads a little differently from a folder of pictures */
 /* a folder of videos: a blue edge at the left (it follows the rounded corner) and a play icon, nothing else changes */
-.nav.sess.is-vid { box-shadow: inset 4px 0 0 var(--c); }
+.nav.sess.is-vid { box-shadow: inset 2px 0 0 var(--c); }
 /* important */
 .chip-star { color: var(--c-e8b94a); background: color-mix(in srgb, var(--c-e8b94a) 14.0%, transparent); border: 1px solid var(--c-8a6d25); }
 .chip-star.on { background: var(--c-e8b94a); color: var(--c-1a1608); border-color: var(--c-e8b94a); }
