@@ -2055,7 +2055,8 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .sum-dot.empty { background: transparent; border: 1px solid var(--border); }
 
 /* Study Sheet summary view — Editorial Paper (Idea 1) + Checklist & Progress (Idea 4) */
-.ss-wrap { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.content:has(> .ss-wrap) { padding: 6px 8px 8px; gap: 6px; }
+.ss-wrap { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1; }
 .ss-save { font-size: 11px; color: var(--profit); margin-right: 2px; }
 .ss-fmt {
   display: inline-flex; gap: 2px; background: var(--bg); border: 1px solid var(--border);
@@ -2066,7 +2067,7 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
   background: transparent; color: var(--text-muted); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
 }
 .ss-fmt button:hover { background: var(--raised); color: var(--text); }
-.ss-grid { display: grid; grid-template-columns: 1fr 248px; gap: 16px; align-items: stretch; min-height: calc(100vh - 150px); }
+.ss-grid { display: grid; grid-template-columns: 1fr 248px; gap: 6px; align-items: stretch; flex: 1; min-height: calc(100vh - 82px); }
 @media (max-width: 900px) { .ss-grid { grid-template-columns: 1fr; } }
 
 .ss-paper {
