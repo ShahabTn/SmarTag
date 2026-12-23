@@ -387,6 +387,7 @@
     const el = keep ? old : fresh;
     if (keep) {
       for (const a of fresh.attributes) if (a.name !== 'value') old.setAttribute(a.name, a.value);
+      if (!old.isContentEditable && typeof fresh.defaultValue === 'string') old.defaultValue = fresh.defaultValue;
       fresh.replaceWith(old);
     }
     el.focus({ preventScroll: true });
@@ -5706,16 +5707,52 @@
       // Enter puts the tag on the picture and empties the box, ready for the next tag
       e.preventDefault();
       e.stopPropagation();
-      const q = (S.tbFind || '').trim().toLowerCase();
+      const q = (S.tbFind || e.target.value || '').trim().toLowerCase();
       if (!q || S.busy) return;
-      const list = catsInView(S.tbFind);
+      const list = catsInView(S.tbFind || e.target.value);
       const hit = list.find((x) => x.c.name.toLowerCase() === q) || list.find((x) => String(x.n) === q) || list[0];
       if (!hit) return;
       S.tbFind = '';
+      S.topicDrop = false;
+      e.target.value = '';
+      e.target.defaultValue = '';
+      e.target.committedValue = '';
       Promise.resolve(applyTheme(hit.c.id, [S.viewer.ids[S.viewer.i]])).then(() => {
         const b = document.getElementById('tbFind');
-        if (b) b.focus();
+        if (b) { b.value = ''; b.focus(); }
       });
+      return;
+    }
+    if (e.key === 'Enter' && e.target && e.target.id === 'dtFind' && S.sel.size) {
+      // Enter in Side tab puts the tag on selected items and empties the box
+      e.preventDefault();
+      e.stopPropagation();
+      const q = (S.tabFind || e.target.value || '').trim().toLowerCase();
+      if (!q || S.busy) return;
+      const list = catsInView(S.tabFind || e.target.value);
+      const hit = list.find((x) => x.c.name.toLowerCase() === q) || list.find((x) => String(x.n) === q) || list[0];
+      if (!hit) return;
+      S.tabFind = '';
+      e.target.value = '';
+      e.target.defaultValue = '';
+      e.target.committedValue = '';
+      Promise.resolve(applyTheme(hit.c.id, [...S.sel])).then(() => {
+        const b = document.getElementById('dtFind');
+        if (b) { b.value = ''; refreshDtabTags(document.getElementById('dtTags')); b.focus(); }
+      });
+      return;
+    }
+    if (e.key === 'Escape' && e.target && e.target.id === 'dtFind') {
+      e.stopPropagation();
+      if (S.tabFind || e.target.value) {
+        S.tabFind = '';
+        e.target.value = '';
+        e.target.defaultValue = '';
+        const box = document.getElementById('dtTags');
+        if (box) refreshDtabTags(box);
+      } else {
+        e.target.blur();
+      }
       return;
     }
     if (e.key === 'Escape' && e.target && e.target.id === 'tbFind') {
@@ -7401,9 +7438,12 @@
         S.vidTab = el.dataset.tab === 'skips' ? 'skips' : el.dataset.tab === 'charts' ? 'charts' : 'notes';
         return render();
       }
-      case 'dtab-apply':
+      case 'dtab-apply': {
         S.tabFind = '';
+        const df = document.getElementById('dtFind');
+        if (df) { df.value = ''; df.defaultValue = ''; df.committedValue = ''; }
         return applyTheme(id, [...S.sel]);
+      }
       case 'dtab-close':
         S.tabOpen = false;
         S.sel.clear();
@@ -8093,10 +8133,13 @@
         }
         return render();
       }
-      case 'viewer-apply':
+      case 'viewer-apply': {
         S.tbFind = '';
         S.topicDrop = false;
+        const tf = document.getElementById('tbFind');
+        if (tf) { tf.value = ''; tf.defaultValue = ''; tf.committedValue = ''; }
         return applyTheme(id, [S.viewer.ids[S.viewer.i]]);
+      }
       case 'cache-clear':
         await api.clearCache();
         S.cache = await api.cacheInfo().catch(() => null);
