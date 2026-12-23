@@ -1434,18 +1434,24 @@
     return text.trim() ? `<div class="note-read">${esc(text).replace(/\n/g, '<br>')}</div>` : `<div class="note-read nr-empty">${empty}</div>`; // not "empty": that class is the big empty-page box
   }
 
+  // the note box of a folder (right-click on the left): the same card style as the Summary
   function renderSessNotePop() {
     const s = session(S.sessNote.id);
     if (!s) return '';
     const text = sessNoteText(s);
-    const st = S.sessDraft[s.id] !== undefined ? 'Saving…' : text.trim() ? '✓ Saved' : 'Type anything — it saves by itself';
+    const editing = S.noteUnlock === 'pop-' + s.id;
+    const st = S.sessDraft[s.id] !== undefined ? 'Saving…' : text.trim() ? '✓ Saved' : '';
+    const col = sumHeadColors()[editing ? 'edit' : 'read']; // the header colours chosen for the Summary
+    const fade = col && col !== 'none';
     return `<div class="pop-back" data-action="snote-close"></div>
     <div class="snote-pop" role="dialog" aria-label="Note for ${esc(s.name)}" style="top:${S.sessNote.top}px;left:${S.sessNote.left}px">
-      <div class="snote-head"><span class="snmark">✎</span><b>Note · ${esc(s.name)}</b><button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
-      ${S.noteUnlock === 'pop-' + s.id
-        ? `<textarea id="sessNoteBox" data-focus="snote-pop-${s.id}" data-sid="${s.id}" rows="${noteRows(text, 4, 14)}" placeholder="Anything about this session: topic, context, homework…">${esc(text)}</textarea>`
-        : noteRead(text, 'No note yet')}
-      <div class="snote-foot">${noteLockBtn('pop-' + s.id)}<span class="hint" id="snoteState">${S.noteUnlock === 'pop-' + s.id ? st : 'Locked'}</span></div>
+      <div class="snote-head ${fade ? 'has-fade' : ''}"${fade ? ` style="--ss-hc:${col}"` : ''}><b>${esc(s.name)}</b>${editing ? `<span class="snote-mode"${fade ? ` style="color:${col}"` : ''}>✎ Editing</span>` : ''}<button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
+      ${editing
+        ? `<textarea id="sessNoteBox" data-focus="snote-pop-${s.id}" data-sid="${s.id}" rows="4" dir="auto" placeholder="Anything about this session: topic, context, homework…">${esc(text)}</textarea>`
+        : text.trim()
+          ? `<div class="note-read" dir="auto">${esc(text)}</div>`
+          : '<div class="note-read nr-empty">No note yet</div>'}
+      <div class="snote-foot"><button class="nlock ${editing ? 'unlocked' : ''}" data-action="note-lock" data-key="pop-${s.id}" aria-pressed="${editing}">${editing ? '🔒 Click to lock · Esc' : '✎ Click to edit'}</button><span class="snote-state" id="snoteState">${st}</span></div>
     </div>`;
   }
   function openSessNote(id, rowEl) {
@@ -1487,7 +1493,7 @@
       ['⌘K, then “important”, “questions” or “untagged”', 'Show only the ★, ? or ◌ pictures (the count is next to each)'],
       ['The dot in the logo', 'Green all saved · red reading or saving · gold waiting · red tag as well: something failed'],
       ['Click free space on the left', 'Start page'],
-      ['Right-click a session (left)', 'Its note — opens locked, click the lock to edit, Esc closes'],
+      ['Right-click a session (left)', 'Its note — opens locked, “Click to edit” to write, Esc closes'],
     ]],
     ['Pictures grid', [
       ['Click picture', 'Select / unselect'],
