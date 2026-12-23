@@ -1434,23 +1434,29 @@
     return text.trim() ? `<div class="note-read">${esc(text).replace(/\n/g, '<br>')}</div>` : `<div class="note-read nr-empty">${empty}</div>`; // not "empty": that class is the big empty-page box
   }
 
-  // the note box of a folder (right-click on the left): the same card style as the Summary
-  function renderSessNotePop() {
-    const s = session(S.sessNote.id);
-    if (!s) return '';
+  // the note card of a folder, the same whether you right-click it or it shows by itself on hover
+  function noteCardHtml(s, editing) {
     const text = sessNoteText(s);
-    const editing = S.noteUnlock === 'pop-' + s.id;
     const col = sumHeadColors()[editing ? 'edit' : 'read']; // the header colours chosen for the Summary
     const fade = col && col !== 'none';
-    return `<div class="pop-back" data-action="snote-close"></div>
-    <div class="snote-pop" role="dialog" aria-label="Note for ${esc(s.name)}" style="top:${S.sessNote.top}px;left:${S.sessNote.left}px">
-      <div class="snote-head ${fade ? 'has-fade' : ''}" data-key="pop-${s.id}"${fade ? ` style="--ss-hc:${col}"` : ''}><b>${esc(s.name)}</b>${editing ? `<span class="snote-mode"${fade ? ` style="color:${col}"` : ''}>✎ Editing</span>` : ''}<button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
+    return `<div class="snote-head ${fade ? 'has-fade' : ''}" data-key="pop-${s.id}"${fade ? ` style="--ss-hc:${col}"` : ''}><b>${esc(s.name)}</b>${editing ? `<span class="snote-mode"${fade ? ` style="color:${col}"` : ''}>✎ Editing</span>` : ''}<button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
       ${editing
         ? `<textarea id="sessNoteBox" data-focus="snote-pop-${s.id}" data-sid="${s.id}" rows="4" dir="auto" placeholder="Anything about this session: topic, context, homework…">${esc(text)}</textarea>`
         : text.trim()
           ? `<div class="note-read" dir="auto">${esc(text)}</div>`
           : '<div class="note-read nr-empty">No note yet</div>'}
-      ${editing ? `<div class="snote-foot"><button class="nlock unlocked" data-action="note-lock" data-key="pop-${s.id}">🔒 Click to lock · Esc</button></div>` : ''}
+      ${editing ? `<div class="snote-foot"><button class="nlock unlocked" data-action="note-lock" data-key="pop-${s.id}">🔒 Click to lock · Esc</button></div>` : ''}`;
+  }
+  // next to a row on the left
+  function noteCardPos(r) {
+    return { top: Math.max(8, Math.min(r.top - 8, window.innerHeight - 330)), left: Math.round(r.right + 10) };
+  }
+  function renderSessNotePop() {
+    const s = session(S.sessNote.id);
+    if (!s) return '';
+    return `<div class="pop-back" data-action="snote-close"></div>
+    <div class="snote-pop" role="dialog" aria-label="Note for ${esc(s.name)}" style="top:${S.sessNote.top}px;left:${S.sessNote.left}px">
+      ${noteCardHtml(s, S.noteUnlock === 'pop-' + s.id)}
     </div>`;
   }
   // locked = reading, unlocked = writing
@@ -1470,7 +1476,7 @@
   }
   function openSessNote(id, rowEl) {
     const r = rowEl.getBoundingClientRect();
-    S.sessNote = { id, top: Math.max(8, Math.min(r.top - 8, window.innerHeight - 330)), left: Math.round(r.right + 10) };
+    S.sessNote = Object.assign({ id }, noteCardPos(r));
     S.noteUnlock = null; // opens locked = reading
     render();
   }
@@ -5184,18 +5190,10 @@
       snoteHoverEl.setAttribute('aria-hidden', 'true');
       document.body.appendChild(snoteHoverEl);
     }
-    const stats = [];
-    if (s.asks) stats.push(`?${s.asks}`);
-    if (s.stars) stats.push(`★${s.stars}`);
-    if (isCell) stats.unshift(`${row.dataset.k || 0}/${s.count} tagged`);
-    else stats.push(`${s.count} ${s.count === 1 ? 'file' : 'files'}`);
-    snoteHoverEl.innerHTML =
-      `<div class="snote-hover-head"><b>${esc(s.name)}</b>${note.trim() ? '<span>✎ Session Note</span>' : ''}</div>` +
-      (note.trim() ? `<div class="snote-hover-body" dir="auto">${esc(note)}</div>` : '') +
-      `<div class="snote-hover-foot"><span>${esc(stats.join(' · '))}</span><span>${isCell ? 'Click to open' : 'Right-click to edit'}</span></div>`;
+    snoteHoverEl.innerHTML = noteCardHtml(s, false);
     const r = row.getBoundingClientRect();
     const tile = row.classList.contains('stile') || row.classList.contains('mcell');
-    const left = tile ? Math.max(12, Math.min(Math.round(r.left), window.innerWidth - 322)) : Math.min(Math.round(r.right + 10), Math.max(12, window.innerWidth - 322));
+    const left = tile ? Math.max(12, Math.min(Math.round(r.left), window.innerWidth - 302)) : Math.min(noteCardPos(r).left, Math.max(12, window.innerWidth - 302));
     snoteHoverEl.style.left = left + 'px';
     snoteHoverEl.style.top = '12px';
     snoteHoverEl.classList.add('on');
@@ -5205,7 +5203,7 @@
       // under the tile, or above it when there is no room below
       top = r.bottom + 6 + ph > window.innerHeight - 8 ? Math.max(10, Math.round(r.top - ph - 6)) : Math.round(r.bottom + 6);
     } else {
-      top = Math.max(10, Math.min(Math.round(r.top - 8), window.innerHeight - ph - 12));
+      top = Math.max(8, Math.min(noteCardPos(r).top, window.innerHeight - ph - 12));
     }
     snoteHoverEl.style.top = top + 'px';
   }
