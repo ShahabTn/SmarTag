@@ -1437,9 +1437,8 @@
   // the note card of a folder, the same whether you right-click it or it shows by itself on hover
   function noteCardHtml(s, editing) {
     const text = sessNoteText(s);
-    const col = sumHeadColors()[editing ? 'edit' : 'read']; // the header colours chosen for the Summary
-    const fade = col && col !== 'none';
-    return `<div class="snote-head ${fade ? 'has-fade' : ''}" data-key="pop-${s.id}"${fade ? ` style="--ss-hc:${col}"` : ''}><b>${esc(s.name)}</b>${editing ? `<span class="snote-mode"${fade ? ` style="color:${col}"` : ''}>✎ Editing</span>` : ''}<button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
+    const col = sessColor(s); // the header takes the folder's own colour, as on the left
+    return `<div class="snote-head has-fade" data-key="pop-${s.id}" style="--ss-hc:${col}"><b>${esc(s.name)}</b>${editing ? `<span class="snote-mode" style="color:${col}">✎ Editing</span>` : ''}<button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
       ${editing
         ? `<textarea id="sessNoteBox" data-focus="snote-pop-${s.id}" data-sid="${s.id}" rows="4" dir="auto" placeholder="Anything about this session: topic, context, homework…">${esc(text)}</textarea>`
         : text.trim()
