@@ -3483,11 +3483,10 @@
     const initVal = S.pendingRangeVal !== null && S.pendingRangeVal !== undefined
       ? S.pendingRangeVal
       : (pl && dur && Number(pl.dataset.id) === (f && f.id) ? Math.round(((pl.currentTime || 0) / dur) * 1000) : 0);
-    const ICON_SNAP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
     const ICON_FS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
     const ICON_FS_EXIT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
     const isFs = !!document.fullscreenElement;
-    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><button class="vb vb-sm" data-action="vid-jump-back20" title="Back 20s (Shift+←)">↺20</button><button class="vb vb-sm" data-action="vid-jump-back" title="Back 10s (←)">↺10</button><button class="vb vb-sm" data-action="vid-jump-fwd" title="Forward 10s (→)">10↻</button><button class="vb vb-sm" data-action="vid-jump-fwd20" title="Forward 20s (Shift+→)">20↻</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="${initVal}" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span><button class="vb vb-snap" data-action="vid-snap" id="vbSnap" title="Capture frame snapshot (C)" aria-label="Capture frame snapshot">${ICON_SNAP}</button><button class="vb vb-fs" data-action="vid-fullscreen" id="vbFs" title="${isFs ? 'Exit full screen (Esc)' : 'Full screen'}" aria-label="${isFs ? 'Exit full screen' : 'Full screen'}">${isFs ? ICON_FS_EXIT : ICON_FS}</button></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
+    return `<div class="vbar" id="vbar"><button class="vb" data-action="vid-toggle" id="vbPlay" aria-label="Play or pause">▶</button><button class="vb vb-sm" data-action="vid-jump-back20" title="Back 20s (Shift+←)">↺20</button><button class="vb vb-sm" data-action="vid-jump-back" title="Back 10s (←)">↺10</button><button class="vb vb-sm" data-action="vid-jump-fwd" title="Forward 10s (→)">10↻</button><button class="vb vb-sm" data-action="vid-jump-fwd20" title="Forward 20s (Shift+→)">20↻</button><span class="vb-time" id="vbTime">00:00 / 00:00</span><div class="vseek-wrap"><div class="vseek-track" id="vseekMarks"></div><input id="vseek" type="range" min="0" max="1000" step="1" value="${initVal}" aria-label="Seek"></div>${abOn ? `<button class="vb-pill on" data-action="vid-ab-clear" title="Clear A–B loop">${abText}</button>` : ''}<button class="vb" data-action="vid-mute" id="vbMute" aria-label="Mute or unmute">🔊</button><span class="vb-time vb-vol" id="vbVol">100%</span><button class="vb vb-fs" data-action="vid-fullscreen" id="vbFs" title="${isFs ? 'Exit full screen (Esc)' : 'Full screen'}" aria-label="${isFs ? 'Exit full screen' : 'Full screen'}">${isFs ? ICON_FS_EXIT : ICON_FS}</button></div><div class="vol-badge" id="volBadge" aria-live="polite"></div>`;
   }
   function syncActiveJumpNote(p, overrideT) {
     const t = overrideT !== undefined ? overrideT : (p.currentTime || 0);
@@ -3936,30 +3935,6 @@
           </div>`;
         }).join('')}</div>` : `<div class="vi-empty">${linkedList.length ? 'No linked charts match the current filter.' : 'No charts linked yet. Click <b>+ Link chart</b> (or press <b>L</b>) at any timestamp — it links both ways!'}</div>`}
       </div>`;
-    const attsList = Array.isArray(f.atts) ? f.atts : [];
-    const snapSectionHtml = attsList.length ? `
-      <div class="vi-sec">
-        <div class="vp-h">SNAPSHOTS (${attsList.length})</div>
-        <div class="vi-charts-list">${attsList.map((a, i) => {
-          const src = a.copy || (a.path ? localThumb(a.path) : null);
-          const m = String(a.label || '').match(/(\d{1,2}:\d{2}(?::\d{2})?)/);
-          const tsLbl = m ? m[1] : '';
-          const tsSec = tsLbl ? tsLbl.split(':').map(Number).reduce((acc, v) => acc * 60 + v, 0) : null;
-          return `<div class="vi-lchart">
-            <div class="vi-lc-head">
-              ${tsSec !== null ? `<button class="vt-lc-time" data-action="seek" data-t="${tsSec}" title="Jump video to ${esc(tsLbl)}">▶ ${esc(tsLbl)}</button>` : `<span class="vt-lc-time muted">Snap</span>`}
-              <span class="vi-lc-fname">${esc(a.name)}</span>
-              <button class="vi-jdel" data-action="att-del" data-i="${i}" title="Remove snapshot" aria-label="Remove snapshot">×</button>
-            </div>
-            <button class="vi-lc-body" data-action="att-view" data-i="${i}" title="Show snapshot large">
-              ${src ? `<img alt="" src="${esc(src)}">` : `<span class="rel-none">?</span>`}
-              <div class="vi-lc-info">
-                <div class="vi-lc-take">${esc(a.label || 'Saved inside SmarTag')}</div>
-              </div>
-            </button>
-          </div>`;
-        }).join('')}</div>
-      </div>` : '';
 
     return `
     <div class="viewer vid-studio" role="dialog" aria-label="Video Study Studio">
@@ -3991,7 +3966,7 @@
             <div class="vi-tabs" role="tablist">
               <button class="vi-tab ${tab === 'notes' ? 'on' : ''}" data-action="vid-tab" data-tab="notes">Jump-Notes</button>
               <button class="vi-tab ${tab === 'skips' ? 'on' : ''}" data-action="vid-tab" data-tab="skips">✂ Skip (${skips.length})</button>
-              <button class="vi-tab ${tab === 'charts' ? 'on' : ''}" data-action="vid-tab" data-tab="charts">🖼 Charts (${linkedList.length + attsList.length})</button>
+              <button class="vi-tab ${tab === 'charts' ? 'on' : ''}" data-action="vid-tab" data-tab="charts">🖼 Charts (${linkedList.length})</button>
             </div>
             <button class="vi-hide-btn" data-action="toggle-vside" title="Hide Synchronized Jump-Notes & Inspector" aria-label="Hide panel">»</button>
           </div>
@@ -4016,7 +3991,7 @@
             </div>`;
           })()}
           <div class="vi-body">
-            ${tab === 'skips' ? skipsTabHtml : tab === 'charts' ? chartsTabHtml + snapSectionHtml : notesTabHtml}
+            ${tab === 'skips' ? skipsTabHtml : tab === 'charts' ? chartsTabHtml : notesTabHtml}
           </div>
         </div>`}
       </div>
@@ -5922,7 +5897,6 @@
         if (kl === 'n') { e.preventDefault(); return pauseToNote(player); }
         if (kl === 'l') { e.preventDefault(); return openLinkPick(); }
         if (kl === 'w') { e.preventDefault(); return toggleWatchedNow(Number(player.dataset.id)); }
-        if (kl === 'c') { e.preventDefault(); return captureVideoSnapshot(player); }
         if (e.key === '[') { e.preventDefault(); return jumpNoteMark(player, -1); }
         if (e.key === ']') { e.preventDefault(); return jumpNoteMark(player, 1); }
         if ((e.key === ',' || e.key === '.') && player.paused) {
@@ -7308,10 +7282,6 @@
         const pl = document.getElementById('player');
         if (pl) { pl.muted = !pl.muted; showVol(pl); }
         return;
-      }
-      case 'vid-snap': {
-        const pl = document.getElementById('player');
-        return captureVideoSnapshot(pl);
       }
       case 'vid-fullscreen': {
         const slot = document.getElementById('vidslot');
@@ -8838,34 +8808,6 @@
       ${vidPicker}
       ${scPicker}
     </div>`;
-  }
-
-  async function captureVideoSnapshot(pl) {
-    if (!pl || !pl.videoWidth || !pl.videoHeight) return toast('Wait for the video frame to load first.', true);
-    if (!api.addAttCopy) return toast('Snapshot requires restarting SmarTag (⌘Q).', true);
-    try {
-      const fid = Number(pl.dataset.id);
-      const t = Math.max(0, pl.currentTime || 0);
-      const ts = fmtTime(t);
-      const r = pl.getBoundingClientRect();
-      // Compute the visible video letterbox area inside object-fit: contain
-      const vr = pl.videoWidth / pl.videoHeight;
-      const br = r.width / Math.max(1, r.height);
-      let vw = r.width, vh = r.height, vx = r.left, vy = r.top;
-      if (vr > br) { vh = r.width / vr; vy = r.top + (r.height - vh) / 2; }
-      else { vw = r.height * vr; vx = r.left + (r.width - vw) / 2; }
-      const rect = { x: vx, y: vy, width: vw, height: vh };
-      const name = `frame_${ts.replace(/:/g, '-')}.jpg`;
-      const label = `Snapshot at ${ts}`;
-      const btn = document.getElementById('vbSnap');
-      if (btn) { btn.classList.add('flash'); setTimeout(() => btn.classList.remove('flash'), 320); }
-      S.snap = await api.addAttCopy(fid, name, label, rect);
-      reindex();
-      toast(`Saved snapshot at ${ts}`);
-      render();
-    } catch (err) {
-      toast(err.message || 'Could not capture video frame.', true);
-    }
   }
 
   function sessNoteHoverOn() {

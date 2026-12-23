@@ -636,24 +636,6 @@ handle('note:set', async ({ fileId, text }) => needLib().setNote(fileId, text));
 handle('link:add', async ({ fileId, toId, label }) => needLib().addLink(fileId, toId, label));
 handle('link:remove', async ({ fileId, toId }) => needLib().removeLink(fileId, toId));
 handle('att:remove', async ({ fileId, index }) => needLib().removeAtt(fileId, index));
-handle('att:addCopy', async ({ fileId, name, label, rect, copy }) => {
-  let jpegUrl = copy ? String(copy) : '';
-  if (!jpegUrl && rect && win && !win.isDestroyed()) {
-    const r = {
-      x: Math.max(0, Math.round(Number(rect.x) || 0)),
-      y: Math.max(0, Math.round(Number(rect.y) || 0)),
-      width: Math.max(1, Math.round(Number(rect.width) || 1)),
-      height: Math.max(1, Math.round(Number(rect.height) || 1)),
-    };
-    const img = await win.webContents.capturePage(r);
-    if (img.isEmpty()) throw new Error('Could not capture video frame.');
-    const sz = img.getSize();
-    const small = sz.width > 640 ? img.resize({ width: 640, quality: 'good' }) : img;
-    jpegUrl = 'data:image/jpeg;base64,' + small.toJPEG(80).toString('base64');
-  }
-  if (!jpegUrl || !jpegUrl.startsWith('data:image/')) throw new Error('Invalid snapshot image.');
-  return needLib().addAtt(fileId, { name: String(name || 'snapshot.jpg').slice(0, 80), label: String(label || '').slice(0, 120), copy: jpegUrl });
-});
 // a picture from this Mac: remember where it is, or keep a small copy (inside the themes file only)
 handle('att:add', async ({ fileId, mode }) => {
   const r = await dialog.showOpenDialog(win, { title: 'Pick a picture from this Mac', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic', 'bmp'] }] });
