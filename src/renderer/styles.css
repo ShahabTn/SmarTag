@@ -368,8 +368,8 @@ input { font: inherit; }
 .tb:disabled { opacity: .4; cursor: default; }
 .spacer { flex: 1; }
 
-.content { flex: 1; overflow-y: auto; padding: 16px 28px 40px; display: flex; flex-direction: column; gap: 22px; }
-.content > .theme-row { margin-top: -18px; }
+.content { flex: 1; overflow-y: auto; padding: 8px 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+.content > .theme-row { margin-top: -6px; }
 .group-head { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line);
   padding-bottom: 8px; margin-bottom: 12px; }
 .group-head b { font-size: 15px; }
@@ -377,7 +377,7 @@ input { font: inherit; }
 .gh-jump { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; padding: 0; border-radius: 5px; border: 1px solid var(--line2); background: var(--card); color: var(--muted); cursor: pointer; flex: none; transition: border-color .12s, color .12s, background .12s; }
 .gh-jump:hover { border-color: var(--accent); color: var(--accent); background: rgba(232,185,74,.12); }
 .top.top-ribbon .gh-back { width: 28px; height: 28px; border-radius: 7px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px;
   display: flex; flex-direction: column; gap: 7px; cursor: pointer; outline: 2px solid transparent;
   outline-offset: 2px; user-select: none; }
@@ -1919,14 +1919,14 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .brain-row .btn.small { height: 26px; font-size: 12px; padding: 0 9px; }
 
 /* start page: closed groups leave no gap; fonts one step smaller (0.38) */
-.content.home { gap: 8px; }
-.content.home .home-cat { margin-bottom: 6px; gap: 2px; }
-.content.home .hc-head { font-size: 16px; margin: 2px 0 6px; padding-bottom: 5px; }
+.content.home { padding: 6px 10px 12px; gap: 4px; }
+.content.home .home-cat { margin-bottom: 3px; gap: 2px; }
+.content.home .hc-head { font-size: 16px; margin: 1px 0 4px; padding-bottom: 3px; }
 .content.home .home-cat.is-shut .hc-head { margin-bottom: 0; }
 .content.home .hc-head .hint { font-size: 11px; font-weight: 600; }
 .content.home .hc-tri { width: 14px; height: 14px; font-size: 13px; }
-.content.home .home-group { margin-bottom: 10px; }
-.content.home .hg-head { font-size: 13px; margin: 0 0 6px; }
+.content.home .home-group { margin-bottom: 5px; }
+.content.home .hg-head { font-size: 13px; margin: 0 0 4px; }
 .content.home .st-name { font-size: 12px; }
 .content.home .hc-note { font-size: 12px; }
 
@@ -2233,7 +2233,7 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .ss-vrow.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--raised)); }
 
 /* start page tiles: 6 per row, one step more compact */
-.stiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.stiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
 .stile { padding: 7px 9px; gap: 2px; }
 .st-bar { height: 2px; margin-top: 1px; }
 @media (max-width: 1100px) { .stiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
@@ -2344,7 +2344,7 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .top-ribbon .btn, .top-ribbon .keys-toggle, .top-ribbon .seg-b { font-weight: 600; }
 
 /* video and picture folders, "Small": tiles about half the Grid size */
-.grid.grid-small { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.grid.grid-small { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 4px; }
 .grid-small .card { padding: 4px; border-radius: 8px; min-width: 0; }
 .grid-small .fname { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grid-small .chips { gap: 3px; }
@@ -2364,7 +2364,7 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .stiles .stile.vb-fade { background-image: linear-gradient(90deg, color-mix(in srgb, var(--c) 34%, transparent), transparent 62%); }
 .st-vi { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; color: var(--c); }
 .st-vi svg { display: block; width: 11px; height: 11px; }
-.stiles + .stiles { margin-top: 10px; }
+.stiles + .stiles { margin-top: 5px; }
 
 /* Settings → Bags: pick a colour for a folder or a bag */
 .col-sym { width: 24px; height: 24px; flex: none; padding: 0; border: 0; border-radius: 7px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px;
