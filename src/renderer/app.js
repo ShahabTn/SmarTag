@@ -790,6 +790,10 @@
   }
   // key is 'f:<folder id>' or 'b:<bag id>'; an empty colour puts it back to automatic
   function setPickedColor(key, color) {
+    if (String(key || '').startsWith('sum:')) {
+      setSumHeadColor(String(key).slice(4), color);
+      return;
+    }
     pushBagHist();
     const picked = pickedColors();
     const map = picked[key.slice(0, 1)];
@@ -2975,6 +2979,22 @@
       const renderSkinBtn = (sk) => `<button class="skin-btn ${cur === sk.id ? 'on' : ''}" data-action="set-skin" data-skin="${sk.id}" aria-pressed="${cur === sk.id}" title="${esc(sk.name)} (${sk.base})"><span class="skin-dots"><span class="skin-dot" style="background:${sk.background}"></span><span class="skin-dot" style="background:${sk.accent}"></span></span><span class="skin-name">${esc(sk.name)}</span></button>`;
       const darkSkins = SKINS.filter((s) => s.base === 'dark').map(renderSkinBtn).join('');
       const lightSkins = SKINS.filter((s) => s.base === 'light').map(renderSkinBtn).join('');
+      const shc = sumHeadColors();
+      const sumPickKey = S.pickColour === 'sum:read' || S.pickColour === 'sum:edit' ? S.pickColour : null;
+      const sumPickMode = sumPickKey ? sumPickKey.slice(4) : null;
+      const sumPickCur = sumPickMode ? shc[sumPickMode] : '';
+      const sumColBtn = (mode, label) => {
+        const col = shc[mode];
+        const on = col && col !== 'none';
+        return `<button class="col-sym sum-col-btn ${S.pickColour === 'sum:' + mode ? 'picking' : ''}" data-action="colour-open" data-key="sum:${mode}"${on ? ` style="--c:${col}"` : ''} title="Pick Summary ${label} header colour" aria-label="Pick Summary ${label} header colour"><i class="sum-col-dot" style="background:${on ? col : 'transparent'};border-color:${on ? col : 'var(--border)'}"></i><span>${label}</span></button>`;
+      };
+      const sumPickBar = !sumPickKey ? '' : `<div class="col-pick sum-col-pick">
+        <span class="hint" style="font-size:11px;margin-right:2px">${sumPickMode === 'edit' ? 'Edit:' : 'Saved:'}</span>
+        ${PICK_COLORS.map((c) => `<button class="col-sw ${c.toLowerCase() === String(sumPickCur).toLowerCase() ? 'on' : ''}" data-action="colour-set" data-key="${sumPickKey}" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}
+        <label class="col-own" title="Pick your own colour">+ own<input type="color" class="col-input" data-key="${sumPickKey}" value="${isHex(sumPickCur) ? sumPickCur : SUM_HEAD_DEFAULTS[sumPickMode]}"></label>
+        <button class="btn small" data-action="colour-set" data-key="${sumPickKey}" data-c="none" title="Turn off colour fade">off</button>
+        <button class="btn small" data-action="colour-set" data-key="${sumPickKey}" data-c="" title="Reset to default colour">default</button>
+      </div>`;
       body = `
       <div class="panel">
         <div class="p-title">Theme Skins</div>
@@ -2999,6 +3019,13 @@
           </div>
           <div class="opt-seg" role="group" aria-label="Video boxes">${[['arc', 'Thin arc'], ['fade', 'Colour fade']].map(([v, l]) => `<button class="${vidBoxStyle() === v ? 'on' : ''}" data-action="vidbox-style" data-v="${v}" aria-pressed="${vidBoxStyle() === v}">${l}</button>`).join('')}</div>
         </div>
+        <div class="opt-row">
+          <div class="opt-info">
+            <b>Summary header fade</b>
+            <span>Left-to-right colour fade on the Summary top bar for Saved and Edit mode.</span>
+          </div>
+          <div class="sum-col-pair">${sumColBtn('read', 'Saved')}${sumColBtn('edit', 'Edit')}</div>
+        </div>${sumPickBar}
         <div class="opt-row">
           <div class="opt-info">
             <b>Session note popup</b>
@@ -8834,7 +8861,10 @@
     const mainArea = editing
       ? `<div class="sum-ed ss-free" contenteditable="true" data-sid="${s.id}" data-field="main" data-ph="Write anything here…" dir="auto">${sanitizeSumHtml(sum.main || '')}</div>`
       : (hasTxt('main') ? `<div class="ss-body ss-free-r" title="Double-click to write">${formatSumText(sum.main || '')}</div>` : '<div class="hint" style="font-size:12px">Nothing written yet. Double-click here and write anything.</div>');
-    const sheetInner = `<div class="ss-paper-head">
+    const shc = sumHeadColors();
+    const headCol = editing ? shc.edit : shc.read;
+    const hasFade = !!(headCol && headCol !== 'none');
+    const sheetInner = `<div class="ss-paper-head${editing ? ' is-edit' : ' is-read'}${hasFade ? ' has-fade' : ''}"${hasFade ? ` style="--ss-hc:${headCol}"` : ''}>
           <div class="ss-ph-l">
             <h2>${esc(s.name)}</h2>
             <div class="ss-meta">
@@ -8849,6 +8879,7 @@
               <button data-action="sum-fmt" data-fmt="i" title="Italic / Kursiv (⌘I)" aria-label="Italic"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg></button>
               <button data-action="sum-fmt" data-fmt="li" title="Bullet list" aria-label="Bullet list"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg></button>
             </span>` : ''}
+            ${editing ? `<span class="ss-mode-lbl"${hasFade ? ` style="color:${headCol}"` : ''}>✎ Editing</span>` : ''}
             <span class="ss-save" id="sumSaveInd">${S.sumDraft[s.id] ? 'Saving…' : (has ? '✓ Saved' : '')}</span>
             ${editing ? '<span class="ss-save" style="color:var(--muted)">Esc to finish</span>' : ''}
           </div>
@@ -8926,6 +8957,27 @@
       ${vidPicker}
       ${scPicker}
     </div>`;
+  }
+
+  const SUM_HEAD_DEFAULTS = { read: '#2fd180', edit: '#e8b94a' };
+  function sumHeadColors() {
+    try {
+      const v = JSON.parse(localStorage.getItem('smartag.sumHeadColors') || '{}') || {};
+      return {
+        read: v.read === 'none' ? 'none' : (isHex(v.read) ? v.read : SUM_HEAD_DEFAULTS.read),
+        edit: v.edit === 'none' ? 'none' : (isHex(v.edit) ? v.edit : SUM_HEAD_DEFAULTS.edit),
+      };
+    } catch (e) {
+      return { ...SUM_HEAD_DEFAULTS };
+    }
+  }
+  function setSumHeadColor(mode, color) {
+    if (mode !== 'read' && mode !== 'edit') return;
+    const cur = sumHeadColors();
+    if (color === 'none') cur[mode] = 'none';
+    else if (isHex(color)) cur[mode] = color;
+    else cur[mode] = SUM_HEAD_DEFAULTS[mode];
+    try { localStorage.setItem('smartag.sumHeadColors', JSON.stringify(cur)); } catch (e) { /* ignore */ }
   }
 
   function sessNoteHoverOn() {
