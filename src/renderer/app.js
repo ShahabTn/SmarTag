@@ -4425,7 +4425,7 @@
       // every theme, in the same order as the left column (A→Z in the chips layout), each with its own number
       catsInView('').forEach((x) => {
         const c = x.c;
-        if (!lq || String(x.n) === lq || c.name.toLowerCase().includes(lq)) out.push({ g: 'Themes', ic: String(x.n), dot: c.color, label: c.name, hint: 'show its pictures', run: () => openView('theme', { tids: [c.id] }) });
+        if (!lq || String(x.n) === lq || c.name.toLowerCase().includes(lq)) out.push({ g: 'Themes', tid: c.id, ic: String(x.n), dot: c.color, label: c.name, hint: 'show its pictures', run: () => openView('theme', { tids: [c.id] }) });
       });
     }
     const sess = [];
@@ -4539,7 +4539,8 @@
       .map((x, i) => {
         const head = x.g !== last ? `<div class="jp-gh">${x.g}</div>` : '';
         last = x.g;
-        return `${head}<button class="jp-row ${i === S.jump.sel ? 'sel' : ''} ${x.q ? 'is-q' : ''}" data-action="jump-pick" data-id="${i}" role="option"><span class="jp-ic" ${x.dot ? `style="color:${esc(inkOf(x.dot))}"` : ''}>${esc(x.ic)}</span><span class="jp-t">${esc(x.label)}</span><span class="jp-h">${esc(x.hint)}</span><span class="jp-e">${i === S.jump.sel ? '↵' : ''}</span></button>`;
+        const on = x.tid !== undefined && (S.jump.picked || []).indexOf(x.tid) >= 0;
+        return `${head}<button class="jp-row ${i === S.jump.sel ? 'sel' : ''} ${x.q ? 'is-q' : ''} ${on ? 'picked' : ''}" data-action="jump-pick" data-id="${i}" role="option"><span class="jp-ic" ${x.dot ? `style="color:${esc(inkOf(x.dot))}"` : ''}>${esc(x.ic)}</span><span class="jp-t">${esc(x.label)}</span><span class="jp-h">${esc(x.hint)}</span><span class="jp-e">${on ? '✓' : i === S.jump.sel ? '↵' : ''}</span></button>`;
       })
       .join('');
   }
@@ -4551,7 +4552,7 @@
       <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jumpInput" data-focus="jump" value="${esc(S.jump.q)}" placeholder="Theme (psp · psp smt fvg), session, takeaway, or words in your notes" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
       <div class="jp-pills" id="jumpPills">${jumpPillsHtml()}</div>
       <div class="jp-list" id="jumpList" role="listbox">${jumpListHtml()}</div>
-      <div class="jp-ft">↑ ↓ move · ↵ open · Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ notes · Esc close</div>
+      <div class="jp-ft">${jumpFootHtml()}</div>
     </div>`;
   }
 
@@ -4940,10 +4941,42 @@
   function openJump() {
     if (S.mode !== 'app' || S.viewer) return;
     S.toolsOpen = false;
-    S.jump = { q: '', sel: 0, items: [], f: 'All' };
+    S.jump = { q: '', sel: 0, items: [], f: 'All', picked: [], before: null };
     render();
     const el = document.getElementById('jumpInput');
     if (el) el.focus();
+  }
+
+  // ⇧click on themes in the search box: pick several; the page behind shows the pictures that have all of them
+  function toggleJumpTheme(tid) {
+    const j = S.jump;
+    if (!j.picked.length) j.before = { view: S.view, sid: S.sid, tids: (S.tids || []).slice(), sessTids: (S.sessTids || []).slice(), onlyStar: S.onlyStar, onlyAsk: S.onlyAsk, searchBack: S.searchBack };
+    const i = j.picked.indexOf(tid);
+    if (i < 0) j.picked.push(tid);
+    else j.picked.splice(i, 1);
+    j.sel = -1; // nothing highlighted: ↵ just closes and keeps what you picked
+    const list = document.getElementById('jumpList');
+    const top = list ? list.scrollTop : 0;
+    lockNotes();
+    S.sessNote = null;
+    if (j.picked.length) openView('theme', { tids: j.picked.slice() });
+    else {
+      openView(j.before.view, { sid: j.before.sid, tids: j.before.tids });
+      Object.assign(S, { sessTids: j.before.sessTids, onlyStar: j.before.onlyStar, onlyAsk: j.before.onlyAsk, searchBack: j.before.searchBack });
+      render();
+    }
+    const after = document.getElementById('jumpList');
+    if (after) after.scrollTop = top;
+    const inp = document.getElementById('jumpInput');
+    if (inp) inp.focus();
+  }
+  function jumpFootHtml() {
+    const picked = (S.jump && S.jump.picked) || [];
+    if (!picked.length) return '↑ ↓ move · ↵ open · ⇧click several themes · Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ notes · Esc close';
+    const names = picked.map((id) => (visCats().find((c) => c.id === id) || { name: '?' }).name);
+    const files = [];
+    S.snap.sessions.forEach((s) => (S.snap.files[s.id] || []).forEach((f) => picked.every((t) => f.categories.indexOf(t) >= 0) && files.push(f)));
+    return `<b class="jp-picked">${esc(names.join(' + '))}</b> · ${countLabel(files)} · ⇧click to add or remove · ↵ done`;
   }
 
   function closeJump() {
@@ -5732,7 +5765,7 @@
         e.preventDefault();
         const n = (S.jump.items || []).length;
         if (n) {
-          S.jump.sel = (S.jump.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+          S.jump.sel = S.jump.sel < 0 ? (e.key === 'ArrowDown' ? 0 : n - 1) : (S.jump.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
           refreshJump();
         }
       } else if (e.key === 'Enter') {
@@ -7837,8 +7870,11 @@
         if (inp) inp.focus();
         return;
       }
-      case 'jump-pick':
+      case 'jump-pick': {
+        const item = (S.jump.items || [])[id];
+        if (e.shiftKey && item && item.tid !== undefined) return toggleJumpTheme(item.tid);
         return pickJump(id);
+      }
       case 'link-open':
         return openLinkPick();
       case 'lp-folder':

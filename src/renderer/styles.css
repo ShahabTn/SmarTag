@@ -2361,3 +2361,6 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .sum-col-pick { margin: 6px 0 8px; justify-content: flex-end; }
 .snote-pop .nlock, .snote-pop .nlock.unlocked { width: auto; height: auto; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); }
 .snote-pop .nlock:hover { color: var(--text); }
+.jp-list { user-select: none; -webkit-user-select: none; }
+.jp-row.picked { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.jp-picked { color: var(--accent); }
