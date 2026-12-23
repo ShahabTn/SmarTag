@@ -2088,6 +2088,12 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .ss-mode-lbl {
   font-size: 11px; font-weight: 700; color: var(--accent); white-space: nowrap;
 }
+.ss-done-btn {
+  height: 22px; padding: 0 8px; border-radius: 5px;
+  border: 1px solid var(--border); background: var(--raised); color: var(--text);
+  font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.ss-done-btn:hover { border-color: var(--accent); color: var(--accent); }
 .ss-ph-l { min-width: 0; flex: 1 1 180px; }
 .ss-ph-l h2 { margin: 0 0 5px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
 .ss-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--text-muted); }

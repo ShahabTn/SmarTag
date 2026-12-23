@@ -5273,13 +5273,15 @@
     if (fb) e.preventDefault();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && S.sumEdit && S.sessTab === 'summary' && e.target.closest && e.target.closest('.ss-paper')) {
+    if ((e.key === 'Escape' || e.code === 'Escape') && S.sumEdit && S.sessTab === 'summary' &&
+        !S.viewer && !S.sumPinOpen && !S.sumVidOpen && !S.scPin && !S.cmd && !S.keys && !S.ask && !S.picker && !S.sessNote && !S.toolsOpen && !S.kpick) {
       e.preventDefault();
+      e.stopImmediatePropagation();
       leaveSumEdit();
       render();
       return;
     }
-  });
+  }, true);
   // a click outside the page finishes writing
   document.addEventListener('click', (e) => {
     if (!S.sumEdit || S.sessTab !== 'summary') return;
@@ -8361,6 +8363,9 @@
   });
   function leaveSumEdit() {
     if (!S.sumEdit) return;
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.ss-paper')) {
+      try { document.activeElement.blur(); } catch (e) { /* ignore */ }
+    }
     flushSumSave();
     S.sumEdit = false;
   }
@@ -8881,7 +8886,7 @@
             </span>` : ''}
             ${editing ? `<span class="ss-mode-lbl"${hasFade ? ` style="color:${headCol}"` : ''}>✎ Editing</span>` : ''}
             <span class="ss-save" id="sumSaveInd">${S.sumDraft[s.id] ? 'Saving…' : (has ? '✓ Saved' : '')}</span>
-            ${editing ? '<span class="ss-save" style="color:var(--muted)">Esc to finish</span>' : ''}
+            ${editing ? '<button class="ss-done-btn" data-action="sum-edit-toggle" title="Finish editing (Esc)">Done · Esc</button>' : ''}
           </div>
         </div>
         ${mainArea}
