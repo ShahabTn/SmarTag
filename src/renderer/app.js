@@ -1440,19 +1440,33 @@
     if (!s) return '';
     const text = sessNoteText(s);
     const editing = S.noteUnlock === 'pop-' + s.id;
-    const st = S.sessDraft[s.id] !== undefined ? 'Saving…' : text.trim() ? '✓ Saved' : '';
     const col = sumHeadColors()[editing ? 'edit' : 'read']; // the header colours chosen for the Summary
     const fade = col && col !== 'none';
     return `<div class="pop-back" data-action="snote-close"></div>
     <div class="snote-pop" role="dialog" aria-label="Note for ${esc(s.name)}" style="top:${S.sessNote.top}px;left:${S.sessNote.left}px">
-      <div class="snote-head ${fade ? 'has-fade' : ''}"${fade ? ` style="--ss-hc:${col}"` : ''}><b>${esc(s.name)}</b>${editing ? `<span class="snote-mode"${fade ? ` style="color:${col}"` : ''}>✎ Editing</span>` : ''}<button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
+      <div class="snote-head ${fade ? 'has-fade' : ''}" data-key="pop-${s.id}"${fade ? ` style="--ss-hc:${col}"` : ''}><b>${esc(s.name)}</b>${editing ? `<span class="snote-mode"${fade ? ` style="color:${col}"` : ''}>✎ Editing</span>` : ''}<button class="x" data-action="snote-close" aria-label="Close" title="Close (Esc)">×</button></div>
       ${editing
         ? `<textarea id="sessNoteBox" data-focus="snote-pop-${s.id}" data-sid="${s.id}" rows="4" dir="auto" placeholder="Anything about this session: topic, context, homework…">${esc(text)}</textarea>`
         : text.trim()
           ? `<div class="note-read" dir="auto">${esc(text)}</div>`
           : '<div class="note-read nr-empty">No note yet</div>'}
-      <div class="snote-foot"><button class="nlock ${editing ? 'unlocked' : ''}" data-action="note-lock" data-key="pop-${s.id}" aria-pressed="${editing}">${editing ? '🔒 Click to lock · Esc' : '✎ Click to edit'}</button><span class="snote-state" id="snoteState">${st}</span></div>
+      ${editing ? `<div class="snote-foot"><button class="nlock unlocked" data-action="note-lock" data-key="pop-${s.id}">🔒 Click to lock · Esc</button></div>` : ''}
     </div>`;
+  }
+  // locked = reading, unlocked = writing
+  function toggleNoteLock(key) {
+    if (S.noteUnlock === key) {
+      lockNotes();
+      return render();
+    }
+    lockNotes(); // only one note open for editing at a time
+    S.noteUnlock = key;
+    render();
+    const ta = key.startsWith('pop-') ? document.getElementById('sessNoteBox') : key.startsWith('inline-') ? document.getElementById('sessNoteInline') : document.querySelector(`textarea[data-cat="${key.slice(4)}"][data-field=note]`);
+    if (ta) {
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
   }
   function openSessNote(id, rowEl) {
     const r = rowEl.getBoundingClientRect();
@@ -1464,8 +1478,6 @@
   function onSessNoteInput(el) {
     const id = Number(el.dataset.sid);
     S.sessDraft[id] = el.value;
-    const st = document.getElementById('snoteState');
-    if (st) st.textContent = 'Saving…';
     clearTimeout(sessTimers[id]);
     sessTimers[id] = setTimeout(() => saveSessNote(id), 700);
   }
@@ -1493,7 +1505,7 @@
       ['⌘K, then “important”, “questions” or “untagged”', 'Show only the ★, ? or ◌ pictures (the count is next to each)'],
       ['The dot in the logo', 'Green all saved · red reading or saving · gold waiting · red tag as well: something failed'],
       ['Click free space on the left', 'Start page'],
-      ['Right-click a session (left)', 'Its note — opens locked, “Click to edit” to write, Esc closes'],
+      ['Right-click a session (left)', 'Its note — opens locked, double-click its header to start or stop writing, Esc closes'],
     ]],
     ['Pictures grid', [
       ['Click picture', 'Select / unselect'],
@@ -7099,22 +7111,8 @@
         lockNotes();
         S.sessNote = null;
         return render();
-      case 'note-lock': {
-        const key = el.dataset.key;
-        if (S.noteUnlock === key) {
-          lockNotes();
-          return render();
-        }
-        lockNotes(); // only one note open for editing at a time
-        S.noteUnlock = key;
-        render();
-        const ta = key.startsWith('pop-') ? document.getElementById('sessNoteBox') : key.startsWith('inline-') ? document.getElementById('sessNoteInline') : document.querySelector(`textarea[data-cat="${key.slice(4)}"][data-field=note]`);
-        if (ta) {
-          ta.focus();
-          ta.setSelectionRange(ta.value.length, ta.value.length);
-        }
-        return;
-      }
+      case 'note-lock':
+        return toggleNoteLock(el.dataset.key);
       case 'cat-note-edit':
         try {
           localStorage.setItem('settingsTab', 'tags');
@@ -8376,6 +8374,12 @@
     S.sumEdit = false;
   }
   document.addEventListener('dblclick', (e) => {
+    // double click on the header of a folder's note box starts / stops writing
+    const noteHead = e.target.closest && e.target.closest('.snote-head');
+    if (noteHead) {
+      if (!e.target.closest('button')) toggleNoteLock(noteHead.dataset.key);
+      return;
+    }
     // double click on the Summary page starts writing
     const paper = e.target.closest && e.target.closest('.ss-paper');
     if (paper && S.sessTab === 'summary' && !S.sumEdit && !e.target.closest('button, a, input, textarea, .ss-paper-head, [data-action]')) {

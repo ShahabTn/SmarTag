@@ -816,7 +816,7 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
 .pop-back { position: fixed; inset: 0; z-index: 60; background: transparent; }
 .snote-pop { position: fixed; z-index: 61; width: 290px; background: var(--c-232529); border: 1px solid var(--c-3a3d44); border-radius: 12px; overflow: hidden;
   box-shadow: 0 16px 40px rgba(0,0,0,.45); }
-.snote-head { display: flex; align-items: center; gap: 10px; padding: 11px 12px 11px 14px; border-bottom: 1px solid var(--line); }
+.snote-head { user-select: none; -webkit-user-select: none; display: flex; align-items: center; gap: 10px; padding: 11px 12px 11px 14px; border-bottom: 1px solid var(--line); }
 .snote-head.has-fade { background-image: linear-gradient(90deg, color-mix(in srgb, var(--ss-hc) 32%, transparent), transparent 58%); }
 [data-theme="light"] .snote-head.has-fade { background-image: linear-gradient(90deg, color-mix(in srgb, var(--ss-hc) 22%, transparent), transparent 58%); }
 .snote-head b { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -826,8 +826,7 @@ kbd { display: inline-block; font: 600 12px/1 -apple-system, sans-serif; padding
   font: inherit; font-size: 14px; line-height: 1.7; color: var(--c-e8e9eb); unicode-bidi: plaintext; text-align: start; }
 .snote-pop textarea { field-sizing: content; resize: none; background: transparent; border: 0; border-radius: 0; outline: none; caret-color: var(--accent); }
 .snote-pop .note-read { white-space: pre-wrap; }
-.snote-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; }
-.snote-state { color: var(--profit); white-space: nowrap; }
+.snote-foot { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; }
 .snote-inline { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 14px; padding: 8px 12px; border: 1px dashed var(--c-3a3d44); border-radius: 10px; }
 .snote-inline.has { border-style: solid; background: var(--c-1c1d20); }
 .snote-inline .snmark { padding-top: 3px; }

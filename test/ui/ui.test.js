@@ -782,14 +782,13 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.snote-pop [data-action=open-session]').count(), 0, 'no Open session button');
   await page.screenshot({ path: shots + '/37-note-empty.png', clip: { x: 0, y: 140, width: 620, height: 160 } });
   assert.strictEqual(await page.locator('#sessNoteBox').count(), 0, 'opens locked: reading, nothing to type into');
-  await page.click('.snote-pop .nlock');
+  await page.dblclick('.snote-pop .snote-head b'); // double-click the header to write
   await page.waitForSelector('.snote-pop .nlock.unlocked');
   assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'sessNoteBox', 'unlocked: cursor is in the note');
   await page.keyboard.type('London liquidity sweeps');
   await page.keyboard.press('Enter');
   await page.keyboard.type('Homework: 5 examples');
   await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'setSessionNote' && /Homework: 5 examples$/.test(c[2])));
-  await page.waitForSelector('#snoteState:has-text("Saved")');
   assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'sessNoteBox', 'still typing after the save');
   await page.waitForSelector('.side .nav.sess[title^="03_260216"] .snmark');
   await page.screenshot({ path: shots + '/35-session-note-pop.png' });
