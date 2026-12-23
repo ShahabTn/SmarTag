@@ -118,17 +118,31 @@ function mergeSummary(b, m, t) {
   const bp = b.poster || {};
   const mp = m.poster || {};
   const tp = t.poster || {};
-  return {
+  const pins = set3(b.pins, m.pins, t.pins);
+  const cards = set3(b.cards, m.cards, t.cards, (c) => String(c.id));
+  const videoId = pick(b.videoId === undefined ? null : b.videoId, m.videoId === undefined ? null : m.videoId, t.videoId === undefined ? null : t.videoId);
+  const allPaths = Object.assign({}, b.pinPaths || {}, t.pinPaths || {}, m.pinPaths || {});
+  const keepIds = new Set([...pins, ...cards.flatMap((c) => c.pins || [])].map(String));
+  const pinPaths = {};
+  for (const [k, v] of Object.entries(allPaths)) if (keepIds.has(String(k)) && v) pinPaths[k] = v;
+  const videoPath = videoId === null ? ''
+    : (videoId === m.videoId && m.videoPath) ? m.videoPath
+    : (videoId === t.videoId && t.videoPath) ? t.videoPath
+    : (videoId === b.videoId && b.videoPath) ? b.videoPath : '';
+  const out = {
     main: text3(b.main, m.main, t.main),
     setups: text3(b.setups, m.setups, t.setups),
     rules: text3(b.rules, m.rules, t.rules),
     practice: text3(b.practice, m.practice, t.practice),
-    pins: set3(b.pins, m.pins, t.pins),
-    cards: set3(b.cards, m.cards, t.cards, (c) => String(c.id)),
+    pins,
+    cards,
     poster: { headline: pick(bp.headline || '', mp.headline || '', tp.headline || ''), remember: text3(bp.remember, mp.remember, tp.remember), week: text3(bp.week, mp.week, tp.week) },
-    videoId: pick(b.videoId === undefined ? null : b.videoId, m.videoId === undefined ? null : m.videoId, t.videoId === undefined ? null : t.videoId),
+    videoId,
     updatedAt: [m.updatedAt || '', t.updatedAt || ''].sort()[1],
   };
+  if (Object.keys(pinPaths).length) out.pinPaths = pinPaths;
+  if (videoPath) out.videoPath = videoPath;
+  return out;
 }
 
 function mergeSession(b = {}, m = {}, t = {}) {

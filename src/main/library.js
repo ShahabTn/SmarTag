@@ -111,7 +111,55 @@ class Library {
     const s = this.data.sessions.find((x) => Number(x.id) === Number(sessionId));
     if (!s) throw new Error('This session is no longer in the library.');
     const dupName = this.matchByName && this.data.sessions.filter((x) => x.name === s.name).length > 1;
-    this.store.setSessionSummary({ id: s.id, name: s.name, path: s.path || '', keepPath: this.matchByName, dupName }, summary);
+    const sArg = { id: s.id, name: s.name, path: s.path || '', keepPath: this.matchByName, dupName };
+    let enriched = summary;
+    if (summary && typeof summary === 'object') {
+      const prev = this.store.sessionSummary(sArg) || {};
+      const prevPaths = (prev.pinPaths && typeof prev.pinPaths === 'object') ? prev.pinPaths : {};
+      const all = this.allFiles();
+      const liveById = new Map(all.map((f) => [String(f.id), f]));
+      const pinPaths = Object.assign({}, prevPaths);
+      const normRef = (rawId, oldPath) => {
+        if (rawId === null || rawId === undefined || rawId === '' || !Number.isFinite(Number(rawId))) return { id: null, path: '' };
+        let id = Number(rawId);
+        const live = liveById.get(String(id));
+        if (live && this.matchByName) {
+          const resolved = this._files([id])[0];
+          if (resolved) id = Number(resolved.id);
+        }
+        const storedPic = this.store.data && this.store.data.pictures && this.store.data.pictures[id];
+        if (storedPic) return { id, path: '' };
+        const path = (this.matchByName && oldPath)
+          ? oldPath
+          : ((live && live.path) || oldPath || '');
+        return { id, path };
+      };
+      const mapPins = (arr) => {
+        if (!Array.isArray(arr)) return [];
+        const out = [];
+        for (const pid of arr) {
+          const r = normRef(pid, prevPaths[String(pid)]);
+          if (r.id !== null && !out.includes(r.id)) {
+            out.push(r.id);
+            if (r.path) pinPaths[String(r.id)] = r.path;
+          }
+        }
+        return out;
+      };
+      const nextPins = mapPins(summary.pins);
+      const nextCards = Array.isArray(summary.cards)
+        ? summary.cards.map((c) => Object.assign({}, c, { pins: mapPins(c && c.pins) }))
+        : [];
+      const vr = normRef(summary.videoId, summary.videoPath || (String(summary.videoId) === String(prev.videoId) ? prev.videoPath : ''));
+      enriched = Object.assign({}, summary, {
+        pins: nextPins,
+        cards: nextCards,
+        pinPaths,
+        videoId: vr.id,
+        videoPath: vr.path,
+      });
+    }
+    this.store.setSessionSummary(sArg, enriched);
     return this.snapshot();
   }
 
@@ -134,14 +182,53 @@ class Library {
     };
     const sessNameCounts = new Map();
     for (const s of this.data.sessions) sessNameCounts.set(s.name, (sessNameCounts.get(s.name) || 0) + 1);
+    let remapSummaryForView = (sum) => sum;
     if (this.matchByName) {
+      const { parts: splitParts } = require('./pathmatch');
+      const byFullPath = new Map();
+      const byEnd = new Map();
       for (const [sid, list] of Object.entries(this.data.files)) {
         const sname = names.get(sid) || '';
         for (const f of list) {
-          const rid = this.store.resolveId(this._key(f, sname, filePathOf(sid, f), isDup(sname, f)));
+          const fp = filePathOf(sid, f);
+          const rid = this.store.resolveId(this._key(f, sname, fp, isDup(sname, f)));
           shown.set(String(rid), f.id);
+          const p = splitParts(fp || (sname + '/' + f.name));
+          if (p.length) {
+            const full = p.join('/');
+            const twice = (m, key) => m.has(key) && (m.get(key) === null || m.get(key) !== f.id);
+            byFullPath.set(full, twice(byFullPath, full) ? null : f.id);
+            for (let k = 3; k <= Math.min(6, p.length); k++) {
+              const suf = p.slice(p.length - k).join('/');
+              byEnd.set(suf, twice(byEnd, suf) ? null : f.id);
+            }
+          }
         }
       }
+      const resolveViewId = (storedId, storedPath) => {
+        if (storedId === null || storedId === undefined) return null;
+        if (shown.has(String(storedId))) return shown.get(String(storedId));
+        const p = splitParts(storedPath || ((this.store.data && this.store.data.pictures && this.store.data.pictures[storedId] && this.store.data.pictures[storedId].path) || ''));
+        if (p.length) {
+          const full = p.join('/');
+          if (byFullPath.get(full)) return byFullPath.get(full);
+          for (let k = Math.min(6, p.length); k >= 3; k--) {
+            const suf = p.slice(p.length - k).join('/');
+            if (byEnd.get(suf)) return byEnd.get(suf);
+          }
+        }
+        return storedId;
+      };
+      remapSummaryForView = (sum) => {
+        if (!sum || typeof sum !== 'object') return sum;
+        const pp = (sum.pinPaths && typeof sum.pinPaths === 'object') ? sum.pinPaths : {};
+        const mapArr = (arr) => Array.isArray(arr) ? [...new Set(arr.map((pid) => resolveViewId(pid, pp[String(pid)])))].filter((x) => x !== null) : [];
+        return Object.assign({}, sum, {
+          pins: mapArr(sum.pins),
+          cards: Array.isArray(sum.cards) ? sum.cards.map((c) => Object.assign({}, c, { pins: mapArr(c.pins) })) : [],
+          videoId: sum.videoId !== null && sum.videoId !== undefined ? resolveViewId(sum.videoId, sum.videoPath) : null,
+        });
+      };
     }
     for (const [sid, list] of Object.entries(this.data.files)) {
       const sname = names.get(sid) || '';
@@ -164,7 +251,7 @@ class Library {
           count: list.length,
           videos: list.filter((f) => f.kind === 'video').length,
           note: this.store.sessionNote(sArg),
-          summary: this.store.sessionSummary(sArg),
+          summary: remapSummaryForView(this.store.sessionSummary(sArg)),
           star: this.store.sessionStar(sArg),
           stars: list.filter((f) => this.store.starOf(this.matchByName ? this.store.resolveId(this._key(f, s.name, filePathOf(s.id, f), isDup(s.name, f))) : f.id)).length,
           asks: list.filter((f) => this.store.askOf(this.matchByName ? this.store.resolveId(this._key(f, s.name, filePathOf(s.id, f), isDup(s.name, f))) : f.id)).length,

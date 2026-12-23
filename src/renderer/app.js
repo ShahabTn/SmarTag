@@ -253,6 +253,14 @@
 
   function renderAllNotes() {
     const blocks = [];
+    const withSum = S.snap.sessions.filter((s) => sessSummaryPlain(s));
+    if (withSum.length) {
+      blocks.push(`<div class="group-head"><b>Study Sheets</b><span>${plural(withSum.length, 'session')}</span></div>` +
+        '<div class="sngrid">' + withSum.map((s) => {
+          const txt = sessSummaryPlain(s);
+          return `<button class="snote-hit" data-action="open-session-summary" data-id="${s.id}" title="${esc(txt.slice(0, 400))}"><b>${esc(s.name)}</b><span>≡ ${esc(txt.replace(/\s+/g, ' ').slice(0, 180))}</span></button>`;
+        }).join('') + '</div>');
+    }
     const withNote = S.snap.sessions.filter((s) => (s.note || '').trim());
     if (withNote.length) {
       blocks.push(`<div class="group-head"><b>Session notes</b><span>${plural(withNote.length, 'session')}</span></div>` +
@@ -1356,11 +1364,21 @@
     }
     if (S.view === 'notes') {
       const q = S.noteQ.toLowerCase();
-      const hits = S.snap.sessions.filter((s) => (s.note || '').toLowerCase().includes(q));
+      const sumHits = S.snap.sessions.filter((s) => {
+        const txt = sessSummaryPlain(s);
+        return txt && (!q || txt.toLowerCase().includes(q));
+      });
+      const hits = S.snap.sessions.filter((s) => (s.note || '').toLowerCase().includes(q) && (s.note || '').trim());
+      let pre = '';
+      if (sumHits.length) {
+        const slist = sumHits.map((s) => `<button class="snote-hit" data-action="open-session-summary" data-id="${s.id}"><b>${esc(s.name)}</b><span>≡ ${esc(sessSummaryPlain(s).replace(/\s+/g, ' ').slice(0, 160))}</span></button>`).join('');
+        pre += `<section><div class="group-head"><b>Study Sheets</b><span>${plural(sumHits.length, 'session')}</span></div>${slist}</section>`;
+      }
       if (hits.length) {
         const list = hits.map((s) => `<button class="snote-hit" data-action="open-session" data-id="${s.id}"><b>${esc(s.name)}</b><span>✎ ${esc((s.note || '').replace(/\s+/g, ' ').slice(0, 160))}</span></button>`).join('');
-        body = `<section><div class="group-head"><b>Session notes</b><span>${plural(hits.length, 'session')}</span></div>${list}</section>` + (total ? body : '');
+        pre += `<section><div class="group-head"><b>Session notes</b><span>${plural(hits.length, 'session')}</span></div>${list}</section>`;
       }
+      if (pre) body = pre + (total ? body : '');
     }
     const backBtn = S.view === 'session' && S.searchBack
       ? `<button class="gh-jump gh-back" data-action="search-back" title="Back to ${esc(S.searchBack.label || 'search')}" aria-label="Back to ${esc(S.searchBack.label || 'search')}"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M7.5 1.5l-5 3.5 5 3.5z"/></svg></button>`
@@ -4406,6 +4424,17 @@
       let added = 0;
       for (const s of S.snap.sessions) {
         if (added >= cap) break;
+        const sumTxt = sessSummaryPlain(s);
+        if (sumTxt && (!lq || sumTxt.toLowerCase().includes(lq) || s.name.toLowerCase().includes(lq))) {
+          out.push({
+            g: 'Notes',
+            ic: '≡',
+            label: sumTxt.replace(/\s+/g, ' ').slice(0, 90),
+            hint: 'Study Sheet · ' + s.name,
+            run: () => { lockNotes(); flushSumSave(); S.sessNote = null; S.sessTab = 'summary'; S.sumEdit = false; openView('session', { sid: s.id }); },
+          });
+          added++;
+        }
         const sn = (s.note || '').trim();
         if (sn && (!lq || sn.toLowerCase().includes(lq) || s.name.toLowerCase().includes(lq))) {
           out.push({
@@ -5226,7 +5255,7 @@
   // a click outside the page finishes writing
   document.addEventListener('click', (e) => {
     if (!S.sumEdit || S.sessTab !== 'summary') return;
-    if (e.target.closest && e.target.closest('.ss-paper, .ss-pin-modal, .toast')) return;
+    if (e.target.closest && e.target.closest('.ss-paper, .ss-side, .ss-pin-modal, .toast')) return;
     leaveSumEdit();
     setTimeout(render, 0);
   }, true);
@@ -6282,6 +6311,11 @@
       if (!e.target.closest('[data-action]')) return render();
       render();
     }
+    if (S.pickColour && !e.target.closest('.col-pick, .col-sym')) {
+      S.pickColour = null;
+      if (!e.target.closest('[data-action]')) return render();
+      render();
+    }
     if (e.target && e.target.id === 'tbFind' && S.viewer && !S.topicDrop) {
       S.topicDrop = true;
       return render();
@@ -6617,7 +6651,7 @@
         const inp = document.getElementById('sumNewChk');
         if (!s || !inp || !inp.value.trim()) return;
         const sum = Object.assign({}, sessSummaryObj(s));
-        const cur = String(sum.practice || '').trim();
+        const cur = sumFieldPlainText(sum.practice || '').trim();
         sum.practice = (cur ? cur + '\n' : '') + '☐ ' + inp.value.trim();
         sum.updatedAt = new Date().toISOString();
         S.sumDraft[s.id] = sum;
@@ -8345,6 +8379,11 @@
     api.onThemesChanged(async () => {
       const ids = Object.keys(S.noteDraft).map(Number);
       const before = new Map(ids.map((id) => [id, byId.has(id) ? byId.get(id).f.note || '' : '']));
+      const sumSids = new Set([...Object.keys(S.sumDraft).map(Number), ...(S.sumEdit && S.sid ? [Number(S.sid)] : [])]);
+      const sumBefore = new Map([...sumSids].map((sid) => {
+        const os = session(sid);
+        return [sid, os && os.summary ? Object.assign({}, os.summary) : {}];
+      }));
       try {
         S.snap = await api.load();
       } catch (e) {
@@ -8360,6 +8399,26 @@
         const join = (t) => [t, ...added].filter(Boolean).join('\n');
         S.noteDraft[id] = join(S.noteDraft[id]);
         if (S.proseDraft[id]) S.proseDraft[id].base = join(S.proseDraft[id].base);
+      }
+      for (const sid of sumSids) {
+        const ns = session(sid);
+        if (!ns || !ns.summary) continue;
+        const prev = sumBefore.get(sid) || {};
+        const curDraft = S.sumDraft[sid] ? Object.assign({}, S.sumDraft[sid]) : sessSummaryObj(ns);
+        let touchedDraft = false;
+        for (const fk of ['main', 'setups', 'rules', 'practice']) {
+          const hadLines = new Set(sumFieldPlainText(prev[fk] || '').split('\n').map((l) => l.trim()).filter(Boolean));
+          const curLines = new Set(sumFieldPlainText(curDraft[fk] || '').split('\n').map((l) => l.trim()).filter(Boolean));
+          const incoming = sumFieldPlainText(ns.summary[fk] || '').split('\n').filter((l) => l.trim() && !hadLines.has(l.trim()) && !curLines.has(l.trim()));
+          if (!incoming.length) continue;
+          const sep = /<[a-z]/i.test(curDraft[fk] || '') ? '<br>' : '\n';
+          const app = sep === '<br>' ? incoming.map(esc).join('<br>') : incoming.join('\n');
+          curDraft[fk] = curDraft[fk] ? curDraft[fk] + sep + app : app;
+          touchedDraft = true;
+          const edEl = document.querySelector(`.sum-ed[data-sid="${sid}"][data-field="${fk}"]`);
+          if (edEl) edEl.innerHTML = sanitizeSumHtml(curDraft[fk]);
+        }
+        if (touchedDraft && S.sumDraft[sid]) S.sumDraft[sid] = curDraft;
       }
       render();
     });
@@ -8418,9 +8477,25 @@
   function picLayout() {
     try { return localStorage.getItem('picLayout') === 'small' ? 'small' : 'grid'; } catch (e) { return 'grid'; }
   }
+  function sessSummaryPlain(s) {
+    if (!s) return '';
+    const x = sessSummaryObj(s);
+    const parts = [x.main, x.setups, x.rules, x.practice]
+      .map((v) => sumFieldPlainText(v || '').trim())
+      .filter(Boolean);
+    for (const c of x.cards || []) {
+      const ct = [c.title, c.idea, c.entry, c.stop, c.mistake, sumFieldPlainText(c.text || '')].map((v) => String(v || '').trim()).filter(Boolean).join(' · ');
+      if (ct) parts.push(ct);
+    }
+    if (x.poster) {
+      const pt = [x.poster.headline, x.poster.remember, x.poster.week].map((v) => sumFieldPlainText(v || '').trim()).filter(Boolean).join(' · ');
+      if (pt) parts.push(pt);
+    }
+    return parts.join('\n').trim();
+  }
   function sessHasSummary(s) {
     const x = sessSummaryObj(s);
-    return !!(x.main.trim() || x.setups.trim() || x.rules.trim() || x.practice.trim() || (x.cards && x.cards.length) || !!(x.poster && (x.poster.headline.trim() || x.poster.remember.trim() || x.poster.week.trim())) || (x.pins && x.pins.length) || (x.videoId !== null && x.videoId !== undefined));
+    return !!(sessSummaryPlain(s) || (x.cards && x.cards.length) || (x.pins && x.pins.length) || (x.videoId !== null && x.videoId !== undefined));
   }
   function allLibraryVideos() {
     const out = [];
@@ -8471,10 +8546,10 @@
   }
   function sumFieldPlainText(raw) {
     const str = String(raw || '');
-    if (!/<[a-z][\s\S]*>/i.test(str)) return str;
+    if (!/<[a-z][\s\S]*>/i.test(str) && !/&(nbsp|#160|#xa0);/i.test(str)) return str;
     const tpl = document.createElement('template');
     tpl.innerHTML = str.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n');
-    return (tpl.content.textContent || '').replace(/\n{3,}/g, '\n\n');
+    return (tpl.content.textContent || '').replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n');
   }
   // Summary 2 cards: change the cards of a session's summary (kept like the other fields: saved a moment after typing)
   function changeCards(sid, fn, now) {
@@ -8534,7 +8609,7 @@
     // the editor's HTML has codes such as &amp; even without any formatting: mark it as HTML, or they are coded twice
     if (isEd && !/<[a-z]/i.test(html) && /&(amp|lt|gt|nbsp|quot|#\d+);/.test(html)) html = `<div>${html}</div>`;
     const raw = isEd ? sanitizeSumHtml(html) : el.value;
-    cur[field] = sumFieldPlainText(raw).trim() || /<li/i.test(raw) ? raw : '';
+    cur[field] = sumFieldPlainText(raw).trim() ? raw : '';
     cur.updatedAt = new Date().toISOString();
     S.sumDraft[sid] = cur;
     const ind = document.getElementById('sumSaveInd');
@@ -8646,7 +8721,7 @@
 
     const section = (key, title, placeholder, extraHtml) => {
       const val = sum[key] || '';
-      const hasVal = !!sumFieldPlainText(val).trim() || /<li/i.test(val);
+      const hasVal = !!sumFieldPlainText(val).trim();
       if (!editing && !hasVal) return '';
       return `<section class="ss-sec">
         <div class="ss-sec-h"><span>${esc(title)}</span>${key === 'practice' && !editing ? '<span class="ss-sec-sub">Click to tick ✓</span>' : ''}</div>
@@ -8712,7 +8787,7 @@
       : '';
 
     const setupsCardsHtml = boardHtml;
-    const hasTxt = (k) => !!sumFieldPlainText(sum[k] || '').trim() || /<li/i.test(sum[k] || '');
+    const hasTxt = (k) => !!sumFieldPlainText(sum[k] || '').trim();
     const mainArea = editing
       ? `<div class="sum-ed ss-free" contenteditable="true" data-sid="${s.id}" data-field="main" data-ph="Write anything here…" dir="auto">${sanitizeSumHtml(sum.main || '')}</div>`
       : (hasTxt('main') ? `<div class="ss-body ss-free-r" title="Double-click to write">${formatSumText(sum.main || '')}</div>` : '<div class="hint" style="font-size:12px">Nothing written yet. Double-click here and write anything.</div>');
@@ -8798,7 +8873,7 @@
           <div class="ss-side-h" style="margin-top:8px"><span>Key charts</span><span>${pinned.length}</span></div>
           ${pinned.map((f) => `<div class="ss-pcard">
             <img loading="lazy" alt="" src="kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}" data-action="view" data-id="${f.id}">
-            <div class="ss-pc-f"><b>${f.star ? '★ ' : ''}${esc(f.name)}</b>${editing ? `<button class="ss-unpin" data-action="sum-pin-toggle" data-id="${f.id}" title="Unpin">×</button>` : ''}</div>
+            <div class="ss-pc-f"><b>${f.star ? '★ ' : ''}${esc(f.name)}</b><button class="ss-unpin" data-action="sum-pin-toggle" data-id="${f.id}" title="Unpin" aria-label="Unpin">×</button></div>
             ${f.take ? `<div class="ss-pc-t">${esc(f.take)}</div>` : ''}
           </div>`).join('') || '<div class="hint" style="font-size:11px">No charts pinned yet.</div>'}
           <button class="btn small" style="width:100%;justify-content:center" data-action="sum-pin-open">+ Pin charts</button>

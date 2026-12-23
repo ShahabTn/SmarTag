@@ -4,8 +4,9 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { ThemeStore } = require('../src/main/themes');
+const { ThemeStore, normalize } = require('../src/main/themes');
 const { RemoteSync } = require('../src/main/sync');
+const { Library } = require('../src/main/library');
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'reload-'));
 const open = (d) => new ThemeStore({ file: path.join(d, 't.json'), backupDir: path.join(d, 'b') }).load();
@@ -78,6 +79,47 @@ for (const k of ['themes', 'pictures', 'sessions', 'palette']) assert.deepStrict
   assert.ok(got.main.startsWith('mine<br>') && got.main.includes('my text'), 'both texts kept');
   assert.deepStrictEqual(got.pins, [7, 2]);
   assert.strictEqual(got.videoId, 3);
+
+  // Summary pins (including untagged pictures) & videoId survive Google Drive copy (matchByName) and kDrive relink
+  const d3 = dir();
+  const st3 = open(d3);
+  let gen = 0;
+  const kd3 = {
+    async listOne(id) {
+      if (id === 1) return { dirs: [{ id: 10, name: '01_260103' }, { id: 20, name: '02_Lectures' }], media: [] };
+      if (id === 10) return { dirs: [], media: [{ id: gen ? 501 : 101, name: '0101.png', size: 10, kind: 'image' }, { id: gen ? 502 : 102, name: '0102.png', size: 10, kind: 'image' }] };
+      if (id === 20) return { dirs: [], media: [{ id: gen ? 601 : 201, name: '01_260103.mp4', size: 100, kind: 'video' }] };
+      return { dirs: [], media: [] };
+    },
+  };
+  const gd3 = {
+    async listOne(id) {
+      if (id === 9001) return { dirs: [{ id: 9010, name: '01_260103' }, { id: 9020, name: '02_Lectures' }], media: [] };
+      if (id === 9010) return { dirs: [], media: [{ id: 9101, name: '0101.png', size: 10, kind: 'image' }, { id: 9102, name: '0102.png', size: 10, kind: 'image' }] };
+      if (id === 9020) return { dirs: [], media: [{ id: 9201, name: '01_260103.mp4', size: 100, kind: 'video' }] };
+      return { dirs: [], media: [] };
+    },
+  };
+  const klib3 = new Library({ kd: kd3, store: st3, roots: [{ id: 1, name: 'Root' }], indexFile: path.join(d3, 'idx-k.json') });
+  await klib3.refresh(true);
+  const t3 = st3.create('CISD', '#5fd17a');
+  klib3.setTheme(t3.id, [102, 201], true); // 101 left untagged on purpose
+  klib3.setSessionSummary(10, { main: 'Hello', pins: [101, 102], videoId: 201, updatedAt: '2026-12-23T00:00:00Z' });
+  const glib3 = new Library({ kd: gd3, store: st3, roots: [{ id: 9001, name: 'Root' }], matchByName: true, indexFile: path.join(d3, 'idx-g.json') });
+  const gsnap3 = await glib3.refresh(true);
+  const gs3 = gsnap3.sessions.find((x) => x.name === '01_260103');
+  assert.deepStrictEqual(gs3.summary.pins, [9101, 9102], 'Google Drive pins remapped (tagged + untagged)');
+  assert.strictEqual(gs3.summary.videoId, 9201, 'Google Drive Matching Lecture remapped');
+  gen = 1;
+  const ksnap3 = await klib3.refresh(true);
+  const ks3 = ksnap3.sessions.find((x) => x.id === 10);
+  assert.deepStrictEqual(ks3.summary.pins, [501, 502], 'kDrive relink remaps pins');
+  assert.strictEqual(ks3.summary.videoId, 601, 'kDrive relink remaps videoId');
+
+  // Empty HTML formatting tags do not leave a ghost summary record
+  const emptyNorm = normalize({ version: 2, themes: [], pictures: {}, sessions: { '99': { name: 'Empty', note: '', summary: { main: '<ul><li><br></li></ul>', setups: '&nbsp;' } } } });
+  assert.strictEqual(emptyNorm.sessions['99'], undefined, 'empty HTML summary dropped');
+
   console.log('reload test passed');
 })().catch((e) => {
   console.error(e);

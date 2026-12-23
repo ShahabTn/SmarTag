@@ -15,15 +15,19 @@ const fs = require('fs');
 const { match: matchPaths, parts, entryPath } = require('./pathmatch');
 const path = require('path');
 
+function _plainSumText(v) {
+  return String(v || '').replace(/<[^>]*>/g, ' ').replace(/&(nbsp|#160|#xa0);/gi, ' ').trim();
+}
+
 function _hasSummary(sum) {
   if (!sum || typeof sum !== 'object') return false;
   return !!(
-    String(sum.main || '').trim() ||
-    String(sum.setups || '').trim() ||
-    String(sum.rules || '').trim() ||
-    String(sum.practice || '').trim() ||
+    _plainSumText(sum.main) ||
+    _plainSumText(sum.setups) ||
+    _plainSumText(sum.rules) ||
+    _plainSumText(sum.practice) ||
     (Array.isArray(sum.cards) && sum.cards.length > 0) ||
-    !!(sum.poster && (String(sum.poster.headline || '').trim() || String(sum.poster.remember || '').trim() || String(sum.poster.week || '').trim())) ||
+    !!(sum.poster && (_plainSumText(sum.poster.headline) || _plainSumText(sum.poster.remember) || _plainSumText(sum.poster.week))) ||
     (Array.isArray(sum.pins) && sum.pins.length > 0) ||
     (sum.videoId !== undefined && sum.videoId !== null && Number.isFinite(Number(sum.videoId)))
   );
@@ -31,34 +35,48 @@ function _hasSummary(sum) {
 
 // the Summary tab of a folder: text, pinned charts, matching lecture
 function cleanSummary(summary) {
-  return summary && typeof summary === 'object' ? {
+  if (!summary || typeof summary !== 'object') return null;
+  const pins = Array.isArray(summary.pins) ? summary.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [];
+  const cards = Array.isArray(summary.cards)
+    ? summary.cards.slice(0, 40).map((c) => ({
+        id: String((c && c.id) || '').slice(0, 24) || Math.random().toString(36).slice(2, 10),
+        title: String((c && c.title) || '').slice(0, 160),
+        text: String((c && c.text) || '').slice(0, 20000),
+        idea: String((c && c.idea) || '').slice(0, 2000),
+        entry: String((c && c.entry) || '').slice(0, 2000),
+        stop: String((c && c.stop) || '').slice(0, 2000),
+        mistake: String((c && c.mistake) || '').slice(0, 2000),
+        pins: Array.isArray(c && c.pins) ? c.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
+      }))
+    : [];
+  const validPins = new Set([...pins, ...cards.flatMap((c) => c.pins)].map(String));
+  const pinPaths = {};
+  if (summary.pinPaths && typeof summary.pinPaths === 'object') {
+    for (const [k, v] of Object.entries(summary.pinPaths)) {
+      if (validPins.has(String(k)) && typeof v === 'string' && v.trim()) pinPaths[String(k)] = v.trim().slice(0, 500);
+    }
+  }
+  const videoId = (summary.videoId !== undefined && summary.videoId !== null && summary.videoId !== '' && Number.isFinite(Number(summary.videoId))) ? Number(summary.videoId) : null;
+  const videoPath = videoId !== null && typeof summary.videoPath === 'string' && summary.videoPath.trim() ? summary.videoPath.trim().slice(0, 500) : '';
+  const out = {
     main: String(summary.main || ''),
     setups: String(summary.setups || ''),
     rules: String(summary.rules || ''),
     practice: String(summary.practice || ''),
-    pins: Array.isArray(summary.pins) ? summary.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
-    // "Summary 2": one card per setup, each with its own pinned pictures
-    cards: Array.isArray(summary.cards)
-      ? summary.cards.slice(0, 40).map((c) => ({
-          id: String((c && c.id) || '').slice(0, 24) || Math.random().toString(36).slice(2, 10),
-          title: String((c && c.title) || '').slice(0, 160),
-          text: String((c && c.text) || '').slice(0, 20000),
-          idea: String((c && c.idea) || '').slice(0, 2000),
-          entry: String((c && c.entry) || '').slice(0, 2000),
-          stop: String((c && c.stop) || '').slice(0, 2000),
-          mistake: String((c && c.mistake) || '').slice(0, 2000),
-          pins: Array.isArray(c && c.pins) ? c.pins.map(Number).filter((n) => Number.isFinite(n)).slice(0, 24) : [],
-        }))
-      : [],
+    pins,
+    cards,
     // "Summary 2" poster page: headline + two boxes
     poster: {
       headline: String((summary.poster && summary.poster.headline) || '').slice(0, 300),
       remember: String((summary.poster && summary.poster.remember) || '').slice(0, 4000),
       week: String((summary.poster && summary.poster.week) || '').slice(0, 4000),
     },
-    videoId: (summary.videoId !== undefined && summary.videoId !== null && summary.videoId !== '' && Number.isFinite(Number(summary.videoId))) ? Number(summary.videoId) : null,
+    videoId,
     updatedAt: String(summary.updatedAt || ''),
-  } : null;
+  };
+  if (Object.keys(pinPaths).length) out.pinPaths = pinPaths;
+  if (videoPath) out.videoPath = videoPath;
+  return out;
 }
 
 // two versions of one study sheet: nothing is removed, the added text goes below yours
@@ -74,7 +92,14 @@ function mergeSummary(mine, theirs) {
   const mp = mine.poster || {};
   const tp = theirs.poster || {};
   out.poster = { headline: mp.headline || tp.headline || '', remember: join(mp.remember, tp.remember), week: join(mp.week, tp.week) };
-  if (out.videoId === null || out.videoId === undefined) out.videoId = theirs.videoId;
+  const mergedPinPaths = Object.assign({}, theirs.pinPaths || {}, mine.pinPaths || {});
+  if (Object.keys(mergedPinPaths).length) out.pinPaths = mergedPinPaths;
+  if (out.videoId === null || out.videoId === undefined) {
+    out.videoId = theirs.videoId;
+    if (theirs.videoPath) out.videoPath = theirs.videoPath;
+  } else if (!out.videoPath && mine.videoId === theirs.videoId && theirs.videoPath) {
+    out.videoPath = theirs.videoPath;
+  }
   return out;
 }
 
@@ -825,6 +850,76 @@ class ThemeStore {
         }
       }
       if (!dryRun) p.links = next;
+    }
+    const remapRef = (rawId, rawPath) => {
+      let to = Number(rawId);
+      let toPath = rawPath || '';
+      const mappedId = idMap && idMap.get(String(to));
+      if (mappedId && String(mappedId) !== String(to)) {
+        to = Number(mappedId);
+        remapped = true;
+      } else if (!liveById.has(String(to)) && toPath) {
+        const found = resolveTargetPath(toPath);
+        const hit = found && this.data.pictures[to] && parts(found.path || '').join('/') !== parts(toPath).join('/') ? null : found;
+        if (hit && String(hit.id) !== String(to)) {
+          to = Number(hit.id);
+          remapped = true;
+        }
+      } else if (!liveById.has(String(to)) && !toPath && this.data.pictures[to] && this.data.pictures[to].path) {
+        toPath = String(this.data.pictures[to].path);
+        const found = resolveTargetPath(toPath);
+        if (found && String(found.id) !== String(to)) {
+          to = Number(found.id);
+          remapped = true;
+        }
+      }
+      const liveTarget = liveById.get(String(to));
+      const inPics = !!(this.data.pictures && this.data.pictures[to]);
+      if (inPics) {
+        if (toPath) { toPath = ''; stamped = true; }
+      } else if (liveTarget && liveTarget.path && liveTarget.path !== toPath) {
+        if (toPath) pathChanged = true;
+        toPath = String(liveTarget.path);
+        stamped = true;
+      }
+      return { id: to, path: toPath };
+    };
+    for (const sRec of Object.values(this.data.sessions || {})) {
+      const sum = sRec && sRec.summary;
+      if (!sum || typeof sum !== 'object') continue;
+      const oldPinPaths = (sum.pinPaths && typeof sum.pinPaths === 'object') ? sum.pinPaths : {};
+      const nextPinPaths = {};
+      const remapPinList = (arr) => {
+        if (!Array.isArray(arr) || !arr.length) return [];
+        const out = [];
+        for (const pid of arr) {
+          const r = remapRef(pid, oldPinPaths[String(pid)] || '');
+          if (!out.includes(r.id)) out.push(r.id);
+          else remapped = true;
+          if (r.path) nextPinPaths[String(r.id)] = r.path;
+        }
+        return out;
+      };
+      const nextPins = remapPinList(sum.pins);
+      const nextCards = Array.isArray(sum.cards)
+        ? sum.cards.map((c) => Object.assign({}, c, { pins: remapPinList(c.pins) }))
+        : [];
+      let nextVidId = sum.videoId;
+      let nextVidPath = sum.videoPath || '';
+      if (nextVidId !== null && nextVidId !== undefined && Number.isFinite(Number(nextVidId))) {
+        const rv = remapRef(nextVidId, nextVidPath);
+        nextVidId = rv.id;
+        nextVidPath = rv.path;
+      }
+      if (!dryRun) {
+        sum.pins = nextPins;
+        if (Array.isArray(sum.cards)) sum.cards = nextCards;
+        if (Object.keys(nextPinPaths).length) sum.pinPaths = nextPinPaths;
+        else delete sum.pinPaths;
+        sum.videoId = nextVidId;
+        if (nextVidPath) sum.videoPath = nextVidPath;
+        else delete sum.videoPath;
+      }
     }
     return { remapped, stamped, pathChanged };
   }

@@ -2172,8 +2172,9 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .ss-pc-f { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
 .ss-pc-f b { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ss-pc-t { font-size: 10.5px; color: var(--text-muted); line-height: 1.3; }
-.ss-unpin { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 3px; }
-.ss-unpin:hover { color: var(--loss); }
+.ss-unpin { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 3px; opacity: 0.55; transition: opacity 120ms ease, color 120ms ease; }
+.ss-pcard:hover .ss-unpin, .ss-unpin:focus { opacity: 1; }
+.ss-unpin:hover { color: var(--loss); opacity: 1; }
 .ss-pin-modal {
   position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.68);
   display: flex; align-items: center; justify-content: center; padding: 24px;
