@@ -2580,6 +2580,30 @@ html[data-panelmono="1"] .dtab .note-box:focus {
   border-style: solid;
   border-color: var(--panel-uni) !important;
 }
+
+/* Uniform 11px single-font scale across Picture/Video right panel and Side Tab */
+.v-side, .dtab {
+  font-family: inherit;
+  font-size: 11px;
+}
+.v-side .vp-h, .v-side .vp-h.vp-s,
+.v-side .vp-all .link-row,
+.dtab .dt-h {
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 650;
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+}
+.v-side .hint, .v-side .link, .v-side .link-row, .v-side .vp-h .link,
+.v-side .ocrbox .link, .v-side .ocrbox .hint, .v-side .vp-acts .link,
+.v-side .take-box, .v-side .tbfind, .v-side .note-box,
+.v-side .tb, .v-side .v-applied .tb, .v-side .v-themes .tb,
+.v-side .sg-b, .v-side .keys-toggle, .v-side .rel-n, .v-side .rel-l, .v-side .rel-none,
+.dtab .hint, .dtab .take-box, .dtab .tbfind, .dtab .note-box, .dtab .tb {
+  font-family: inherit !important;
+  font-size: 11px !important;
+}
 .snote-pop .nlock, .snote-pop .nlock.unlocked { width: auto; height: auto; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); }
 .snote-pop .nlock:hover { color: var(--text); }
 .jp-list { user-select: none; -webkit-user-select: none; }

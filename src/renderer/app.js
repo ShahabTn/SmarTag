@@ -1932,7 +1932,7 @@
         : S.ocr.status && S.ocr.status.running
           ? 'Reading picture…'
           : '';
-    return `<div class="ocrbox" id="ocrBox"><div class="vp-h vp-row"><span>SUGGESTED${!chips && !busyMsg ? ' <span class="vp-empty-tag">· none</span>' : ''}</span><button class="link" data-action="ocr-again" title="Read this picture again">↻ Read again</button></div>${chips ? `<div class="sg-row">${chips}</div>` : (busyMsg ? `<div class="hint" style="margin-top:4px">${busyMsg}</div>` : '')}</div>`;
+    return `<div class="ocrbox" id="ocrBox"><div class="vp-h vp-row"><span>Suggested${!chips && !busyMsg ? ' <span class="vp-empty-tag">· none</span>' : ''}</span><button class="link" data-action="ocr-again" title="Read this picture again">↻ Read again</button></div>${chips ? `<div class="sg-row">${chips}</div>` : (busyMsg ? `<div class="hint" style="margin-top:4px">${busyMsg}</div>` : '')}</div>`;
   }
   // dragging folders and sessions between the category bags
   function bagDrop(what, bagId) {
@@ -2240,18 +2240,18 @@
          <div class="dt-acts"><button class="btn small ${one.star ? 'primary' : ''}" data-action="star-toggle" data-id="${one.id}" aria-pressed="${!!one.star}">★ Important</button><button class="btn small ${one.ask ? 'primary' : ''}" data-action="ask-toggle" data-id="${one.id}" aria-pressed="${!!one.ask}">? Question</button></div>`
       : '';
     const takeNote = one
-      ? `<div class="dt-h lbl-take">TAKEAWAY</div>
+      ? `<div class="dt-h lbl-take">Takeaway</div>
          <input class="take-box" id="takeBox" type="text" data-focus="take-${one.id}" data-id="${one.id}" maxlength="240" value="${esc(takeText(one))}" placeholder="One-line takeaway…" autocomplete="off">
-         <div class="dt-h lbl-note">NOTES</div>
+         <div class="dt-h lbl-note">Notes</div>
          <textarea id="noteBox" data-focus="note-${one.id}" data-id="${one.id}" class="note-box" placeholder="Longer notes about this picture…">${esc(noteText(one))}</textarea>`
       : '';
     return `<aside class="dtab ${style === 'float' ? 'float' : ''}" aria-label="Picture details">
       <div class="dt-head">${head}<button class="btn small" data-action="dtab-close" title="Hide this tab" aria-label="Hide this tab">»</button></div>
       <div class="dt-body">
         ${single}
-        <div class="dt-h">${one ? 'ON THIS PICTURE' : 'ON ALL SELECTED'}</div>
+        <div class="dt-h">${one ? 'On this picture' : 'On all selected'}</div>
         <div class="dt-chips">${applied || '<span class="hint">No tag yet</span>'}</div>
-        <div class="dt-h lbl-tag">${one ? 'ADD A TAG' : 'TAG ALL ' + fs.length}</div>
+        <div class="dt-h lbl-tag">${one ? 'Add a tag' : 'Tag all ' + fs.length}</div>
         <input class="tbfind" type="search" id="dtFind" data-focus="dtfind" value="${esc(S.tabFind || '')}" placeholder="Find a tag…" aria-label="Find a tag" autocomplete="off" spellcheck="false">
         <div class="dt-chips" id="dtTags">${list}</div>
         ${takeNote}
@@ -4254,14 +4254,14 @@
         ${(() => {
           const open = allTagsOpen();
           const head = `<div class="sec-head vp-top"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${isVid(f) ? '' : scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}<button class="vp-hide" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">»</button></span></div>`;
-          const applied = `<div class="vp-h">ON THIS ${isVid(f) ? 'VIDEO' : 'PICTURE'}</div><div class="v-applied ${tagsLocked() ? 'is-locked' : ''}">${appliedHtml || '<span class="hint">No tag yet. Type below to add one.</span>'}</div>`;
-          const take = `<div class="vp-h lbl-take">TAKEAWAY</div><input class="take-box" id="takeBox" type="text" data-focus="take-${f.id}" data-id="${f.id}" maxlength="240" value="${esc(takeText(f))}" placeholder="One line: what matters in this ${isVid(f) ? 'video' : 'picture'}" autocomplete="off" spellcheck="false">`;
-          const add = `<div class="vp-h lbl-tag">ADD A TAG</div><div class="tbfind-wrap"><input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Find a tag…" aria-label="Find a tag by name or number" autocomplete="off" spellcheck="false">${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}</div>
+          const applied = `<div class="vp-h">On this ${isVid(f) ? 'video' : 'picture'}</div><div class="v-applied ${tagsLocked() ? 'is-locked' : ''}">${appliedHtml || '<span class="hint">No tag yet. Type below to add one.</span>'}</div>`;
+          const take = `<div class="vp-h lbl-take">Takeaway</div><input class="take-box" id="takeBox" type="text" data-focus="take-${f.id}" data-id="${f.id}" maxlength="240" value="${esc(takeText(f))}" placeholder="One line: what matters in this ${isVid(f) ? 'video' : 'picture'}" autocomplete="off" spellcheck="false">`;
+          const add = `<div class="vp-h lbl-tag">Add a tag</div><div class="tbfind-wrap"><input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Find a tag…" aria-label="Find a tag by name or number" autocomplete="off" spellcheck="false">${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}</div>
           <div class="vp-h vp-s">${findQ ? 'Matches' : 'Your usual'}</div>
           <div class="v-themes tb-chips v-find ${tagsLocked() ? 'is-locked' : ''}">${findHtml || `<span class="hint">${findQ ? 'No tag matches “' + esc(findQ) + '”.' : 'Tags you use will show here.'}</span>`}</div>
           <div class="vp-all"><button class="link-row" data-action="toggle-alltags" aria-expanded="${open}"><span class="tri">${open ? '▾' : '▸'}</span> All tags (${visCats().length})</button>${open ? layoutSwitch(true, true) : ''}</div>
           ${open ? `<div class="v-themes tb-${themeLayout() === 'list' ? 'cols' : themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || '<span class="hint">No themes yet.</span>'}</div>` : ''}`;
-          const notes = `<div class="vp-h vp-row lbl-note"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
+          const notes = `<div class="vp-h vp-row lbl-note"><span>Notes</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
         <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="${isVid(f) ? 'e.g.\n01:28:00 SMT explained\n02:12:30 PSP example' : 'Longer notes about this picture…'}">${esc(noteText(f))}</textarea>
         <div id="marks">${renderMarks(f)}</div>`;
           return head + applied + take + add + (isVid(f) ? '' : ocrBlock(f)) + relatedHtml(f) + notes;
@@ -4680,7 +4680,7 @@
       const img = src ? `<img alt="" src="${esc(src)}">` : `<span class="rel-none">?</span>`;
       rows.push(`<div class="rel-row"><button class="rel-go" data-action="att-view" data-i="${i}" title="Show it large"><span class="rel-img">${img}</span><span class="rel-t"><span class="rel-f">${a.copy ? 'Copy kept in SmarTag' : src === false ? 'Not found on this Mac' : 'On this Mac'}</span><span class="rel-n">${esc(a.name)}</span>${a.label ? `<span class="rel-l">${esc(a.label)}</span>` : ''}</span></button><button class="rel-x" data-action="att-del" data-i="${i}" title="Remove it from here" aria-label="Remove it from here">×</button></div>`);
     });
-    return `<div class="relbox"><div class="vp-h vp-row"><span>RELATED${rows.length ? '' : ' <span class="vp-empty-tag">· none</span>'}</span><span class="vp-acts"><button class="link" data-action="link-open">+ Link</button><button class="link" data-action="att-ask">+ Mac</button></span></div>${rows.length ? `<div class="rel-list">${rows.join('')}</div>` : ''}</div>`;
+    return `<div class="relbox"><div class="vp-h vp-row"><span>Related${rows.length ? '' : ' <span class="vp-empty-tag">· none</span>'}</span><span class="vp-acts"><button class="link" data-action="link-open">+ Link</button><button class="link" data-action="att-ask">+ Mac</button></span></div>${rows.length ? `<div class="rel-list">${rows.join('')}</div>` : ''}</div>`;
   }
   function linkMatches() {
     const cur = S.viewer ? byId.get(S.viewer.ids[S.viewer.i]) : null;
