@@ -3058,6 +3058,13 @@
         </div>
         <div class="opt-row">
           <div class="opt-info">
+            <b>Tag shortcut numbers</b>
+            <span>Style of the shortcut number shown inside tag chips.</span>
+          </div>
+          <div class="opt-seg" role="group" aria-label="Tag shortcut number style">${[['cap', 'Split cap'], ['sup', 'Superscript']].map(([v, l]) => `<button class="${keyStyle() === v ? 'on' : ''}" data-action="key-style" data-v="${v}" aria-pressed="${keyStyle() === v}">${l}</button>`).join('')}</div>
+        </div>
+        <div class="opt-row">
+          <div class="opt-info">
             <b>Session note popup</b>
             <span>Show a preview card when hovering a folder (left list or start-page box) with a note.</span>
           </div>
@@ -7527,6 +7534,11 @@
         applyFieldStyle();
         return render();
       }
+      case 'key-style': {
+        try { localStorage.setItem('smartag.keyStyle', el.dataset.v); } catch (err) { /* ignore */ }
+        applyKeyStyle();
+        return render();
+      }
       case 'dtab-style': {
         try { localStorage.setItem('sideTab', el.dataset.v); } catch (err) { /* ignore */ }
         S.tabOpen = el.dataset.v !== 'off' && S.sel.size > 0;
@@ -9077,10 +9089,19 @@
   function applyFieldStyle() {
     document.documentElement.dataset.fieldstyle = fieldStyle();
   }
+  function keyStyle() {
+    try {
+      return localStorage.getItem('smartag.keyStyle') === 'sup' ? 'sup' : 'cap';
+    } catch (e) { return 'cap'; }
+  }
+  function applyKeyStyle() {
+    document.documentElement.dataset.keystyle = keyStyle();
+  }
 
   async function boot() {
     applyLook();
     applyFieldStyle();
+    applyKeyStyle();
     try {
       localStorage.removeItem('sessionGroups'); // the old rule groups are gone for good
     } catch (e) {
