@@ -2480,6 +2480,35 @@ html[data-keystyle="sup"] .tb > .k {
   margin-top: 3px;
   flex: none;
 }
+
+/* Clean aligned single-line utility rows (All tags / Suggested / Related) */
+.v-side .ocrbox,
+.v-side .relbox {
+  margin: 0;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+.v-side .ocrbox .vp-h,
+.v-side .relbox .vp-h {
+  margin: 0;
+}
+.v-side .ocrbox .sg-row {
+  margin-top: 6px;
+}
+.v-side .relbox .rel-list {
+  margin-top: 6px;
+}
+.v-side .relbox + .vp-h {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.vp-empty-tag {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 0.72;
+}
 .snote-pop .nlock, .snote-pop .nlock.unlocked { width: auto; height: auto; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); }
 .snote-pop .nlock:hover { color: var(--text); }
 .jp-list { user-select: none; -webkit-user-select: none; }

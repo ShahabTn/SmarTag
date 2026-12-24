@@ -1896,8 +1896,14 @@
         return `<span class="sg"><button class="sg-b" style="color:${esc(inkOf(c.color))};border-color:${esc(c.color)}" data-action="sugg-accept" data-id="${c.id}" ${S.busy ? 'disabled' : ''} title="Tag this picture “${esc(c.name)}”">+ ${esc(c.name)}</button><button class="sg-x" data-action="sugg-no" data-id="${c.id}" title="Not this one" aria-label="Dismiss">×</button></span>`;
       })
       .join('');
-    return `<div class="ocrbox" id="ocrBox"><div class="vp-h">SUGGESTED FROM TEXT</div>
-      <div class="sg-row">${chips || '<span class="hint">' + (S.ocr.status && S.ocr.status.error ? 'Cannot read text: ' + esc(S.ocr.status.error) : S.ocr.status && S.ocr.status.starting ? 'Starting the reader… (the first time it loads the Persian language file)' : S.ocr.status && S.ocr.status.running ? 'Reading this picture… (10–40 seconds)' : 'Nothing from your brain found in this picture') + '</span>'}<button class="link" data-action="ocr-again" title="Read this picture again (after adding words, or after installing the fast reader)">Read again</button></div></div>`;
+    const busyMsg = S.ocr.status && S.ocr.status.error
+      ? 'Cannot read text: ' + esc(S.ocr.status.error)
+      : S.ocr.status && S.ocr.status.starting
+        ? 'Starting reader…'
+        : S.ocr.status && S.ocr.status.running
+          ? 'Reading picture…'
+          : '';
+    return `<div class="ocrbox" id="ocrBox"><div class="vp-h vp-row"><span>SUGGESTED${!chips && !busyMsg ? ' <span class="vp-empty-tag">· none</span>' : ''}</span><button class="link" data-action="ocr-again" title="Read this picture again">↻ Read again</button></div>${chips ? `<div class="sg-row">${chips}</div>` : (busyMsg ? `<div class="hint" style="margin-top:4px">${busyMsg}</div>` : '')}</div>`;
   }
   // dragging folders and sessions between the category bags
   function bagDrop(what, bagId) {
@@ -4607,7 +4613,7 @@
       const img = src ? `<img alt="" src="${esc(src)}">` : `<span class="rel-none">?</span>`;
       rows.push(`<div class="rel-row"><button class="rel-go" data-action="att-view" data-i="${i}" title="Show it large"><span class="rel-img">${img}</span><span class="rel-t"><span class="rel-f">${a.copy ? 'Copy kept in SmarTag' : src === false ? 'Not found on this Mac' : 'On this Mac'}</span><span class="rel-n">${esc(a.name)}</span>${a.label ? `<span class="rel-l">${esc(a.label)}</span>` : ''}</span></button><button class="rel-x" data-action="att-del" data-i="${i}" title="Remove it from here" aria-label="Remove it from here">×</button></div>`);
     });
-    return `<div class="vp-h vp-row"><span>RELATED PICTURES</span><span class="vp-acts"><button class="link" data-action="link-open">+ Link</button><button class="link" data-action="att-ask">+ From Mac</button></span></div>${rows.length ? `<div class="rel-list">${rows.join('')}</div>` : '<div class="hint">Link another picture of SmarTag, or add one from your Mac.</div>'}`;
+    return `<div class="relbox"><div class="vp-h vp-row"><span>RELATED${rows.length ? '' : ' <span class="vp-empty-tag">· none</span>'}</span><span class="vp-acts"><button class="link" data-action="link-open">+ Link</button><button class="link" data-action="att-ask">+ Mac</button></span></div>${rows.length ? `<div class="rel-list">${rows.join('')}</div>` : ''}</div>`;
   }
   function linkMatches() {
     const cur = S.viewer ? byId.get(S.viewer.ids[S.viewer.i]) : null;
