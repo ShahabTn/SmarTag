@@ -811,6 +811,14 @@
       } catch (e) { /* ignore */ }
       return;
     }
+    if (key === 'panel:single') {
+      try {
+        if (isHex(color)) localStorage.setItem('smartag.singlePanelColor', color);
+        else localStorage.removeItem('smartag.singlePanelColor');
+      } catch (e) { /* ignore */ }
+      applyPanelColor();
+      return;
+    }
     if (String(key || '').startsWith('sum:')) {
       setSumHeadColor(String(key).slice(4), color);
       return;
@@ -3108,6 +3116,24 @@
           ${PICK_COLORS.map((c) => `<button class="col-sw ${c.toLowerCase() === singleTagColor().toLowerCase() ? 'on' : ''}" data-action="colour-set" data-key="tag:single" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}
           <label class="col-own" title="Pick your own colour">+ own<input type="color" class="col-input" data-key="tag:single" value="${singleTagColor()}"></label>
           <button class="btn small" data-action="colour-set" data-key="tag:single" data-c="" title="Reset to default gold">default</button>
+        </div>` : ''}
+        <div class="opt-row">
+          <div class="opt-info">
+            <b>Single panel colour</b>
+            <span>Use one colour for panel labels, boxes &amp; buttons (tags stay separate).</span>
+          </div>
+          <div class="sum-col-pair">
+            ${singlePanelOn() ? `<button class="col-sym sum-col-btn ${S.pickColour === 'panel:single' ? 'picking' : ''}" data-action="colour-open" data-key="panel:single" style="--c:${singlePanelColor()}" title="Pick single panel colour" aria-label="Pick single panel colour"><i class="sum-col-dot" style="background:${singlePanelColor()};border-color:${singlePanelColor()}"></i><span>Colour</span></button>` : ''}
+            <label class="opt-switch" aria-label="Use a single colour for panel controls">
+              <input type="checkbox" data-action="toggle-single-panel" ${singlePanelOn() ? 'checked' : ''}>
+              <span class="opt-slider"></span>
+            </label>
+          </div>
+        </div>${S.pickColour === 'panel:single' && singlePanelOn() ? `<div class="col-pick sum-col-pick">
+          <span class="hint" style="font-size:11px;margin-right:2px">Panel colour:</span>
+          ${PICK_COLORS.map((c) => `<button class="col-sw ${c.toLowerCase() === singlePanelColor().toLowerCase() ? 'on' : ''}" data-action="colour-set" data-key="panel:single" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}
+          <label class="col-own" title="Pick your own colour">+ own<input type="color" class="col-input" data-key="panel:single" value="${singlePanelColor()}"></label>
+          <button class="btn small" data-action="colour-set" data-key="panel:single" data-c="" title="Reset to default gold">default</button>
         </div>` : ''}
         <div class="opt-row">
           <div class="opt-info">
@@ -8194,6 +8220,11 @@
         try { localStorage.setItem('smartag.singleTag', el.checked ? '1' : '0'); } catch (e) { /* ignore */ }
         if (!el.checked && S.pickColour === 'tag:single') S.pickColour = null;
         return render();
+      case 'toggle-single-panel':
+        try { localStorage.setItem('smartag.singlePanel', el.checked ? '1' : '0'); } catch (e) { /* ignore */ }
+        if (!el.checked && S.pickColour === 'panel:single') S.pickColour = null;
+        applyPanelColor();
+        return render();
       case 'toggle-snote-hover':
         try { localStorage.setItem('smartag.sessNoteHover', el.checked ? '1' : '0'); } catch (e) { /* ignore */ }
         if (!el.checked) hideSessNoteHover();
@@ -9149,10 +9180,28 @@
     document.documentElement.dataset.keystyle = keyStyle();
   }
 
+  const SINGLE_PANEL_DEFAULT = '#e8b94a';
+  function singlePanelOn() {
+    try { return localStorage.getItem('smartag.singlePanel') === '1'; } catch (e) { return false; }
+  }
+  function singlePanelColor() {
+    try {
+      const c = localStorage.getItem('smartag.singlePanelColor');
+      return isHex(c) ? c : SINGLE_PANEL_DEFAULT;
+    } catch (e) { return SINGLE_PANEL_DEFAULT; }
+  }
+  function applyPanelColor() {
+    const on = singlePanelOn();
+    document.documentElement.dataset.panelmono = on ? '1' : '0';
+    if (on) document.documentElement.style.setProperty('--panel-uni', singlePanelColor());
+    else document.documentElement.style.removeProperty('--panel-uni');
+  }
+
   async function boot() {
     applyLook();
     applyFieldStyle();
     applyKeyStyle();
+    applyPanelColor();
     try {
       localStorage.removeItem('sessionGroups'); // the old rule groups are gone for good
     } catch (e) {

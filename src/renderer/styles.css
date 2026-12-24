@@ -2509,6 +2509,63 @@ html[data-keystyle="sup"] .tb > .k {
   letter-spacing: 0;
   opacity: 0.72;
 }
+
+/* Single panel colour mode (Settings → Look → Single panel colour): unifies panel UI except tags */
+html[data-panelmono="1"] .v-side .lbl-take,
+html[data-panelmono="1"] .v-side .lbl-tag,
+html[data-panelmono="1"] .v-side .lbl-note,
+html[data-panelmono="1"] .dtab .lbl-take,
+html[data-panelmono="1"] .dtab .lbl-tag,
+html[data-panelmono="1"] .dtab .lbl-note,
+html[data-panelmono="1"] .v-side .link,
+html[data-panelmono="1"] .v-side .vp-acts .link,
+html[data-panelmono="1"] .v-side .ocrbox .link,
+html[data-panelmono="1"] .v-side .vp-h .link {
+  color: var(--panel-uni) !important;
+}
+html[data-panelmono="1"] .v-side .keys-toggle.on {
+  border-color: color-mix(in srgb, var(--panel-uni) 52%, transparent) !important;
+  color: var(--panel-uni) !important;
+  background: color-mix(in srgb, var(--panel-uni) 10%, transparent) !important;
+}
+html[data-panelmono="1"] .v-side .scan-btn.on,
+html[data-panelmono="1"] .v-side .lock-btn.on {
+  background: var(--panel-uni) !important;
+  border-color: var(--panel-uni) !important;
+  color: #121316 !important;
+}
+html[data-panelmono="1"][data-fieldstyle="fade"] .v-side .take-box,
+html[data-panelmono="1"][data-fieldstyle="fade"] .dtab .take-box,
+html[data-panelmono="1"][data-fieldstyle="fade"] .v-side .tbfind,
+html[data-panelmono="1"][data-fieldstyle="fade"] .dtab .tbfind {
+  border-color: color-mix(in srgb, var(--panel-uni) 46%, transparent);
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--panel-uni) 18%, transparent), transparent 58%);
+}
+html[data-panelmono="1"][data-fieldstyle="dashed"] .v-side .take-box,
+html[data-panelmono="1"][data-fieldstyle="dashed"] .dtab .take-box {
+  border-color: color-mix(in srgb, var(--panel-uni) 46%, transparent);
+  background-color: color-mix(in srgb, var(--panel-uni) 8%, var(--bg));
+}
+html[data-panelmono="1"][data-fieldstyle="dashed"] .v-side .tbfind,
+html[data-panelmono="1"][data-fieldstyle="dashed"] .dtab .tbfind {
+  border: 1px dashed color-mix(in srgb, var(--panel-uni) 55%, transparent);
+  background-color: color-mix(in srgb, var(--panel-uni) 5%, var(--bg));
+}
+html[data-panelmono="1"][data-fieldstyle="fade"] .v-side .note-box,
+html[data-panelmono="1"][data-fieldstyle="fade"] .dtab .note-box,
+html[data-panelmono="1"][data-fieldstyle="dashed"] .v-side .note-box,
+html[data-panelmono="1"][data-fieldstyle="dashed"] .dtab .note-box {
+  border-color: color-mix(in srgb, var(--panel-uni) 38%, transparent);
+}
+html[data-panelmono="1"] .v-side .take-box:focus,
+html[data-panelmono="1"] .dtab .take-box:focus,
+html[data-panelmono="1"] .v-side .tbfind:focus,
+html[data-panelmono="1"] .dtab .tbfind:focus,
+html[data-panelmono="1"] .v-side .note-box:focus,
+html[data-panelmono="1"] .dtab .note-box:focus {
+  border-style: solid;
+  border-color: var(--panel-uni) !important;
+}
 .snote-pop .nlock, .snote-pop .nlock.unlocked { width: auto; height: auto; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); }
 .snote-pop .nlock:hover { color: var(--text); }
 .jp-list { user-select: none; -webkit-user-select: none; }
