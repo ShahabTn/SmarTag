@@ -233,7 +233,21 @@
     return '#' + [r, g, b].map((v) => Math.round(v * f * 255).toString(16).padStart(2, '0')).join('');
   };
   const inkOf = (hex) => (lookNow() === 'paper' ? paperTone(hex) : hex);
-  const chipStyle = (c) => `background:${c.color}24;color:${inkOf(c.color)};border:1px solid ${c.color}55`;
+  const SINGLE_TAG_DEFAULT = '#e8b94a';
+  function singleTagOn() {
+    try { return localStorage.getItem('smartag.singleTag') === '1'; } catch (e) { return false; }
+  }
+  function singleTagColor() {
+    try {
+      const c = localStorage.getItem('smartag.singleTagColor');
+      return isHex(c) ? c : SINGLE_TAG_DEFAULT;
+    } catch (e) { return SINGLE_TAG_DEFAULT; }
+  }
+  const tagCol = (c) => (singleTagOn() ? singleTagColor() : (c && c.color ? c.color : SINGLE_TAG_DEFAULT));
+  const chipStyle = (c) => {
+    const col = tagCol(c);
+    return `background:${col}24;color:${inkOf(col)};border:1px solid ${col}55`;
+  };
 
   function sessionDate(name) {
     const m = /^\d+_(\d{2})(\d{2})(\d{2})/.exec(name || '');
@@ -790,6 +804,13 @@
   }
   // key is 'f:<folder id>' or 'b:<bag id>'; an empty colour puts it back to automatic
   function setPickedColor(key, color) {
+    if (key === 'tag:single') {
+      try {
+        if (isHex(color)) localStorage.setItem('smartag.singleTagColor', color);
+        else localStorage.removeItem('smartag.singleTagColor');
+      } catch (e) { /* ignore */ }
+      return;
+    }
     if (String(key || '').startsWith('sum:')) {
       setSumHeadColor(String(key).slice(4), color);
       return;
@@ -998,7 +1019,7 @@
     const themes = catsInView()
       .slice()
       .sort(byName)
-      .map(({ c }) => `<button class="nav ${S.view === 'theme' && S.tids.length === 1 && S.tids[0] === c.id ? 'on' : ''}" data-action="open-theme" data-id="${c.id}"><span class="dot" style="background:${esc(c.color)}"></span><span class="grow">${esc(c.name)}</span><span class="cnt" title="${plural(countTheme(c.id), 'item')} with this theme">${countTheme(c.id)}</span></button>`)
+      .map(({ c }) => `<button class="nav ${S.view === 'theme' && S.tids.length === 1 && S.tids[0] === c.id ? 'on' : ''}" data-action="open-theme" data-id="${c.id}"><span class="dot" style="background:${esc(tagCol(c))}"></span><span class="grow">${esc(c.name)}</span><span class="cnt" title="${plural(countTheme(c.id), 'item')} with this theme">${countTheme(c.id)}</span></button>`)
       .join('');
     const st = statusText();
     const stObj = S.status || {};
@@ -1202,7 +1223,7 @@
         .map(
           (c) => {
             const on = activeSessTids.has(c.id);
-            return `<button class="chip chip-btn ${on ? 'on' : ''}" style="${on ? `background:${c.color};color:#131416;border-color:${c.color}` : chipStyle(c)}" data-action="chip-theme" data-id="${c.id}" aria-pressed="${on}" title="${sel ? 'Tag the ' + plural(sel, 'selected item') + ' as ' + esc(c.name) : on ? 'Filtering this folder by ' + esc(c.name) + ' — click to clear' : 'Filter this folder by ' + esc(c.name)}">${esc(c.name)} <span class="ccnt">${used.get(c.id)}</span></button>`;
+            return `<button class="chip chip-btn ${on ? 'on' : ''}" style="${on ? `background:${tagCol(c)};color:#131416;border-color:${tagCol(c)}` : chipStyle(c)}" data-action="chip-theme" data-id="${c.id}" aria-pressed="${on}" title="${sel ? 'Tag the ' + plural(sel, 'selected item') + ' as ' + esc(c.name) : on ? 'Filtering this folder by ' + esc(c.name) + ' — click to clear' : 'Filter this folder by ' + esc(c.name)}">${esc(c.name)} <span class="ccnt">${used.get(c.id)}</span></button>`;
           }
         )
         .join('');
@@ -1224,7 +1245,7 @@
       sub = `${plural(total, 'item')} from ${plural(groups.length, 'session')} · no theme with this name, so notes and file names were searched`;
     } else {
       const cs = S.tids.map(cat).filter(Boolean);
-      title = cs.map((c) => `<span class="dot" style="width:14px;height:14px;background:${esc(c.color)}"></span>${esc(c.name)}`).join(' <span class="hint">+</span> ');
+      title = cs.map((c) => `<span class="dot" style="width:14px;height:14px;background:${esc(tagCol(c))}"></span>${esc(c.name)}`).join(' <span class="hint">+</span> ');
       sub = `${plural(total, 'item')} from ${plural(groups.length, 'session')} · oldest first`;
     }
 
@@ -1893,7 +1914,7 @@
     const chips = suggFor(f)
       .map((h) => {
         const c = cat(h.themeId);
-        return `<span class="sg"><button class="sg-b" style="color:${esc(inkOf(c.color))};border-color:${esc(c.color)}" data-action="sugg-accept" data-id="${c.id}" ${S.busy ? 'disabled' : ''} title="Tag this picture “${esc(c.name)}”">+ ${esc(c.name)}</button><button class="sg-x" data-action="sugg-no" data-id="${c.id}" title="Not this one" aria-label="Dismiss">×</button></span>`;
+        return `<span class="sg"><button class="sg-b" style="color:${esc(inkOf(tagCol(c)))};border-color:${esc(tagCol(c))}" data-action="sugg-accept" data-id="${c.id}" ${S.busy ? 'disabled' : ''} title="Tag this picture “${esc(c.name)}”">+ ${esc(c.name)}</button><button class="sg-x" data-action="sugg-no" data-id="${c.id}" title="Not this one" aria-label="Dismiss">×</button></span>`;
       })
       .join('');
     const busyMsg = S.ocr.status && S.ocr.status.error
@@ -2191,7 +2212,8 @@
     const allHave = (cid) => fs.every((f) => (f.categories || []).indexOf(cid) >= 0);
     const tb = ({ c, n }) => {
       const on = allHave(c.id);
-      const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${inkOf(c.color)};border:1px solid ${c.color}66`;
+      const col = tagCol(c);
+      const style = on ? `background:${col};color:#131416;border:1px solid ${col}` : `color:${inkOf(col)};border:1px solid ${col}66`;
       return `<button class="tb" style="${style}" data-action="dtab-apply" data-id="${c.id}" ${S.busy ? 'disabled' : ''}><span class="k">${n}</span>${esc(c.name)}</button>`;
     };
     const applied = visCats().map((c, i) => ({ c, n: i + 1 })).filter((x) => allHave(x.c.id)).map(tb).join('');
@@ -3071,6 +3093,24 @@
         </div>
         <div class="opt-row">
           <div class="opt-info">
+            <b>Single tag colour</b>
+            <span>Show all tags in one colour. Off = each tag keeps its own colour.</span>
+          </div>
+          <div class="sum-col-pair">
+            ${singleTagOn() ? `<button class="col-sym sum-col-btn ${S.pickColour === 'tag:single' ? 'picking' : ''}" data-action="colour-open" data-key="tag:single" style="--c:${singleTagColor()}" title="Pick single tag colour" aria-label="Pick single tag colour"><i class="sum-col-dot" style="background:${singleTagColor()};border-color:${singleTagColor()}"></i><span>Colour</span></button>` : ''}
+            <label class="opt-switch" aria-label="Use a single colour for all tags">
+              <input type="checkbox" data-action="toggle-single-tag" ${singleTagOn() ? 'checked' : ''}>
+              <span class="opt-slider"></span>
+            </label>
+          </div>
+        </div>${S.pickColour === 'tag:single' && singleTagOn() ? `<div class="col-pick sum-col-pick">
+          <span class="hint" style="font-size:11px;margin-right:2px">Tag colour:</span>
+          ${PICK_COLORS.map((c) => `<button class="col-sw ${c.toLowerCase() === singleTagColor().toLowerCase() ? 'on' : ''}" data-action="colour-set" data-key="tag:single" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}
+          <label class="col-own" title="Pick your own colour">+ own<input type="color" class="col-input" data-key="tag:single" value="${singleTagColor()}"></label>
+          <button class="btn small" data-action="colour-set" data-key="tag:single" data-c="" title="Reset to default gold">default</button>
+        </div>` : ''}
+        <div class="opt-row">
+          <div class="opt-info">
             <b>Session note popup</b>
             <span>Show a preview card when hovering a folder (left list or start-page box) with a note.</span>
           </div>
@@ -3741,14 +3781,14 @@
     const appliedChips = f.categories
       .map(cat)
       .filter(Boolean)
-      .map((c) => `<span class="vi-topic" style="border-color:${c.color}66"><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span><button class="vi-topic-x" data-action="viewer-apply" data-id="${c.id}" title="Remove ${esc(c.name)}" aria-label="Remove ${esc(c.name)}">×</button></span>`)
+      .map((c) => `<span class="vi-topic" style="border-color:${tagCol(c)}66"><span class="dot" style="background:${tagCol(c)}"></span><span>${esc(c.name)}</span><button class="vi-topic-x" data-action="viewer-apply" data-id="${c.id}" title="Remove ${esc(c.name)}" aria-label="Remove ${esc(c.name)}">×</button></span>`)
       .join('');
     const findQ = (S.tbFind || '').trim();
     const dropList = S.topicDrop || findQ ? catsInView(S.tbFind || '') : [];
     const matchHtml = S.topicDrop || findQ
       ? `<div class="vi-dropdown" role="listbox">${dropList.length ? dropList.map(({ c, n }) => {
           const on = f.categories.indexOf(c.id) >= 0;
-          return `<button class="vi-match ${on ? 'on' : ''}" data-action="viewer-apply" data-id="${c.id}"><span class="dot" style="background:${c.color}"></span><span class="vi-mk">${n}</span><span class="vi-mname">${esc(c.name)}</span><span class="vi-mchk">${on ? '✓' : '+'}</span></button>`;
+          return `<button class="vi-match ${on ? 'on' : ''}" data-action="viewer-apply" data-id="${c.id}"><span class="dot" style="background:${tagCol(c)}"></span><span class="vi-mk">${n}</span><span class="vi-mname">${esc(c.name)}</span><span class="vi-mchk">${on ? '✓' : '+'}</span></button>`;
         }).join('') : `<div class="vi-empty">No tags match “${esc(findQ)}”.</div>`}</div>`
       : '';
 
@@ -3953,7 +3993,7 @@
         html: `<div class="vt-lchart ${isAct ? 'active' : ''} ${isFar ? 'vt-far' : ''}" data-idx="${idx}" ${tAttr}>
         <img class="vt-lc-img" alt="" loading="lazy" src="kimg://grid/${cf.id}?v=${encodeURIComponent(cf.modified || 0)}">
         <span class="vt-lc-now">● NOW</span>
-        ${firstCat ? `<span class="vt-lc-tag" style="color:${firstCat.color}">${esc(firstCat.name)}</span>` : ''}
+        ${firstCat ? `<span class="vt-lc-tag" style="color:${tagCol(firstCat)}">${esc(firstCat.name)}</span>` : ''}
         ${parsed ? `<span class="vt-lc-badge">${esc(parsed.timeLabel)}</span>` : `<span class="vt-lc-badge muted">Chart</span>`}
         <div class="vt-lc-split">
           ${parsed ? `<button class="vt-lc-half vtime" data-action="seek" data-t="${parsed.t}" title="Jump video to ${esc(parsed.timeLabel)}"><b>▶</b><span>Time</span></button>
@@ -3988,7 +4028,7 @@
           ${Array.from(catCounts.entries()).map(([cid, cnt]) => {
             const c = cat(cid);
             const on = S.chartFilter.cat === cid;
-            return `<button class="vi-cf-pill ${on ? 'on' : ''}" data-action="chart-filter-cat" data-id="${cid}" style="--pc:${c.color}"><span class="dot" style="background:${c.color}"></span>${esc(c.name)} (${cnt})</button>`;
+            return `<button class="vi-cf-pill ${on ? 'on' : ''}" data-action="chart-filter-cat" data-id="${cid}" style="--pc:${tagCol(c)}"><span class="dot" style="background:${tagCol(c)}"></span>${esc(c.name)} (${cnt})</button>`;
           }).join('')}
         </div>`
       : '';
@@ -4144,7 +4184,8 @@
     try { localStorage.setItem('lastPic', JSON.stringify({ id, sid: e.sid })); } catch (_) {}
     const tbBtn = ({ c, n }, big) => {
       const on = f.categories.indexOf(c.id) >= 0;
-      const style = on ? `background:${c.color};color:#131416;border:1px solid ${c.color}` : `color:${inkOf(c.color)};border:1px solid ${c.color}66`;
+      const col = tagCol(c);
+      const style = on ? `background:${col};color:#131416;border:1px solid ${col}` : `color:${inkOf(col)};border:1px solid ${col}66`;
       return `<button class="tb ${big ? 'big' : ''}" style="${style}" data-action="viewer-apply" data-id="${c.id}" ${S.busy ? 'disabled' : ''}><span class="k">${n}</span>${esc(c.name)}</button>`;
     };
     const numOf = new Map(visCats().map((c, i) => [c.id, i + 1]));
@@ -4445,7 +4486,7 @@
       // every theme, in the same order as the left column (A→Z in the chips layout), each with its own number
       catsInView('').forEach((x) => {
         const c = x.c;
-        if (!lq || String(x.n) === lq || c.name.toLowerCase().includes(lq)) out.push({ g: 'Themes', tid: c.id, ic: String(x.n), dot: c.color, label: c.name, hint: 'show its pictures', run: () => openView('theme', { tids: [c.id] }) });
+        if (!lq || String(x.n) === lq || c.name.toLowerCase().includes(lq)) out.push({ g: 'Themes', tid: c.id, ic: String(x.n), dot: tagCol(c), label: c.name, hint: 'show its pictures', run: () => openView('theme', { tids: [c.id] }) });
       });
     }
     const sess = [];
@@ -4703,7 +4744,7 @@
         </div>
         ${(pf.take || cats.length || pf.note) ? `<div class="cpeek-foot">
           ${pf.take ? `<div class="cpeek-take">${esc(pf.take)}</div>` : ''}
-          ${cats.length ? `<div class="cpeek-cats">${cats.map((c) => `<span class="vpill" style="color:${c.color};border-color:${c.color}44">${esc(c.name)}</span>`).join('')}</div>` : ''}
+          ${cats.length ? `<div class="cpeek-cats">${cats.map((c) => `<span class="vpill" style="color:${tagCol(c)};border-color:${tagCol(c)}44">${esc(c.name)}</span>`).join('')}</div>` : ''}
           ${pf.note ? `<div class="cpeek-note">${esc(pf.note)}</div>` : ''}
         </div>` : ''}
       </div>`;
@@ -4820,7 +4861,7 @@
           ${Array.from(catCounts.entries()).map(([cid, cnt]) => {
             const c = cat(cid);
             const on = S.chartFilter.cat === cid;
-            return `<button class="vi-cf-pill ${on ? 'on' : ''}" data-action="chart-filter-cat" data-id="${cid}" style="--pc:${c.color}"><span class="dot" style="background:${c.color}"></span>${esc(c.name)} (${cnt})</button>`;
+            return `<button class="vi-cf-pill ${on ? 'on' : ''}" data-action="chart-filter-cat" data-id="${cid}" style="--pc:${tagCol(c)}"><span class="dot" style="background:${tagCol(c)}"></span>${esc(c.name)} (${cnt})</button>`;
           }).join('')}
         </div>`
       : '';
@@ -4924,7 +4965,7 @@
       </div>
       ${(f.take || cats.length || f.note) ? `<div class="cpeek-foot">
         ${f.take ? `<div class="cpeek-take">${esc(f.take)}</div>` : ''}
-        ${cats.length ? `<div class="cpeek-cats">${cats.map((c) => `<span class="vpill" style="color:${c.color};border-color:${c.color}44">${esc(c.name)}</span>`).join('')}</div>` : ''}
+        ${cats.length ? `<div class="cpeek-cats">${cats.map((c) => `<span class="vpill" style="color:${tagCol(c)};border-color:${tagCol(c)}44">${esc(c.name)}</span>`).join('')}</div>` : ''}
         ${f.note ? `<div class="cpeek-note">${esc(f.note)}</div>` : ''}
       </div>` : ''}
     </div>`;
@@ -5524,7 +5565,7 @@
       .slice(0, 12)
       .map(({ c, n }, i) => {
         const on = ids.length && ids.every((id) => byId.has(id) && byId.get(id).f.categories.indexOf(c.id) >= 0);
-        return `<button class="pk-item ${i === 0 ? 'first' : ''}" data-action="picker-apply" data-id="${c.id}"><span class="k">${n}</span><span class="dot" style="background:${esc(c.color)}"></span><span class="grow">${esc(c.name)}</span>${on ? '<span class="hint">✓ on — Enter removes</span>' : ''}</button>`;
+        return `<button class="pk-item ${i === 0 ? 'first' : ''}" data-action="picker-apply" data-id="${c.id}"><span class="k">${n}</span><span class="dot" style="background:${esc(tagCol(c))}"></span><span class="grow">${esc(c.name)}</span>${on ? '<span class="hint">✓ on — Enter removes</span>' : ''}</button>`;
       })
       .join('');
     return `
@@ -8149,6 +8190,10 @@
         else showSideFoot();
         return;
       }
+      case 'toggle-single-tag':
+        try { localStorage.setItem('smartag.singleTag', el.checked ? '1' : '0'); } catch (e) { /* ignore */ }
+        if (!el.checked && S.pickColour === 'tag:single') S.pickColour = null;
+        return render();
       case 'toggle-snote-hover':
         try { localStorage.setItem('smartag.sessNoteHover', el.checked ? '1' : '0'); } catch (e) { /* ignore */ }
         if (!el.checked) hideSessNoteHover();
