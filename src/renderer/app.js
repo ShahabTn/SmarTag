@@ -1018,7 +1018,7 @@
       <div class="side-foot${sideFootHidden && footAutoOn() && !S.toolsOpen ? ' autohide' : ''}">
         <div class="foot-msg ${footAlert() ? 'on' : ''}" id="footMsg">${footAlert() ? esc(footAlert()) : ''}</div>
         <div class="foot-row one">
-          <button class="fbtn notes-fbtn ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All your notes (videos and pictures)" aria-label="All notes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>${noteCount() ? `<span class="fb-n">${noteCount() > 99 ? '99+' : noteCount()}</span>` : ''}</button>
+          <button class="fbtn notes-fbtn ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All your notes${noteCount() ? ` (${noteCount()})` : ''}" aria-label="All notes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button>
           <button class="fbtn tools-btn ${S.view === 'manage' ? 'on' : ''}" data-action="toggle-manage" aria-pressed="${S.view === 'manage'}" title="${S.view === 'manage' ? 'Back from New / Edit tags' : 'New / Edit tags'}" aria-label="New and edit tags"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l9 9a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg></button>
           <button class="fbtn wide ${themesFolded() ? 'on' : ''}" data-action="fold-themes" title="${themesFolded() ? 'Show the themes again' : 'Fold the themes away'}" aria-label="Fold the themes away" aria-pressed="${themesFolded()}">${foldSvg()}</button>
           <button class="fbtn" data-action="refresh" ${S.progress ? 'disabled' : ''} title="Refresh — check kDrive for new sessions and pictures" aria-label="Refresh"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
@@ -2204,7 +2204,7 @@
          <div class="dt-acts"><button class="btn small ${one.star ? 'primary' : ''}" data-action="star-toggle" data-id="${one.id}" aria-pressed="${!!one.star}">★ Important</button><button class="btn small ${one.ask ? 'primary' : ''}" data-action="ask-toggle" data-id="${one.id}" aria-pressed="${!!one.ask}">? Question</button></div>`
       : '';
     const takeNote = one
-      ? `<div class="dt-h">TAKEAWAY</div>
+      ? `<div class="dt-h lbl-take">TAKEAWAY</div>
          <input class="take-box" id="takeBox" type="text" data-focus="take-${one.id}" data-id="${one.id}" maxlength="240" value="${esc(takeText(one))}" placeholder="One-line takeaway…" autocomplete="off">
          <div class="dt-h">NOTES</div>
          <textarea id="noteBox" data-focus="note-${one.id}" data-id="${one.id}" class="note-box" placeholder="Longer notes about this picture…">${esc(noteText(one))}</textarea>`
@@ -2215,7 +2215,7 @@
         ${single}
         <div class="dt-h">${one ? 'ON THIS PICTURE' : 'ON ALL SELECTED'}</div>
         <div class="dt-chips">${applied || '<span class="hint">No tag yet</span>'}</div>
-        <div class="dt-h">${one ? 'ADD A TAG' : 'TAG ALL ' + fs.length}</div>
+        <div class="dt-h lbl-tag">${one ? 'ADD A TAG' : 'TAG ALL ' + fs.length}</div>
         <input class="tbfind" type="search" id="dtFind" data-focus="dtfind" value="${esc(S.tabFind || '')}" placeholder="Find a tag…" aria-label="Find a tag" autocomplete="off" spellcheck="false">
         <div class="dt-chips" id="dtTags">${list}</div>
         ${takeNote}
@@ -3051,6 +3051,13 @@
         </div>${sumPickBar}
         <div class="opt-row">
           <div class="opt-info">
+            <b>Takeaway &amp; tag boxes</b>
+            <span>Differentiate Takeaway from Add a tag in the picture panel.</span>
+          </div>
+          <div class="opt-seg" role="group" aria-label="Takeaway and tag box style">${[['fade', 'Colour fade'], ['dashed', 'Dashed tag'], ['off', 'Off']].map(([v, l]) => `<button class="${fieldStyle() === v ? 'on' : ''}" data-action="field-style" data-v="${v}" aria-pressed="${fieldStyle() === v}">${l}</button>`).join('')}</div>
+        </div>
+        <div class="opt-row">
+          <div class="opt-info">
             <b>Session note popup</b>
             <span>Show a preview card when hovering a folder (left list or start-page box) with a note.</span>
           </div>
@@ -3850,11 +3857,11 @@
 
     const notesTabHtml = `
       <div class="vi-sec">
-        <div class="vp-h">SUMMARY</div>
+        <div class="vp-h lbl-take">SUMMARY</div>
         <input class="take-box" id="takeBox" type="text" data-focus="take-${f.id}" data-id="${f.id}" maxlength="240" value="${esc(takeText(f))}" placeholder="One-line takeaway for this lecture…" autocomplete="off" spellcheck="false">
       </div>
       <div class="vi-sec">
-        <div class="vp-h vp-row"><span>TOPICS</span><span class="hint">${f.categories.length} tagged</span></div>
+        <div class="vp-h vp-row lbl-tag"><span>TOPICS</span><span class="hint">${f.categories.length} tagged</span></div>
         ${appliedChips ? `<div class="vi-topics">${appliedChips}</div>` : ''}
         <div class="vi-topic-drop-wrap">
           <div class="tbfind-wrap vi-drop-inp">
@@ -4168,8 +4175,8 @@
           const open = allTagsOpen();
           const head = `<div class="sec-head vp-top"><span class="row" style="gap:6px;flex-wrap:nowrap">${lockBtn()}${isVid(f) ? '' : scanBtn()}</span><span class="row" style="gap:6px;flex-wrap:nowrap">${keysToggle()}<button class="vp-hide" data-action="toggle-vside" title="Hide this panel" aria-label="Hide this panel">»</button></span></div>`;
           const applied = `<div class="vp-h">ON THIS ${isVid(f) ? 'VIDEO' : 'PICTURE'}</div><div class="v-applied ${tagsLocked() ? 'is-locked' : ''}">${appliedHtml || '<span class="hint">No tag yet. Type below to add one.</span>'}</div>`;
-          const take = `<div class="vp-h">TAKEAWAY</div><input class="take-box" id="takeBox" type="text" data-focus="take-${f.id}" data-id="${f.id}" maxlength="240" value="${esc(takeText(f))}" placeholder="One line: what matters in this ${isVid(f) ? 'video' : 'picture'}" autocomplete="off" spellcheck="false">`;
-          const add = `<div class="vp-h">ADD A TAG</div><div class="tbfind-wrap"><input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Find a tag…" aria-label="Find a tag by name or number" autocomplete="off" spellcheck="false">${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}</div>
+          const take = `<div class="vp-h lbl-take">TAKEAWAY</div><input class="take-box" id="takeBox" type="text" data-focus="take-${f.id}" data-id="${f.id}" maxlength="240" value="${esc(takeText(f))}" placeholder="One line: what matters in this ${isVid(f) ? 'video' : 'picture'}" autocomplete="off" spellcheck="false">`;
+          const add = `<div class="vp-h lbl-tag">ADD A TAG</div><div class="tbfind-wrap"><input class="tbfind" type="search" data-focus="tbfind" id="tbFind" value="${esc(S.tbFind || '')}" placeholder="Find a tag…" aria-label="Find a tag by name or number" autocomplete="off" spellcheck="false">${S.tbFind ? '<button class="tbfind-x" data-action="tbfind-clear" title="Clear" aria-label="Clear">×</button>' : ''}</div>
           <div class="vp-h vp-s">${findQ ? 'Matches' : 'Your usual'}</div>
           <div class="v-themes tb-chips v-find ${tagsLocked() ? 'is-locked' : ''}">${findHtml || `<span class="hint">${findQ ? 'No tag matches “' + esc(findQ) + '”.' : 'Tags you use will show here.'}</span>`}</div>
           <div class="vp-all"><button class="link-row" data-action="toggle-alltags" aria-expanded="${open}"><span class="tri">${open ? '▾' : '▸'}</span> All tags (${visCats().length})</button>${open ? layoutSwitch(true, true) : ''}</div>
@@ -7515,6 +7522,11 @@
         try { localStorage.setItem('vidBox', el.dataset.v); } catch (err) { /* ignore */ }
         return render();
       }
+      case 'field-style': {
+        try { localStorage.setItem('smartag.fieldStyle', el.dataset.v); } catch (err) { /* ignore */ }
+        applyFieldStyle();
+        return render();
+      }
       case 'dtab-style': {
         try { localStorage.setItem('sideTab', el.dataset.v); } catch (err) { /* ignore */ }
         S.tabOpen = el.dataset.v !== 'off' && S.sel.size > 0;
@@ -9056,8 +9068,19 @@
   }
   const applyLook = applySkin;
 
+  function fieldStyle() {
+    try {
+      const v = localStorage.getItem('smartag.fieldStyle');
+      return v === 'dashed' || v === 'off' ? v : 'fade';
+    } catch (e) { return 'fade'; }
+  }
+  function applyFieldStyle() {
+    document.documentElement.dataset.fieldstyle = fieldStyle();
+  }
+
   async function boot() {
     applyLook();
+    applyFieldStyle();
     try {
       localStorage.removeItem('sessionGroups'); // the old rule groups are gone for good
     } catch (e) {

@@ -2359,6 +2359,45 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
   border: 1px solid var(--border);
 }
 .sum-col-pick { margin: 6px 0 8px; justify-content: flex-end; }
+
+/* Takeaway vs Add a tag differentiation (Settings → Look → Takeaway & tag boxes) */
+html[data-fieldstyle="fade"] .lbl-take,
+html[data-fieldstyle="dashed"] .lbl-take { color: #e8b94a; }
+html[data-theme="light"][data-fieldstyle="fade"] .lbl-take,
+html[data-theme="light"][data-fieldstyle="dashed"] .lbl-take { color: #9a6b1f; }
+html[data-fieldstyle="fade"] .lbl-take::before,
+html[data-fieldstyle="dashed"] .lbl-take::before { content: "✎ "; }
+
+html[data-fieldstyle="fade"] .lbl-tag,
+html[data-fieldstyle="dashed"] .lbl-tag { color: #38bdf8; }
+html[data-theme="light"][data-fieldstyle="fade"] .lbl-tag,
+html[data-theme="light"][data-fieldstyle="dashed"] .lbl-tag { color: #0b76b8; }
+html[data-fieldstyle="fade"] .lbl-tag::before,
+html[data-fieldstyle="dashed"] .lbl-tag::before { content: "+ "; font-weight: 800; }
+
+/* Option 1: Colour fade (Gold Takeaway vs Cyan/Blue Add a tag) */
+html[data-fieldstyle="fade"] .take-box {
+  border-color: rgba(232, 185, 74, 0.45);
+  background-image: linear-gradient(90deg, rgba(232, 185, 74, 0.18), transparent 58%);
+}
+html[data-fieldstyle="fade"] .take-box:focus { border-color: #e8b94a; }
+html[data-fieldstyle="fade"] .tbfind {
+  border-color: rgba(56, 189, 248, 0.45);
+  background-image: linear-gradient(90deg, rgba(56, 189, 248, 0.18), transparent 58%);
+}
+html[data-fieldstyle="fade"] .tbfind:focus { border-color: #38bdf8; }
+
+/* Option 6: Solid gold Takeaway vs Dashed blue Add a tag */
+html[data-fieldstyle="dashed"] .take-box {
+  background-color: color-mix(in srgb, #e8b94a 9%, var(--bg));
+  border-color: rgba(232, 185, 74, 0.48);
+}
+html[data-fieldstyle="dashed"] .take-box:focus { border-color: #e8b94a; }
+html[data-fieldstyle="dashed"] .tbfind {
+  border: 1px dashed rgba(56, 189, 248, 0.58);
+  background-color: color-mix(in srgb, #38bdf8 7%, var(--bg));
+}
+html[data-fieldstyle="dashed"] .tbfind:focus { border-style: solid; border-color: #38bdf8; }
 .snote-pop .nlock, .snote-pop .nlock.unlocked { width: auto; height: auto; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); }
 .snote-pop .nlock:hover { color: var(--text); }
 .jp-list { user-select: none; -webkit-user-select: none; }
