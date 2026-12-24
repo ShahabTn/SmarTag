@@ -2482,10 +2482,24 @@ html[data-keystyle="sup"] .tb > .k {
 }
 
 /* Clean aligned single-line utility rows (All tags / Suggested / Related) */
+.v-side .vp-all {
+  margin: 8px 0 0;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+.v-side .vp-all .link-row {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.v-side .vp-all .link-row:hover { color: var(--text); }
 .v-side .ocrbox,
 .v-side .relbox {
   margin: 0;
   padding: 7px 0;
+  min-height: 0;
   border-top: 1px solid var(--border);
 }
 .v-side .ocrbox .vp-h,
