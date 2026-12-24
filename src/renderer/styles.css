@@ -2398,6 +2398,46 @@ html[data-fieldstyle="dashed"] .tbfind {
   background-color: color-mix(in srgb, #38bdf8 7%, var(--bg));
 }
 html[data-fieldstyle="dashed"] .tbfind:focus { border-style: solid; border-color: #38bdf8; }
+
+/* Notes box (Option 5): soft emerald border + whisper-faint ruled lines */
+html[data-fieldstyle="fade"] .lbl-note,
+html[data-fieldstyle="dashed"] .lbl-note { color: #5fd17a; }
+html[data-theme="light"][data-fieldstyle="fade"] .lbl-note,
+html[data-theme="light"][data-fieldstyle="dashed"] .lbl-note { color: #15803d; }
+html[data-fieldstyle="fade"] .lbl-note::before,
+html[data-fieldstyle="dashed"] .lbl-note::before { content: "≡ "; }
+html[data-fieldstyle="fade"] .lbl-note.vp-row::before,
+html[data-fieldstyle="dashed"] .lbl-note.vp-row::before { content: none; }
+html[data-fieldstyle="fade"] .lbl-note.vp-row > span:first-child::before,
+html[data-fieldstyle="dashed"] .lbl-note.vp-row > span:first-child::before { content: "≡ "; }
+
+html[data-fieldstyle="fade"] .note-box,
+html[data-fieldstyle="dashed"] .note-box {
+  border-color: rgba(95, 209, 122, 0.36);
+  line-height: 22px;
+  padding-top: 7px;
+  background-attachment: local;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 21px,
+    rgba(255, 255, 255, 0.055) 21px,
+    rgba(255, 255, 255, 0.055) 22px
+  );
+  background-position: 0 7px;
+}
+html[data-theme="light"][data-fieldstyle="fade"] .note-box,
+html[data-theme="light"][data-fieldstyle="dashed"] .note-box {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 21px,
+    rgba(0, 0, 0, 0.065) 21px,
+    rgba(0, 0, 0, 0.065) 22px
+  );
+}
+html[data-fieldstyle="fade"] .note-box:focus,
+html[data-fieldstyle="dashed"] .note-box:focus { border-color: #5fd17a; }
 .snote-pop .nlock, .snote-pop .nlock.unlocked { width: auto; height: auto; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); }
 .snote-pop .nlock:hover { color: var(--text); }
 .jp-list { user-select: none; -webkit-user-select: none; }

@@ -2206,7 +2206,7 @@
     const takeNote = one
       ? `<div class="dt-h lbl-take">TAKEAWAY</div>
          <input class="take-box" id="takeBox" type="text" data-focus="take-${one.id}" data-id="${one.id}" maxlength="240" value="${esc(takeText(one))}" placeholder="One-line takeaway…" autocomplete="off">
-         <div class="dt-h">NOTES</div>
+         <div class="dt-h lbl-note">NOTES</div>
          <textarea id="noteBox" data-focus="note-${one.id}" data-id="${one.id}" class="note-box" placeholder="Longer notes about this picture…">${esc(noteText(one))}</textarea>`
       : '';
     return `<aside class="dtab ${style === 'float' ? 'float' : ''}" aria-label="Picture details">
@@ -3891,7 +3891,7 @@
         </div>
       </div>
       <div class="vi-sec">
-        <div class="vp-h">NOTES</div>
+        <div class="vp-h lbl-note">NOTES</div>
         <textarea id="vidProseBox" data-focus="vprose-${f.id}" data-id="${f.id}" class="note-box vi-note-box" placeholder="Write your explanation of this video…">${esc(S.proseDraft[f.id] ? S.proseDraft[f.id].text : window.SmarVideo ? window.SmarVideo.extractProse(note) : note)}</textarea>
       </div>
       <div class="vi-meta">
@@ -4181,7 +4181,7 @@
           <div class="v-themes tb-chips v-find ${tagsLocked() ? 'is-locked' : ''}">${findHtml || `<span class="hint">${findQ ? 'No tag matches “' + esc(findQ) + '”.' : 'Tags you use will show here.'}</span>`}</div>
           <div class="vp-all"><button class="link-row" data-action="toggle-alltags" aria-expanded="${open}"><span class="tri">${open ? '▾' : '▸'}</span> All tags (${visCats().length})</button>${open ? layoutSwitch(true, true) : ''}</div>
           ${open ? `<div class="v-themes tb-${themeLayout() === 'list' ? 'cols' : themeLayout()} ${tagsLocked() ? 'is-locked' : ''}" style="--rows:${Math.ceil(visCats().length / 2)}">${btns || '<span class="hint">No themes yet.</span>'}</div>` : ''}`;
-          const notes = `<div class="vp-h vp-row"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
+          const notes = `<div class="vp-h vp-row lbl-note"><span>NOTES</span>${isVid(f) ? '<button class="link" data-action="add-time" title="Insert the current video time">+ Add current time</button>' : ''}</div>
         <textarea id="noteBox" data-focus="note-${f.id}" data-id="${f.id}" class="note-box" placeholder="${isVid(f) ? 'e.g.\n01:28:00 SMT explained\n02:12:30 PSP example' : 'Longer notes about this picture…'}">${esc(noteText(f))}</textarea>
         <div id="marks">${renderMarks(f)}</div>`;
           return head + applied + take + add + (isVid(f) ? '' : ocrBlock(f)) + relatedHtml(f) + notes;
