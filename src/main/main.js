@@ -569,9 +569,9 @@ handle('lib:load', async () => {
 
 handle('sync:start', async () => {
   needLib();
-  if (!sync) return { result: 'none', snap: lib.snapshot(), status: { state: 'pending', text: 'Google Drive mode — saved on this Mac' } };
+  if (!sync) return { result: 'none', snap: lib.snapshot(), status: { state: 'local', text: 'Saved on this Mac only' } };
   const result = await sync.start();
-  const status = sync.main ? sync.main.status : { state: 'pending', text: 'Google Drive mode — saved on this Mac' };
+  const status = sync.main ? sync.main.status : { state: 'local', text: 'Saved on this Mac only' };
   return { result, snap: lib.snapshot(), status, gstatus: gsyncStatus };
 });
 handle('sync:status', async () => (sync && sync.main ? sync.main.status : null));

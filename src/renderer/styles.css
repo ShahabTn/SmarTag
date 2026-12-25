@@ -2678,3 +2678,4 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .box-card .cnote-wrap { display: block; }
 .box-card .cnote, .box-card .note-read { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px; line-height: 1.5; unicode-bidi: plaintext; text-align: start; }
 .box-card .cnote { height: auto; min-height: 56px; resize: none; field-sizing: content; }
+#footMsg { cursor: pointer; }

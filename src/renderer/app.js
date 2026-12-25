@@ -1129,6 +1129,7 @@
     if ((S.sync && S.sync.state === 'error') || (S.gsync && S.gsync.state === 'error')) return 'err';
     if (S.progress || S.busy) return 'busy';
     if ((S.sync && ['saving', 'pending', 'syncing'].indexOf(S.sync.state) >= 0) || (S.gsync && ['saving', 'pending', 'syncing'].indexOf(S.gsync.state) >= 0)) return 'wait';
+    if (S.sync && S.sync.state === 'local' && !S.gsync) return 'local'; // Google Drive shown, saving to Google off: gold, nothing is pending
     return 'ok';
   }
   function footFull() {
@@ -1159,7 +1160,7 @@
   }
 
   function syncText() {
-    if (!S.sync || !S.sync.text) return '';
+    if (!S.sync || !S.sync.text || (S.sync.state === 'local' && S.gsync)) return '';
     const icon = { ok: '✓', saving: '↑', pending: '↑', syncing: '↻', error: '!' }[S.sync.state] || '';
     return icon + ' ' + S.sync.text;
   }
@@ -1225,7 +1226,7 @@
       </div>
       ${themesFolded() ? '' : `<div class="side-fixed"><div class="sec">${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}</div></div>`}
       <div class="side-foot${sideFootHidden && footAutoOn() && !S.toolsOpen ? ' autohide' : ''}">
-        <div class="foot-msg ${footAlert() ? 'on' : ''}" id="footMsg">${footAlert() ? esc(footAlert()) : ''}</div>
+        <div class="foot-msg ${footAlert() ? 'on' : ''}" id="footMsg" data-action="set-stab" data-tab="accounts" title="Open Settings → Accounts">${footAlert() ? esc(footAlert()) : ''}</div>
         <div class="foot-row one">
           <button class="fbtn notes-fbtn ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All your notes${noteCount() ? ` (${noteCount()})` : ''}" aria-label="All notes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button>
           <button class="fbtn tools-btn ${S.view === 'manage' ? 'on' : ''}" data-action="toggle-manage" aria-pressed="${S.view === 'manage'}" title="${S.view === 'manage' ? 'Back from New / Edit tags' : 'New / Edit tags'}" aria-label="New and edit tags"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l9 9a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg></button>
