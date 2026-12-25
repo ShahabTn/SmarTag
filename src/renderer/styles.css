@@ -2658,3 +2658,17 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .bg-it.c-after::before { right: -6px; }
 .bx-ln > .bx-addline { margin: 0 0 0 4px; padding: 2px 8px; color: var(--accent); font-size: 12px; }
 .tr-over:has(.c-before, .c-after)::after { display: none; }
+
+/* Settings → Look → Behavior: one tidy column, every control equally wide and high */
+.opt-panel .opt-row { min-height: 50px; padding: 8px 0; box-sizing: border-box; }
+.opt-panel .opt-seg, .opt-panel .sum-col-pair { width: 270px; height: 30px; flex: none; box-sizing: border-box; }
+.opt-panel .opt-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.opt-panel .opt-seg button { height: 100%; padding: 0 4px; white-space: nowrap; color: var(--text-muted); font-size: 12px; font-weight: 500; }
+.opt-panel .opt-seg button:hover { color: var(--text); }
+.opt-panel .opt-seg button.on { color: var(--on-accent); font-weight: 600; }
+.opt-panel .sum-col-pair { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
+.opt-panel .sum-col-btn { flex: 1; height: 30px; justify-content: center; font-size: 12px; font-weight: 500; background-color: var(--bg); background-image: none; }
+.opt-panel .opt-switch { width: 40px; height: 22px; }
+.opt-panel .opt-slider::before { width: 16px; height: 16px; }
+.opt-panel .opt-switch input:checked + .opt-slider::before { transform: translateX(18px); }
+.opt-panel .sum-col-pair .opt-switch { align-self: center; }
