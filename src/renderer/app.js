@@ -439,14 +439,45 @@
     { id: 'tc-struct', name: 'Structure & Bias', sub: 'Context & narrative', color: '#a78bfa', ids: [] },
     { id: 'tc-time', name: 'Time & Tools', sub: 'Sessions & metrics', color: '#94a3b8', ids: [] },
   ];
+  const DEFAULT_TCAT_MAP = {
+    'tc-zones': ['tob', 'fvg', 'omb-block', 'void', 'ote', 'prem-disc.', 'ifvg', 'fva', 'fvgx', 'bpr', 'key-lev.', '50%', 'bag', 'gap', 'high-resis.'],
+    'tc-liq': ['smt', 'ssmt', 'psp', 'inducement', 'itl-ith', 'liq.', 'smt-fill', 'manip.', 'smt-stack', 'intra-q smt', 'devil', 'eql', 'sweep/run liq.', 'relevant sw.'],
+    'tc-entry': ['c2c', 'cisd', 'c3c', 'triad', 'switch strong', 'cod', 'candle-shadow', 'ohlc (candle-strc.)', 'swing-4th candle', '4th-candle-trade', 'insidebar', 'engulf', 'touch-trade', 'dfr'],
+    'tc-struct': ['mark. str', 'hidden', 'efficiency', '(dis)respect', 'int-ext', 'str', 'str valid', 'expansion', 'consolidation', 'reverse', 'failure swing', 'order-flow'],
+    'tc-time': ['true-open', 'indicator', 'stdev', 'smt-timing', 'cic', 'time', 'session', 'two cycle', 'ltf', 'tpd'],
+  };
+  function seedThemeCats(list) {
+    const all = cats();
+    if (!all.length) return list;
+    const anyPlaced = list.some((tc) => tc.ids && tc.ids.length > 0);
+    if (anyPlaced) return list;
+    let changed = false;
+    for (const c of all) {
+      const nm = String(c.name || '').trim().toLowerCase();
+      for (const tc of list) {
+        const preset = DEFAULT_TCAT_MAP[tc.id];
+        if (preset && preset.includes(nm)) {
+          tc.ids.push(String(c.id));
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (changed) saveThemeCats(list);
+    return list;
+  }
   function themeCats() {
+    let list = DEFAULT_TCATS.map((x) => ({ ...x, ids: [] }));
     try {
       const raw = localStorage.getItem('smartag.themeCats');
-      if (!raw) return DEFAULT_TCATS.map((x) => ({ ...x, ids: [] }));
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr) && arr.length) return arr.map((x) => ({ id: String(x.id || ('tc-' + Math.random().toString(36).slice(2, 7))), name: String(x.name || 'Category'), sub: String(x.sub || ''), color: isHex(x.color) ? x.color : '#e8b94a', ids: Array.isArray(x.ids) ? x.ids.map(String) : [] }));
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length) {
+          list = arr.map((x) => ({ id: String(x.id || ('tc-' + Math.random().toString(36).slice(2, 7))), name: String(x.name || 'Category'), sub: String(x.sub || ''), color: isHex(x.color) ? x.color : '#e8b94a', ids: Array.isArray(x.ids) ? x.ids.map(String) : [] }));
+        }
+      }
     } catch (e) { /* ignore */ }
-    return DEFAULT_TCATS.map((x) => ({ ...x, ids: [] }));
+    return seedThemeCats(list);
   }
   function saveThemeCats(list) {
     try { localStorage.setItem('smartag.themeCats', JSON.stringify(list)); } catch (e) { /* ignore */ }
@@ -2958,7 +2989,10 @@
               <button class="dotbtn tcat-dot" data-action="tcat-col-open" data-id="${esc(tc.id)}" title="Change category colour" aria-label="Change category colour"><span style="background:${esc(tc.color)}"></span></button>
               <div class="tcat-titles">
                 <input class="tcat-name" data-tcat-id="${esc(tc.id)}" data-focus="tcat-${esc(tc.id)}" value="${esc(tc.name)}" aria-label="Category name">
-                <span class="tcat-meta">${tc.sub ? esc(tc.sub) + ' · ' : ''}${items.length}</span>
+                <div class="tcat-subrow">
+                  <input class="tcat-sub" data-tcat-sub="${esc(tc.id)}" data-focus="tcatsub-${esc(tc.id)}" value="${esc(tc.sub || '')}" placeholder="Description…" aria-label="Category description">
+                  <span class="tcat-cnt">${items.length}</span>
+                </div>
               </div>
             </div>
             <button class="ibtn tcat-del" data-action="tcat-del" data-id="${esc(tc.id)}" title="Remove category (tags stay safe)" aria-label="Remove category">×</button>
@@ -2993,10 +3027,10 @@
     <div class="mg${wide ? ' mg-wide' : ''}">
       <div class="mg-list">
         <div class="sec-head mg-head" style="padding:0">
-          <span>YOUR THEMES · ${q ? `${shown.length} / ${all.length}` : all.length}${rand ? ' · random colours' : ' · drag tags between categories'}</span>
+          <span>YOUR THEMES · ${q ? `${shown.length} / ${all.length}` : all.length}</span>
           <div class="mg-tools">
             ${!rand ? `<div class="opt-seg mg-lay" role="group" aria-label="Category layout"><button class="${layout === 'shelves' ? 'on' : ''}" data-action="tcat-layout" data-v="shelves">Shelves</button><button class="${layout === 'cards' ? 'on' : ''}" data-action="tcat-layout" data-v="cards">Cards</button></div>` : `<button class="btn small" data-action="tcat-rand-shuffle" title="Roll new random colours">↻ Shuffle</button>`}
-            <label class="mg-rand-chk" title="Hide categories and give every tag a random colour"><input type="checkbox" data-action="tcat-rand-toggle" ${rand ? 'checked' : ''}><span>Random colours</span></label>
+            <label class="mg-rand-chk" title="Hide categories and give every tag a random colour"><input type="checkbox" data-action="tcat-rand-toggle" ${rand ? 'checked' : ''}><span>Random</span></label>
             <div class="mg-search">
               <input id="mgFind" data-focus="mgFind" value="${esc(S.mgFind || '')}" placeholder="Search tags…" autocomplete="off" aria-label="Search tags">
               ${S.mgFind ? '<button class="mg-search-x" data-action="mgfind-clear" title="Clear search" aria-label="Clear search">×</button>' : ''}
@@ -6336,6 +6370,10 @@
       const list = themeCats();
       const tc = list.find((x) => x.id === t.dataset.tcatId);
       if (tc) { tc.name = t.value; saveThemeCats(list); }
+    } else if (t.classList && t.classList.contains('tcat-sub') && t.dataset.tcatSub) {
+      const list = themeCats();
+      const tc = list.find((x) => x.id === t.dataset.tcatSub);
+      if (tc) { tc.sub = t.value; saveThemeCats(list); }
       if (S.formError) {
         S.formError = '';
         render();
