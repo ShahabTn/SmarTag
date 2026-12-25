@@ -3074,6 +3074,20 @@
   }
 
   // after switching source or changing Google folders: reload everything, stay in Settings
+  // a kDrive folder was added. While Google Drive is showing you would not see it, so ask
+  async function kdriveAdded(n) {
+    if ((S.status || {}).source !== 'google') return reloadAfterSource();
+    S.status = await api.status();
+    return askThen({
+      title: 'Show kDrive now?',
+      body: `${plural(n, 'folder')} added from kDrive. You see Google Drive at the moment, so ${n === 1 ? 'it does' : 'they do'} not show yet. Your tags, notes and bags stay the same.`,
+      yes: 'Show kDrive',
+      run: async () => {
+        await api.setSource('kdrive');
+        return reloadAfterSource();
+      },
+    });
+  }
   async function afterLogout() {
     S.status = await api.status();
     toast('kDrive disconnected');
@@ -5386,6 +5400,12 @@
     render();
     try {
       await api.saveSetup({ driveId: st.driveId, driveName: st.driveName, rootId: here.id, rootPath: st.crumbs.slice(1).map((c) => c.name).join(' / '), mode: st.mode || 'replace' });
+      S.kpick = false;
+      if ((S.status || {}).source === 'google') {
+        S.mode = 'app';
+        S.view = 'settings';
+        return await kdriveAdded(1);
+      }
       await boot();
     } catch (e) {
       st.error = e.message;
@@ -8142,7 +8162,7 @@
         S.kpick = false;
         S.mode = 'app';
         S.view = 'settings';
-        return reloadAfterSource();
+        return kdriveAdded(items.length);
       }
       case 'add-folder': {
         const st0 = S.status || {};
@@ -8163,7 +8183,7 @@
           if (r.added.length) msg.push(`Added ${plural(r.added.length, 'folder')}`);
           if (r.failed.length) msg.push(`${r.failed.length} not found in kDrive: ${r.failed.map((x) => x.path.split('/').pop()).join(', ')}`);
           toast(msg.join(' · '), r.failed.length > 0);
-          return reloadAfterSource();
+          return r.added.length ? kdriveAdded(r.added.length) : reloadAfterSource();
         } catch (err) {
           return toast(err.message, true);
         }

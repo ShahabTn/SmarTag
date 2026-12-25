@@ -500,7 +500,10 @@ handle('setup:save', async ({ driveId, driveName, rootId, rootPath, mode }) => {
 // Pick a folder in Finder (e.g. inside the kDrive desktop-sync folder). SmarTag then uses the SAME folder
 // in kDrive — same files, same kDrive IDs, so tags stay intact — and nothing is read from the Mac.
 handle('roots:addFromMac', async () => {
-  if (!kd) throw new Error('“On my Mac” finds the same folder in kDrive, so connect kDrive first (Accounts tab). To use the Google Drive copy, choose “Add Google Drive folder”.');
+  // connected is enough: right after connecting there is no folder, and so no running library yet
+  const token = readToken();
+  const drive = kd || (token && config.driveId ? makeClient(token, config.driveId) : null);
+  if (!drive) throw new Error('“On my Mac” finds the same folder in kDrive, so connect kDrive first (Accounts tab). To use the Google Drive copy, choose “Add Google Drive folder”.');
   const home = app.getPath('home');
   const guess = [path.join(home, 'kDrive'), path.join(home, 'Library', 'CloudStorage')].find((p) => fs.existsSync(p)) || home;
   const r = await dialog.showOpenDialog(win, {
@@ -513,7 +516,7 @@ handle('roots:addFromMac', async () => {
   const failed = [];
   for (const p of r.filePaths) {
     try {
-      const found = await kd.findFolderForLocalPath(p);
+      const found = await drive.findFolderForLocalPath(p);
       const have = config.roots.find((x) => x.id === Number(found.id));
       if (have) have.mac = p; // same kDrive folder: just remember it was also picked on the Mac
       else config.roots.push({ id: Number(found.id), path: found.path, mac: p }); // mac = where you picked it; files are still read from kDrive
