@@ -211,6 +211,7 @@
         note: n.note,
         line: n.line,
         ownLast: n.ownLast,
+        manual: n.manual,
         kids: keep(n.kids),
         sessions: (n.sessions || []).filter((id) => {
           const k = String(id);

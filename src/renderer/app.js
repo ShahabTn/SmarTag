@@ -24,7 +24,10 @@
     const fromBag = (nodes, inherited) => {
       for (const n of nodes || []) {
         const c = isHex(picked.b[n.id]) ? picked.b[n.id] : inherited;
-        if ((n.sessions || []).some((id) => String(id) === String(s.id))) return { c };
+        if ((n.sessions || []).some((id) => String(id) === String(s.id))) {
+          const end = n.ownLast && (n.kids || []).some((k) => k.line) ? picked.b['end:' + n.id] : ''; // the plain line at the end
+          return { c: isHex(end) ? end : c };
+        }
         const deeper = fromBag(n.kids, c);
         if (deeper) return deeper;
       }
@@ -297,6 +300,8 @@
       note: n.note || undefined,
       color: isHex(picked.b[n.id]) ? picked.b[n.id] : undefined,
       foldersAtEnd: n.ownLast || undefined,
+      endLineColor: isHex(picked.b['end:' + n.id]) ? picked.b['end:' + n.id] : undefined,
+      ownOrder: n.manual || undefined,
       closed: isShut(n.id) || undefined,
       folders: (n.sessions || []).map(folder).filter(Boolean),
       inside: (n.kids || []).map(pack),
@@ -327,8 +332,9 @@
     const unpack = (n) => {
       const id = (n.line ? 'l' : 'b') + Date.now() + '-' + ++nr;
       if (isHex(n.color)) colours.b[id] = n.color;
+      if (isHex(n.endLineColor)) colours.b['end:' + id] = n.endLineColor;
       if (n.closed) shut.push(id);
-      return { id, name: String(n.name || ''), line: n.line ? true : undefined, note: n.note ? String(n.note) : undefined, ownLast: n.foldersAtEnd ? true : undefined, kids: (n.inside || []).map(unpack), sessions: (n.folders || []).map(folder).filter(Boolean) };
+      return { id, name: String(n.name || ''), line: n.line ? true : undefined, note: n.note ? String(n.note) : undefined, ownLast: n.foldersAtEnd ? true : undefined, manual: n.ownOrder ? true : undefined, kids: (n.inside || []).map(unpack), sessions: (n.folders || []).map(folder).filter(Boolean) };
     };
     const bags = t.bags.map(unpack);
     const inBags = paths.length;
@@ -1004,9 +1010,9 @@
     const G = window.SmarGroups;
     const r = G.cleanTree(bagsRaw(), S.snap.sessions);
     const byId = new Map(S.snap.sessions.map((x) => [String(x.id), x]));
-    // the folders of every bag and line are always in order: 01, 02, 03 …
+    // the folders of a bag or line are in order, 01, 02, 03 …, until you drag them into your own order
     const nameOf = (id) => String((byId.get(String(id)) || { name: '' }).name);
-    G.walkTree(r.tree, (n) => n.sessions.sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: 'base' })));
+    G.walkTree(r.tree, (n) => !n.manual && n.sessions.sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: 'base' })));
     return { tree: r.tree, loose: r.loose.map((id) => byId.get(String(id))).filter(Boolean), byId };
   }
   function bagSessions(node) {
@@ -1233,7 +1239,7 @@
     // one list of sessions, in the order you dragged them into
     const rowsOf = (list, key) => {
       ordKey = key;
-      const out = inMyOrder(list, key, (x) => x.id).map(navFor).join('');
+      const out = (key.startsWith('bag:') ? list : inMyOrder(list, key, (x) => x.id)).map(navFor).join(''); // a bag keeps its own order
       ordKey = '';
       return out;
     };
@@ -1285,11 +1291,12 @@
           const mine = bagSessions(n);
           const open = bagOpen(n.id);
           const inner = () => {
-            const own = n.sessions.map((id) => bags.byId.get(String(id))).filter(Boolean).map(navFor).join('');
+            const list = n.sessions.map((id) => bags.byId.get(String(id))).filter(Boolean);
+            const own = rowsOf(list, 'bag:' + n.id);
             const kids = bagHtml(n.kids, depth + 1);
             if (!n.kids.some((k) => k.line)) return kids + own;
             // folders that are in no line: before the lines, or at the end behind a plain rule
-            return n.ownLast && own ? `${kids}<div class="bl-end"><i class="bl-rule"></i></div>${own}` : own + kids;
+            return n.ownLast && own ? `${kids}<div class="bl-end ${isHex(lineCols['end:' + n.id]) ? 'has-lc' : ''}"${isHex(lineCols['end:' + n.id]) ? ` style="--lc:${lineCols['end:' + n.id]}"` : ''}><i class="bl-rule"></i></div>${own}` : own + kids;
           };
           if (n.line)
             return `<div class="sec line-sec">
@@ -2142,6 +2149,35 @@
     render();
   }
 
+  // is the mouse on the second half of this row (up/down) or chip (left/right)?
+  function afterMiddle(e, el, across) {
+    const r = el.getBoundingClientRect();
+    return across ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+  }
+  // puts one folder before or after another one; from then on this bag or line keeps your order
+  function orderInBag(bagId, moveIds, nextTo, after) {
+    const G = window.SmarGroups;
+    const ids = [].concat(moveIds).map(String).filter((x) => x !== String(nextTo));
+    if (!ids.length) return render();
+    let shown = null;
+    G.walkTree(bagsView().tree, (n) => {
+      if (String(n.id) === String(bagId)) shown = n.sessions.map(String);
+    });
+    if (!shown) return;
+    let b = bagsRaw();
+    for (const id of ids) if (shown.indexOf(id) < 0) b = G.moveInTree(b, { session: isNaN(Number(id)) ? id : Number(id) }, bagId);
+    const row = shown.filter((x) => ids.indexOf(x) < 0);
+    row.splice(row.indexOf(String(nextTo)) + (after ? 1 : 0), 0, ...ids);
+    const at = new Map(row.map((x, i) => [x, i]));
+    G.walkTree(b, (n) => {
+      if (String(n.id) !== String(bagId)) return;
+      const pos = (x) => (at.has(String(x)) ? at.get(String(x)) : 1e6); // folders of another drive stay at the end
+      n.sessions.sort((x, y) => pos(x) - pos(y));
+      n.manual = true;
+    });
+    setBags(b);
+    render();
+  }
   let sideDrag = null;
   document.addEventListener('dragstart', (e) => {
     const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
@@ -2154,22 +2190,27 @@
     const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
     if (r && sideDrag && r.dataset.ord === sideDrag.key) {
       e.preventDefault();
-      r.classList.add('s-over');
+      const under = afterMiddle(e, r);
+      r.classList.toggle('s-over', !under);
+      r.classList.toggle('s-under', under);
     }
   });
   document.addEventListener('dragleave', (e) => {
     const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
-    if (r) r.classList.remove('s-over');
+    if (r) r.classList.remove('s-over', 's-under');
   });
   document.addEventListener('drop', (e) => {
     const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
     if (!r || !sideDrag || r.dataset.ord !== sideDrag.key) return;
     e.preventDefault();
-    r.classList.remove('s-over');
+    r.classList.remove('s-over', 's-under');
     const row = Array.from(document.querySelectorAll(`.nav.sess.sdrag[data-ord="${CSS.escape(sideDrag.key)}"]`)).map((x) => x.dataset.id);
     const what = sideDrag.id;
     sideDrag = null;
-    reorderSide(r.dataset.ord, row, what, r.dataset.id);
+    const after = afterMiddle(e, r);
+    if (r.dataset.ord.startsWith('bag:')) return orderInBag(r.dataset.ord.slice(4), what, r.dataset.id, after);
+    const next = after ? row.filter((x) => x !== what)[row.filter((x) => x !== what).indexOf(r.dataset.id) + 1] : r.dataset.id;
+    reorderSide(r.dataset.ord, row, what, next === undefined ? null : next);
   });
 
   let dragging = null;
@@ -2197,7 +2238,16 @@
     clearBagOver();
   });
   function clearBagOver(except) {
+    document.querySelectorAll('.c-before, .c-after').forEach((x) => x.classList.remove('c-before', 'c-after'));
     document.querySelectorAll('.bags .tr-over, .bag-pool.tr-over').forEach((x) => x !== except && x.classList.remove('tr-over'));
+  }
+  // the folder you would land next to. Only where the order is yours: in the same bag or line, or in one you
+  // have ordered before. Dropped into a sorted line, a folder goes to its right place by itself
+  function chipTarget(e, bz) {
+    if (!bz || !dragging || dragging.bagId || !bz.dataset.bag) return null;
+    const ch = e.target.closest('.bags .bg-it[data-sid]');
+    if (!ch || ch.dataset.from !== bz.dataset.bag || ch.dataset.sid === dragging.sid) return null;
+    return dragging.from === ch.dataset.from || ch.parentNode.dataset.manual ? ch : null;
   }
   // where the thing you are dragging would land in Settings → Bags (null: nowhere)
   function bagTarget(e) {
@@ -2247,9 +2297,11 @@
   document.addEventListener('dragover', (e) => {
     if (dragging) edgeScroll(e);
     const bz = bagTarget(e);
+    const ch = chipTarget(e, bz);
     clearBagOver(bz);
     if (bz) {
       e.preventDefault();
+      if (ch) ch.classList.add(afterMiddle(e, ch, true) ? 'c-after' : 'c-before');
       bz.classList.add('tr-over');
       return;
     }
@@ -2265,11 +2317,13 @@
   });
   document.addEventListener('drop', (e) => {
     const bz = bagTarget(e);
+    const ch = chipTarget(e, bz);
     clearBagOver();
     if (bz) {
       e.preventDefault();
       const d = dragging;
       dragging = null;
+      if (ch) return orderInBag(bz.dataset.bag, d.sids ? d.sids.split(',') : [d.sid], ch.dataset.sid, afterMiddle(e, ch, true));
       if (!d.bagId) return bagDrop({ sids: d.sids ? d.sids.split(',') : [d.sid] }, bz.dataset.bag, !!bz.dataset.end);
       return moveBag(d.bagId, bz);
     }
@@ -2812,7 +2866,8 @@
       `<div class="bg-it" draggable="true" data-sid="${x.id}" data-from="${esc(String(from))}" title="${esc(x.name)} · ${plural(x.count, 'file')}">
         ${symbolBtn('f:' + x.id, sessColor(x), x.videos === x.count && x.count ? ICON_VID : ICON_PIC, 'folder')}<span class="tr-name">${esc(x.name)}</span>
       </div>${swatches('f:' + x.id, picked.f[x.id], 0)}`;
-    const chipsOf = (n) => `<div class="bx-fs">${n.sessions.map((id) => v.byId.get(String(id))).filter(Boolean).map((x) => chip(x, n.id)).join('')}</div>`;
+    const sortBtn = (n) => (n.manual && n.sessions.length > 1 ? `<button class="bx-addline" data-action="bag-sort" data-id="${esc(n.id)}" title="You have your own order here. Click to sort it 01, 02, 03 … again">↓ 1-9</button>` : '');
+    const chipsOf = (n) => `<div class="bx-fs"${n.manual ? ' data-manual="1"' : ''}>${n.sessions.map((id) => v.byId.get(String(id))).filter(Boolean).map((x) => chip(x, n.id)).join('')}</div>`;
     const nameInput = (n, ph) => `<input class="bagname" draggable="false" data-id="${esc(n.id)}" value="${esc(n.name)}" placeholder="${ph}" title="Click to rename" aria-label="${n.line ? 'Line' : 'Bag'} name">`;
     const delBtn = (n) => `<button class="ibtn" data-action="bag-del" data-id="${esc(n.id)}" title="${n.line ? 'Remove this line — its folders stay in the bag' : 'Remove this bag — its folders go back to the top'}" aria-label="Remove ${n.line ? 'line' : 'bag'}">🗑</button>`;
 
@@ -2822,7 +2877,7 @@
       const fold = `data-action="bag-fold" data-id="${esc(n.id)}"`;
       return `<div class="bag-card line-card bag-drop ${shut ? 'shut' : ''} ${isHex(picked.b[n.id]) ? 'has-lc' : ''}" draggable="true" data-bag="${esc(n.id)}"${isHex(picked.b[n.id]) ? ` style="--lc:${picked.b[n.id]}"` : ''}>
           <div class="bx-ln"><i class="bx-rule" ${fold}></i>
-            <button class="ibtn" ${fold} aria-expanded="${!shut}" aria-label="${shut ? 'Open' : 'Close'} line">${shut ? '▸' : '▾'}</button>${nameInput(n, 'name')}<span class="hint">${bagSessions(n).length}</span>
+            <button class="ibtn" ${fold} aria-expanded="${!shut}" aria-label="${shut ? 'Open' : 'Close'} line">${shut ? '▸' : '▾'}</button>${nameInput(n, 'name')}<span class="hint">${bagSessions(n).length}</span>${sortBtn(n)}
             <i class="bx-rule" ${fold}></i>
             <span class="bx-tools">${symbolBtn('b:' + n.id, picked.b[n.id], '●', 'line')}${delBtn(n)}</span>
           </div>
@@ -2851,12 +2906,15 @@
     const bodyOf = (n) => {
       const kids = (n.kids || []).map(node).join('');
       const add = `<button class="bx-addline" data-action="bag-new-line" data-id="${esc(n.id)}">+ line</button>`;
-      if (!(n.kids || []).some((k) => k.line)) return kids + chipsOf(n) + add;
+      if (!(n.kids || []).some((k) => k.line)) return `${kids}${chipsOf(n)}<div class="bx-foot">${sortBtn(n)}${add}</div>`;
       const has = n.sessions.some((id) => v.byId.has(String(id)));
       const last = has && n.ownLast;
-      const move = has ? `<button class="bx-addline" data-action="bag-own-last" data-id="${esc(n.id)}" title="Folders that are in no line">${last ? '↑ to the top' : '↓ to the end'}</button>` : '';
-      return `${last ? '' : chipsOf(n) + move}${kids}
-        <div class="bx-end bag-drop" data-bag="${esc(n.id)}" data-end="1">${last ? '<i class="bx-rule"></i>' + chipsOf(n) : '<div class="bx-fs"></div>'}<div class="bx-foot">${last ? move : ''}${add}</div></div>`;
+      const move = has ? `<button class="bx-addline" data-action="bag-own-last" data-id="${esc(n.id)}" title="Folders that are in no line">${last ? '↑ to the top' : '↓ to the end'}</button>${sortBtn(n)}` : '';
+      const ek = 'end:' + n.id;
+      const ec = isHex(picked.b[ek]) ? picked.b[ek] : '';
+      const endLine = `<div class="bx-ln bx-endln ${ec ? 'has-lc' : ''}"${ec ? ` style="--lc:${ec}"` : ''}><i class="bx-rule"></i><span class="bx-tools">${symbolBtn('b:' + ek, ec, '●', 'line')}</span></div>${swatches('b:' + ek, ec, 0)}`;
+      return `${last ? '' : `${chipsOf(n)}<div class="bx-foot">${move}</div>`}${kids}
+        <div class="bx-end bag-drop" data-bag="${esc(n.id)}" data-end="1">${last ? endLine + chipsOf(n) : '<div class="bx-fs"></div>'}<div class="bx-foot">${last ? move : ''}${add}</div></div>`;
     };
 
     // two columns; each box goes where there is more room
@@ -7460,6 +7518,14 @@
             return render();
           },
         });
+      }
+      case 'bag-sort': {
+        const b = bagsRaw();
+        window.SmarGroups.walkTree(b, (n) => {
+          if (String(n.id) === String(el.dataset.id)) delete n.manual;
+        });
+        setBags(b);
+        return render();
       }
       case 'bag-own-last': {
         const b = bagsRaw();

@@ -2641,8 +2641,20 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .brand-drv.drv-none .drv-dot { background: var(--muted); }
 /* the end of a box: folders that are in no line can wait here */
 .bx-end { margin: 4px 6px 0; padding: 2px 8px 0; border: 1px solid transparent; border-radius: 10px; }
-.bx-end > .bx-rule { display: block; height: 22px; cursor: default; }
+.bx-endln { height: 24px; cursor: default; }
+.bx-endln .bx-rule { cursor: default; }
+.bx-end > .col-pick { margin: 4px 0 8px !important; }
 .bx-foot { display: flex; justify-content: center; gap: 6px; }
 .bx-foot .bx-addline { margin-left: 0; margin-right: 0; }
 .box-card > .bx-addline[data-action=bag-own-last] { margin-bottom: 2px; }
 .side .bl-end { display: flex; align-items: center; height: 18px; padding: 0 10px 0 20px; }
+.bx-endln.has-lc .bx-rule { background-image: linear-gradient(color-mix(in srgb, var(--lc) 65%, transparent), color-mix(in srgb, var(--lc) 65%, transparent)); }
+.side .bl-end.has-lc .bl-rule { border-top-color: color-mix(in srgb, var(--lc) 65%, transparent); }
+/* your own order: a gold line shows where the folder lands */
+.nav.sess.s-under { box-shadow: inset 0 -2px 0 var(--accent); }
+.bags .bg-it { position: relative; }
+.bg-it.c-before::before, .bg-it.c-after::before { content: ''; position: absolute; top: -3px; bottom: -3px; width: 3px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 8px var(--accent); pointer-events: none; }
+.bg-it.c-before::before { left: -6px; }
+.bg-it.c-after::before { right: -6px; }
+.bx-ln > .bx-addline { margin: 0 0 0 4px; padding: 2px 8px; color: var(--accent); font-size: 12px; }
+.tr-over:has(.c-before, .c-after)::after { display: none; }
