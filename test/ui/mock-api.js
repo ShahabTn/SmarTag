@@ -224,6 +224,8 @@
     clearCache: async () => true,
     setCacheLimit: async (mb) => Number(mb),
     openWeb: async () => true,
+    saveBags: async (t) => ((window.__tpl = t), '/Users/me/Documents/SmarTag bags.json'),
+    loadBags: async () => window.__tpl || null,
     exportThemes: async () => '/Users/me/Documents/SmarTag themes.json',
     exportReport: async (f) => '/Users/me/Documents/SmarTag export.' + f,
     importThemes: async () => ({ snap: snap(), result: { mode: 'merge', files: 3, themesAdded: 1, relinked: 0 } }),

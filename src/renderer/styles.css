@@ -2624,7 +2624,11 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .bx-new { height: 80px; border: 1px dashed var(--line2); border-radius: 14px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
 .bx-new:hover { color: var(--text); border-color: var(--accent); }
 .bag-drop.tr-over, .bx-new.tr-over { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.tr-over > .bx-fs::after { content: 'drop here'; height: 34px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--accent); border-radius: 8px; color: var(--accent); }
+/* nothing may move while you drag: the label lies on top instead of taking space */
+.line-card, .box-card, .bx-end { position: relative; }
+.line-card.tr-over::after, .bx-end.tr-over::after, .box-card.tr-over::after { content: 'drop here'; position: absolute; right: 8px; top: 5px; padding: 2px 9px; border-radius: 6px; background: var(--accent); color: var(--on-accent, #141414); font-size: 12px; font-weight: 600; pointer-events: none; }
+.bx-end.tr-over::after { content: 'to the end'; }
+.box-card.tr-over::after { top: 11px; right: 12px; }
 /* a line shows the colour you gave it: its dashes, arrow and name */
 .side .bline.has-lc, .side .bline.has-lc:hover, .line-card.has-lc > .bx-ln .bagname, .line-card.has-lc > .bx-ln > .ibtn { color: var(--lc); }
 .side .bline.has-lc .bl-rule { border-top-color: color-mix(in srgb, var(--lc) 65%, transparent); }
@@ -2635,3 +2639,10 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .tok-link { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .brand-drv.drv-none { color: var(--muted); border-color: var(--line2); background: transparent; }
 .brand-drv.drv-none .drv-dot { background: var(--muted); }
+/* the end of a box: folders that are in no line can wait here */
+.bx-end { margin: 4px 6px 0; padding: 2px 8px 0; border: 1px solid transparent; border-radius: 10px; }
+.bx-end > .bx-rule { display: block; height: 22px; cursor: default; }
+.bx-foot { display: flex; justify-content: center; gap: 6px; }
+.bx-foot .bx-addline { margin-left: 0; margin-right: 0; }
+.box-card > .bx-addline[data-action=bag-own-last] { margin-bottom: 2px; }
+.side .bl-end { display: flex; align-items: center; height: 18px; padding: 0 10px 0 20px; }

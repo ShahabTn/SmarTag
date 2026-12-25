@@ -811,6 +811,39 @@ handle('backup:export', async () => {
   return r.filePath;
 });
 
+// Settings → Bags: your bags as a template file
+handle('bags:save', async ({ text }) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Save bags as a template',
+    defaultPath: path.join(app.getPath('documents'), `SmarTag bags ${new Date().toISOString().slice(0, 10)}.json`),
+    filters: [{ name: 'SmarTag bags', extensions: ['json'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, String(text));
+  return r.filePath;
+});
+handle('bags:load', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Load a bags template', defaultPath: app.getPath('documents'), properties: ['openFile'], filters: [{ name: 'SmarTag bags', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths.length) return null;
+  return fs.readFileSync(r.filePaths[0], 'utf8');
+});
+// number, name and path of every folder this computer has ever listed, for all drives
+handle('folders:known', async () => {
+  const out = [];
+  try {
+    for (const f of fs.readdirSync(userDir()).filter((x) => /^index-.*\.json$/.test(x))) {
+      try {
+        for (const s of JSON.parse(fs.readFileSync(path.join(userDir(), f), 'utf8')).sessions || []) out.push({ id: s.id, name: s.name, path: s.path || s.name });
+      } catch (e) {
+        /* the next one */
+      }
+    }
+  } catch (e) {
+    /* none */
+  }
+  return out;
+});
+
 handle('export:report', async ({ format }) => {
   if (!lib || !store) throw new Error('Not connected yet.');
   const snap = lib.snapshot(); // themes + notes already matched to each file, as shown in the window

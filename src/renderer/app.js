@@ -185,6 +185,167 @@
   function reindex() {
     byId = new Map();
     for (const [sid, list] of Object.entries(S.snap.files || {})) for (const f of list) byId.set(f.id, { f, sid: Number(sid) });
+    rememberFolders();
+    adoptBags();
+  }
+
+  // ---------- your bags follow you from drive to drive ----------
+  // kDrive and Google Drive give the same folder different numbers. So the name and path of every folder is
+  // remembered, and bags and colours move over to the folder that sits at the same path in the drive shown now.
+  function folderInfo() {
+    try {
+      const v = JSON.parse(localStorage.getItem('folderInfo') || '{}');
+      return v && typeof v === 'object' ? v : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function addFolderInfo(list, keepOld) {
+    const info = folderInfo();
+    let changed = false;
+    for (const x of list || []) {
+      const p = String(x.path || x.name || '');
+      if (!p || (info[x.id] !== undefined && (keepOld || info[x.id] === p))) continue;
+      info[x.id] = p;
+      changed = true;
+    }
+    if (!changed) return;
+    try {
+      localStorage.setItem('folderInfo', JSON.stringify(info));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  function rememberFolders() {
+    addFolderInfo((S.snap && S.snap.sessions) || []);
+  }
+  const pathBits = (p) => String(p || '').toLowerCase().split('/').map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+  // finds the folder of this drive for a remembered path; null when there is none, or more than one fits equally
+  function folderFinder(taken) {
+    const live = ((S.snap && S.snap.sessions) || []).map((x) => ({ id: x.id, bits: pathBits(x.path || x.name) }));
+    return (path) => {
+      const want = pathBits(path);
+      if (!want.length) return null;
+      let best = null;
+      let score = 0;
+      let tie = false;
+      for (const x of live) {
+        let n = 0;
+        while (n < want.length && n < x.bits.length && want[want.length - 1 - n] === x.bits[x.bits.length - 1 - n]) n++;
+        if (n > score) {
+          score = n;
+          best = x;
+          tie = false;
+        } else if (n && n === score) tie = true;
+      }
+      return best && !tie && !(taken && taken.has(String(best.id))) ? best.id : null;
+    };
+  }
+  function adoptBags() {
+    const live = new Set(((S.snap && S.snap.sessions) || []).map((x) => String(x.id)));
+    if (!live.size) return;
+    let bags;
+    try {
+      bags = JSON.parse(localStorage.getItem('bags') || 'null');
+    } catch (e) {
+      return;
+    }
+    if (!Array.isArray(bags)) bags = [];
+    const picked = pickedColors();
+    const inBags = [];
+    window.SmarGroups.walkTree(bags, (n) => inBags.push(...(n.sessions || []).map(String)));
+    const old = [...new Set(inBags.concat(Object.keys(picked.f)))].filter((id) => !live.has(id));
+    if (!old.length) return;
+    const info = folderInfo();
+    const taken = new Set(inBags.filter((id) => live.has(id)));
+    const find = folderFinder(taken);
+    const now = new Map();
+    for (const id of old) {
+      const to = info[id] ? find(info[id]) : null;
+      if (to === null) continue;
+      now.set(id, to);
+      taken.add(String(to));
+    }
+    if (!now.size) return;
+    window.SmarGroups.walkTree(bags, (n) => {
+      n.sessions = (n.sessions || []).map((id) => (now.has(String(id)) ? now.get(String(id)) : id));
+    });
+    for (const [id, to] of now) {
+      if (picked.f[id] === undefined) continue;
+      if (picked.f[to] === undefined) picked.f[to] = picked.f[id];
+      delete picked.f[id];
+    }
+    try {
+      if (inBags.length) localStorage.setItem('bags', JSON.stringify(bags));
+      localStorage.setItem('colours', JSON.stringify(picked));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  // the bags as a template (Vorlage): names and paths instead of numbers, so it fits any drive
+  function bagTemplate() {
+    const info = folderInfo();
+    const picked = pickedColors();
+    const inside = new Set();
+    const folder = (id) => {
+      inside.add(String(id));
+      return info[id] ? Object.assign({ path: info[id] }, isHex(picked.f[id]) ? { color: picked.f[id] } : {}) : null;
+    };
+    const pack = (n) => ({
+      name: n.name || '',
+      line: n.line || undefined,
+      note: n.note || undefined,
+      color: isHex(picked.b[n.id]) ? picked.b[n.id] : undefined,
+      foldersAtEnd: n.ownLast || undefined,
+      closed: isShut(n.id) || undefined,
+      folders: (n.sessions || []).map(folder).filter(Boolean),
+      inside: (n.kids || []).map(pack),
+    });
+    const bags = bagsRaw().map(pack);
+    const loose = Object.keys(picked.f).filter((id) => !inside.has(id)).map(folder).filter(Boolean);
+    return { app: 'SmarTag', kind: 'bags', version: 1, savedAt: new Date().toISOString(), bags, folderColors: loose };
+  }
+  function readBagTemplate(text) {
+    let t = null;
+    try {
+      t = JSON.parse(text);
+    } catch (e) {
+      /* below */
+    }
+    if (!t || t.kind !== 'bags' || !Array.isArray(t.bags)) throw new Error('This is not a SmarTag bags template.');
+    const paths = [];
+    const colours = { f: {}, b: {} };
+    const shut = [];
+    let nr = 0;
+    const folder = (x) => {
+      if (!x || !x.path) return null;
+      const id = 't:' + x.path; // becomes the real folder as soon as it is there
+      paths.push(String(x.path));
+      if (isHex(x.color)) colours.f[id] = x.color;
+      return id;
+    };
+    const unpack = (n) => {
+      const id = (n.line ? 'l' : 'b') + Date.now() + '-' + ++nr;
+      if (isHex(n.color)) colours.b[id] = n.color;
+      if (n.closed) shut.push(id);
+      return { id, name: String(n.name || ''), line: n.line ? true : undefined, note: n.note ? String(n.note) : undefined, ownLast: n.foldersAtEnd ? true : undefined, kids: (n.inside || []).map(unpack), sessions: (n.folders || []).map(folder).filter(Boolean) };
+    };
+    const bags = t.bags.map(unpack);
+    const inBags = paths.length;
+    (t.folderColors || []).forEach(folder);
+    return { bags, colours, shut, paths, inBags };
+  }
+  function useBagTemplate(r) {
+    pushBagHist();
+    addFolderInfo(r.paths.map((p) => ({ id: 't:' + p, path: p })));
+    try {
+      localStorage.setItem('bags', JSON.stringify(r.bags));
+      localStorage.setItem('colours', JSON.stringify(r.colours));
+    } catch (e) {
+      /* ignore */
+    }
+    setShutBags(r.shut);
+    adoptBags();
   }
 
   function visPrefs() {
@@ -793,6 +954,7 @@
     } catch (e) {
       /* ignore */
     }
+    adoptBags(); // the step before may be from another drive
     toast('Undone' + (BAG_HIST.length ? ' · ⌘Z again for the one before' : ''));
     render();
   }
@@ -842,6 +1004,9 @@
     const G = window.SmarGroups;
     const r = G.cleanTree(bagsRaw(), S.snap.sessions);
     const byId = new Map(S.snap.sessions.map((x) => [String(x.id), x]));
+    // the folders of every bag and line are always in order: 01, 02, 03 …
+    const nameOf = (id) => String((byId.get(String(id)) || { name: '' }).name);
+    G.walkTree(r.tree, (n) => n.sessions.sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: 'base' })));
     return { tree: r.tree, loose: r.loose.map((id) => byId.get(String(id))).filter(Boolean), byId };
   }
   function bagSessions(node) {
@@ -1120,10 +1285,11 @@
           const mine = bagSessions(n);
           const open = bagOpen(n.id);
           const inner = () => {
-            const own = rowsOf(n.sessions.map((id) => bags.byId.get(String(id))).filter(Boolean), 'bag:' + n.id);
+            const own = n.sessions.map((id) => bags.byId.get(String(id))).filter(Boolean).map(navFor).join('');
             const kids = bagHtml(n.kids, depth + 1);
-            // folders that are in no line come before the lines, so what you see under a line is in that line
-            return n.kids.some((k) => k.line) ? own + kids : kids + own;
+            if (!n.kids.some((k) => k.line)) return kids + own;
+            // folders that are in no line: before the lines, or at the end behind a plain rule
+            return n.ownLast && own ? `${kids}<div class="bl-end"><i class="bl-rule"></i></div>${own}` : own + kids;
           };
           if (n.line)
             return `<div class="sec line-sec">
@@ -1949,10 +2115,13 @@
       el.select();
     }
   }
-  function bagDrop(what, bagId) {
+  function bagDrop(what, bagId, atEnd) {
     const G = window.SmarGroups;
     let b = bagsRaw();
     for (const sid of what.sids || []) b = G.moveInTree(b, { session: isNaN(Number(sid)) ? sid : Number(sid) }, bagId || '');
+    if (atEnd) G.walkTree(b, (n) => {
+      if (String(n.id) === String(bagId)) n.ownLast = true;
+    });
     setBags(b);
     render();
   }
@@ -2101,7 +2270,7 @@
       e.preventDefault();
       const d = dragging;
       dragging = null;
-      if (!d.bagId) return bagDrop({ sids: d.sids ? d.sids.split(',') : [d.sid] }, bz.dataset.bag);
+      if (!d.bagId) return bagDrop({ sids: d.sids ? d.sids.split(',') : [d.sid] }, bz.dataset.bag, !!bz.dataset.end);
       return moveBag(d.bagId, bz);
     }
     const z = e.target.closest && e.target.closest('.tr-drop');
@@ -2674,11 +2843,21 @@
           <span class="bx-tools">${symbolBtn('b:' + n.id, picked.b[n.id], '●', 'bag')}${note ? '' : `<button class="ibtn bag-note-add" data-action="note-lock" data-key="${esc(key)}" title="Write a note about this bag" aria-label="Note">✎</button>`}<button class="ibtn" data-action="bag-new-inside" data-id="${esc(n.id)}" title="New bag inside this one" aria-label="New bag inside this one">+</button>${delBtn(n)}</span>
         </div>
         ${swatches('b:' + n.id, picked.b[n.id], 0)}${note}
-        ${(n.kids || []).some((k) => k.line) ? chipsOf(n) + n.kids.map(node).join('') : (n.kids || []).map(node).join('') + chipsOf(n)}
-        <button class="bx-addline" data-action="bag-new-line" data-id="${esc(n.id)}">+ line</button>
+        ${bodyOf(n)}
       </div>`;
     };
     const node = (n) => (n.line ? lineHtml(n) : boxHtml(n));
+    // the inside of a box. Folders that are in no line stay on top, or all together at the end
+    const bodyOf = (n) => {
+      const kids = (n.kids || []).map(node).join('');
+      const add = `<button class="bx-addline" data-action="bag-new-line" data-id="${esc(n.id)}">+ line</button>`;
+      if (!(n.kids || []).some((k) => k.line)) return kids + chipsOf(n) + add;
+      const has = n.sessions.some((id) => v.byId.has(String(id)));
+      const last = has && n.ownLast;
+      const move = has ? `<button class="bx-addline" data-action="bag-own-last" data-id="${esc(n.id)}" title="Folders that are in no line">${last ? '↑ to the top' : '↓ to the end'}</button>` : '';
+      return `${last ? '' : chipsOf(n) + move}${kids}
+        <div class="bx-end bag-drop" data-bag="${esc(n.id)}" data-end="1">${last ? '<i class="bx-rule"></i>' + chipsOf(n) : '<div class="bx-fs"></div>'}<div class="bx-foot">${last ? move : ''}${add}</div></div>`;
+    };
 
     // two columns; each box goes where there is more room
     const rows = (n) => 3 + (n.line && isShut(n.id) ? 0 : Math.ceil(n.sessions.length / 2) + (n.kids || []).reduce((t, k) => t + rows(k), 0));
@@ -2697,7 +2876,7 @@
     const groupChip = (n) => `<div class="bg-it bg-folder" draggable="true" data-sids="${n.sessions.join(',')}" data-from="" title="Drag all ${n.sessions.length} folders of ${esc(n.name)}"><span class="bg-ic">📂</span><span class="tr-name">${esc(n.name)}</span><span class="hint">all ${n.sessions.length}</span></div>`;
 
     return `<div class="bx-page">
-      <div class="bx-top"><button class="btn small" data-action="bag-undo" title="Take back the last change (⌘Z)">↶ Undo</button><button class="btn small" data-action="bag-build">↻ Build from my folders</button></div>
+      <div class="bx-top"><button class="btn small" data-action="bag-save-tpl" title="Save bags, lines, notes and colours as a JSON file">Save template</button><button class="btn small" data-action="bag-load-tpl" title="Use a saved JSON file, also in another drive">Load template</button><button class="btn small" data-action="bag-undo" title="Take back the last change (⌘Z)">↶ Undo</button><button class="btn small" data-action="bag-build">↻ Build from my folders</button></div>
       <div class="bag-drop bag-pool" data-bag=""><span class="bx-lbl">Not in a bag</span>${v.loose.length ? groups.map(groupChip).join('') + v.loose.map((x) => chip(x, '')).join('') : '<span class="hint">Everything is in a bag. Drag a folder here to take it out.</span>'}</div>
       <div class="bags"><div>${cols[0].html}</div><div>${cols[1].html}</div></div>
     </div>`;
@@ -7252,6 +7431,44 @@
         setBags(b);
         return nameBag(nid);
       }
+      case 'bag-save-tpl':
+        try {
+          const f = await api.saveBags(JSON.stringify(bagTemplate(), null, 2));
+          if (f) toast('Template saved: ' + f);
+        } catch (err) {
+          toast('Could not save the template: ' + err.message, true);
+        }
+        return;
+      case 'bag-load-tpl': {
+        let r;
+        try {
+          const text = await api.loadBags();
+          if (!text) return;
+          r = readBagTemplate(text);
+        } catch (err) {
+          return toast(err.message, true);
+        }
+        const find = folderFinder();
+        const found = r.paths.slice(0, r.inBags).filter((p) => find(p) !== null).length;
+        return askThen({
+          title: 'Use this template?',
+          body: `Bags: <b>${r.bags.map((n) => esc(n.name)).join(', ') || 'none'}</b><br>${found} of ${plural(r.inBags, 'folder')} found in this drive.${found < r.inBags ? ' The others wait and appear as soon as they are there.' : ''}<br>Your bags, lines and colours of now are replaced. ⌘Z brings them back.`,
+          yes: 'Use it',
+          run: async () => {
+            useBagTemplate(r);
+            toast('Template loaded');
+            return render();
+          },
+        });
+      }
+      case 'bag-own-last': {
+        const b = bagsRaw();
+        window.SmarGroups.walkTree(b, (n) => {
+          if (String(n.id) === String(el.dataset.id)) n.ownLast = !n.ownLast;
+        });
+        setBags(b);
+        return render();
+      }
       case 'bag-new-line': {
         const b = bagsRaw();
         const nid = 'l' + Date.now();
@@ -9226,6 +9443,7 @@
       /* ignore */
     }
     S.status = await api.status();
+    if (api.knownFolders) addFolderInfo(await api.knownFolders().catch(() => []), true); // from before names were remembered
     if (!S.status.configured) return openEmpty();
     S.mode = 'app';
     loadGoogle().then(() => S.google && S.google.syncOn && render());

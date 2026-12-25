@@ -210,6 +210,7 @@
         name: n.name,
         note: n.note,
         line: n.line,
+        ownLast: n.ownLast,
         kids: keep(n.kids),
         sessions: (n.sessions || []).filter((id) => {
           const k = String(id);
