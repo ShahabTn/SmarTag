@@ -2693,3 +2693,11 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 @container settings (max-width: 860px) { .settings .stab { padding: 0 6px; } .settings .stab .st-ic { display: none; } }
 @container settings (max-width: 600px) { .settings .stabs { flex-wrap: wrap; } }
 .settings .stabs::before { content: ''; position: absolute; left: -2px; right: -2px; top: -13px; height: 12px; background: var(--bg); } /* nothing shows above the tabs while scrolling */
+
+/* the logo dot and "Tag" take the colour of the source: Mac blue, kDrive green, Google Drive gold.
+   Red still means reading or saving, and the whole symbol red still means an error */
+.brand.src-mac { --src: #5b9cf5; }
+.brand.src-kdrive { --src: var(--profit); }
+.brand.src-gdrive { --src: var(--accent); }
+.brand[class*="src-"]:not(.src-none) .bn-tag { color: var(--src); }
+.brand[class*="src-"]:not(.src-none) .brand-logo.st-ok .logo-dot, .brand[class*="src-"]:not(.src-none) .brand-logo.st-local .logo-dot { fill: var(--src); }
