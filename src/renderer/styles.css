@@ -2602,13 +2602,13 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .mg-rand-chk input { accent-color: var(--accent); cursor: pointer; margin: 0; }
 .mg-rand-chk:hover { color: var(--text); }
 
-.tcat-wrap.is-shelves { display: flex; flex-direction: column; gap: 8px; }
-.tcat-wrap.is-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.tcat-wrap.is-shelves { display: flex; flex-direction: column; gap: 5px; }
+.tcat-wrap.is-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; align-items: start; }
 @media (max-width: 900px) { .tcat-wrap.is-cards { grid-template-columns: 1fr; } }
 .tcat-wrap.is-cards .tcat-loose { grid-column: 1 / -1; }
 
 .tcat-box {
-  background: var(--panel); border: 1px solid var(--border); border-radius: 9px; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 .tcat-box.tcat-over {
@@ -2616,13 +2616,13 @@ html[data-panelmono="1"] .dtab .note-box:focus {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--c, var(--accent)) 28%, transparent);
 }
 .tcat-box.is-shelf {
-  display: grid; grid-template-columns: 205px 1fr;
+  display: grid; grid-template-columns: 178px 1fr;
 }
 @media (max-width: 780px) { .tcat-box.is-shelf { grid-template-columns: 1fr; } }
 
 .tcat-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  padding: 10px 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 6px 9px;
   background-image: linear-gradient(90deg, color-mix(in srgb, var(--c, #8b8f98) 30%, transparent), transparent 82%);
 }
 .tcat-box.is-shelf .tcat-head {
@@ -2631,51 +2631,55 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .tcat-box.is-card .tcat-head {
   border-bottom: 1px solid var(--border);
 }
-.tcat-hl { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.tcat-hl { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
 .tcat-dot {
-  width: 20px; height: 20px; flex: none; padding: 0; border: 0; background: transparent;
+  width: 16px; height: 16px; flex: none; padding: 0; border: 0; background: transparent;
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 50%;
 }
 .tcat-dot:hover { background: rgba(255,255,255,0.08); }
-.tcat-dot span { width: 11px; height: 11px; border-radius: 50%; display: block; }
-.tcat-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.tcat-dot span { width: 9px; height: 9px; flex: none; border-radius: 50%; display: block; }
+.tcat-titles { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
 .tcat-name {
   background: transparent; border: 0; padding: 0; margin: 0; width: 100%;
-  color: var(--c, var(--text)); font: inherit; font-size: 12.5px; font-weight: 700; outline: none;
+  color: var(--c, var(--text)); font: inherit; font-size: 11.5px; font-weight: 700; outline: none;
 }
 .tcat-name:focus { text-decoration: underline; }
-.tcat-subrow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tcat-subrow { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .tcat-sub {
   background: transparent; border: 0; padding: 0; margin: 0; min-width: 0; flex: 1;
-  color: var(--text-muted); font: inherit; font-size: 10.5px; outline: none;
+  color: var(--text-muted); font: inherit; font-size: 10px; outline: none;
 }
 .tcat-sub:focus { color: var(--text); text-decoration: underline; }
 .tcat-sub::placeholder { color: var(--text-muted); opacity: 0.5; }
 .tcat-cnt {
-  font-size: 10px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums;
-  padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,0.06); flex: none;
+  font-size: 9.5px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums;
+  padding: 0 4px; border-radius: 4px; background: rgba(255,255,255,0.06); flex: none;
 }
-.tcat-loose-t { font-size: 12px; color: var(--text-muted); font-weight: 700; }
-.tcat-meta { font-size: 10.5px; color: var(--text-muted); }
-.tcat-del { opacity: 0.45; font-size: 15px; padding: 0 4px; flex: none; }
+.tcat-loose-t { font-size: 11.5px; color: var(--text-muted); font-weight: 700; }
+.tcat-meta { font-size: 10px; color: var(--text-muted); }
+.tcat-del { opacity: 0.45; font-size: 14px; padding: 0 3px; flex: none; }
 .tcat-box:hover .tcat-del { opacity: 0.9; }
 .tcat-del:hover { color: var(--loss); }
 
 .tcat-pick {
-  grid-column: 1 / -1; padding: 7px 12px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  grid-column: 1 / -1; padding: 6px 10px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
 .tcat-body {
-  padding: 6px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
-  gap: 2px 6px; align-content: start; min-height: 38px;
+  padding: 4px 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 4px; align-content: start; min-height: 28px;
 }
 .tcat-body .tcard {
-  width: 100%; min-width: 0; min-height: 23px; padding: 1px 4px 1px 2px;
-  cursor: grab; border: 0 !important; background: transparent !important; border-radius: 5px;
+  width: 100%; min-width: 0; min-height: 21px; padding: 0 3px 0 1px;
+  cursor: grab; border: 0 !important; background: transparent !important; border-radius: 4px;
   box-shadow: none !important;
 }
-.tcat-body .tc-top .dotbtn { width: 18px; height: 18px; }
-.tcat-body .tc-top .dotbtn span { width: 9px; height: 9px; }
+.tcat-body .tc-top { gap: 3px; min-height: 21px; }
+.tcat-body .tc-top .dotbtn { width: 14px; height: 14px; flex: none; }
+.tcat-body .tc-top .dotbtn span { width: 7px; height: 7px; flex: none; border-radius: 50%; }
+.tcat-body .tc-num { font-size: 10px; min-width: 15px; }
+.tcat-body .tc-top .rename { font-size: 11.5px; height: 20px; padding: 0 2px; }
+.tcat-body .tc-count { font-size: 10px; }
 .tcat-body .tcard:hover { background: rgba(255, 255, 255, 0.05) !important; }
 [data-theme="light"] .tcat-body .tcard:hover { background: rgba(0, 0, 0, 0.05) !important; }
 .tcat-body .tcard:active { cursor: grabbing; }
