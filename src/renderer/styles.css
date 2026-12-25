@@ -2632,3 +2632,4 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .line-card > .col-pick { margin: 4px 0 8px !important; }
 .bx-empty { height: 34px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line2); border-radius: 8px; color: var(--muted); font-size: 12px; }
 .tr-over > .bx-empty { border-color: var(--accent); color: var(--accent); }
+.tok-link { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

@@ -636,8 +636,8 @@
       <div class="panel">
         <div class="field">Connect kDrive with an API token
           <ol class="how">
-            <li>Open <b>manager.infomaniak.com</b> and sign in</li>
-            <li>Profile (top right) → <b>Developer</b> → <b>API tokens</b></li>
+            <li><a class="tok-link" href="https://manager.infomaniak.com/v3/ng/profile/user/token/list" target="_blank" rel="noopener">Open the token page ↗</a> and sign in
+              <span class="hint">(or: manager.infomaniak.com → Profile → Developer → API tokens)</span></li>
             <li>Create a token, add the scope <b>drive</b>, copy it</li>
           </ol>
         </div>
