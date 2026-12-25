@@ -1108,6 +1108,7 @@
 
 
     const bags = bagsView();
+    const lineCols = pickedColors().b; // the colour you gave a line shows on the line itself
     // a bag, the bags inside it, then its folders
     const bagHtml = (nodes, depth) =>
       nodes
@@ -1122,7 +1123,7 @@
             );
           if (n.line)
             return `<div class="sec line-sec">
-              <button class="bline ${open ? 'copen' : ''}" data-action="toggle-bag" data-id="${esc(n.id)}" aria-expanded="${open}" style="padding-left:${8 + depth * 12}px" title="${esc(n.name || 'Line')}">
+              <button class="bline ${open ? 'copen' : ''} ${isHex(lineCols[n.id]) ? 'has-lc' : ''}" data-action="toggle-bag" data-id="${esc(n.id)}" aria-expanded="${open}" style="padding-left:${8 + depth * 12}px${isHex(lineCols[n.id]) ? `;--lc:${lineCols[n.id]}` : ''}" title="${esc(n.name || 'Line')}">
                 <i class="bl-rule"></i>
                 <svg class="gchev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
                 ${n.name ? `<span class="bl-name">${esc(n.name)}</span>` : ''}<i class="bl-rule"></i>
@@ -2646,7 +2647,7 @@
     const lineHtml = (n) => {
       const shut = isShut(n.id);
       const fold = `data-action="bag-fold" data-id="${esc(n.id)}"`;
-      return `<div class="bag-card line-card bag-drop ${shut ? 'shut' : ''}" draggable="true" data-bag="${esc(n.id)}">
+      return `<div class="bag-card line-card bag-drop ${shut ? 'shut' : ''} ${isHex(picked.b[n.id]) ? 'has-lc' : ''}" draggable="true" data-bag="${esc(n.id)}"${isHex(picked.b[n.id]) ? ` style="--lc:${picked.b[n.id]}"` : ''}>
           <div class="bx-ln"><i class="bx-rule" ${fold}></i>
             <button class="ibtn" ${fold} aria-expanded="${!shut}" aria-label="${shut ? 'Open' : 'Close'} line">${shut ? '▸' : '▾'}</button>${nameInput(n, 'name')}<span class="hint">${bagSessions(n).length}</span>
             <i class="bx-rule" ${fold}></i>

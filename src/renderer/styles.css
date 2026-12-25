@@ -2625,3 +2625,8 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .bx-new:hover { color: var(--text); border-color: var(--accent); }
 .bag-drop.tr-over, .bx-new.tr-over { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .tr-over > .bx-fs::after { content: 'drop here'; height: 34px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--accent); border-radius: 8px; color: var(--accent); }
+/* a line shows the colour you gave it: its dashes, arrow and name */
+.side .bline.has-lc, .side .bline.has-lc:hover, .line-card.has-lc > .bx-ln .bagname, .line-card.has-lc > .bx-ln > .ibtn { color: var(--lc); }
+.side .bline.has-lc .bl-rule { border-top-color: color-mix(in srgb, var(--lc) 65%, transparent); }
+.line-card.has-lc > .bx-ln .bx-rule { background-image: linear-gradient(color-mix(in srgb, var(--lc) 65%, transparent), color-mix(in srgb, var(--lc) 65%, transparent)); }
+.line-card > .col-pick { margin: 4px 0 8px !important; }
