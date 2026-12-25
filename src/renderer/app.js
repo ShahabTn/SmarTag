@@ -1535,6 +1535,18 @@
       .filter((g) => g.files.length);
   }
 
+  function sessTopBag(s) {
+    if (!s) return '';
+    const sid = String(s.id);
+    const hasSid = (node) =>
+      (node.sessions || []).some((id) => String(id) === sid) ||
+      (node.kids || []).some(hasSid);
+    for (const top of bagsRaw() || []) {
+      if (!top.line && hasSid(top)) return top.name || '';
+    }
+    return '';
+  }
+
   function renderMain() {
     if (S.view === 'manage') return renderTop('Your themes', 'Saved on this Mac and in one file in kDrive (_SmarTag-themes.json). Pictures, comments and categories are never changed.', '') + `<div class="content" id="content">${renderManage()}</div>`;
     if (S.view === 'settings') return renderTop('Settings', '', '') + `<div class="content" id="content">${renderSettings()}</div>`;
@@ -1555,7 +1567,8 @@
     let subPre = '';
     if (S.view === 'session') {
       const s = session(S.sid);
-      title = s ? esc(s.name) : 'No session';
+      const bagNm = s ? sessTopBag(s) : '';
+      title = s ? `${bagNm ? `<span class="top-bag">${esc(bagNm)} ›</span> ` : ''}${esc(s.name)}` : 'No session';
       const d = s ? sessionDate(s.name) : '';
       sub = countLabel(s ? S.snap.files[s.id] || [] : []) + (d ? ' · ' + d : '');
       const used = new Map();
@@ -9857,7 +9870,7 @@
     const hasFade = !!(headCol && headCol !== 'none');
     const sheetInner = `<div class="ss-paper-head${editing ? ' is-edit' : ' is-read'}${hasFade ? ' has-fade' : ''}"${hasFade ? ` style="--ss-hc:${headCol}"` : ''}>
           <div class="ss-ph-l">
-            <h2>${esc(s.name)}</h2>
+            <h2>${sessTopBag(s) ? `<span class="ss-bag">${esc(sessTopBag(s))} ›</span> ` : ''}${esc(s.name)}</h2>
             <div class="ss-meta">
               ${upd ? `<span>Updated ${esc(upd)}</span><span>·</span>` : ''}
               ${topChips}

@@ -2033,6 +2033,7 @@ html[data-look="light"] .lc-pv { filter: invert(1) hue-rotate(180deg); }
 .ss-done-btn:hover { border-color: var(--accent); color: var(--accent); }
 .ss-ph-l { min-width: 0; flex: 1 1 180px; }
 .ss-ph-l h2 { margin: 0 0 5px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
+.top-bag, .ss-bag { color: var(--text-muted); font-weight: 500; }
 .ss-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--text-muted); }
 .ss-ph-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
 
