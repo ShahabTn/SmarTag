@@ -2609,3 +2609,5 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .jp-list { user-select: none; -webkit-user-select: none; }
 .jp-row.picked { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .jp-picked { color: var(--accent); }
+.src-switch { border: 0; padding: 0; margin: 0; }
+.src-switch .seg.big { align-self: center; flex: none; }

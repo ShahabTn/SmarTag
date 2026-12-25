@@ -2503,7 +2503,7 @@
   }
 
   // fold-away panels in Settings (remembered)
-  const ALWAYS_OPEN = new Set(['backup', 'source', 'advanced']);
+  const ALWAYS_OPEN = new Set(['backup', 'advanced']);
   const OPEN_BY_DEFAULT = new Set(['cats', 'groups']); // foldable, open until you fold them // these now live open in their own Settings tab
   function panelOpen(key) {
     if (ALWAYS_OPEN.has(key)) return true;
@@ -2774,28 +2774,18 @@
     </div>`;
   }
 
-  function renderSourcePanel() {
+  // Settings → Folders, on top: which drive the library is shown from
+  function sourceSwitch() {
     const st = S.status || {};
-    const G = S.google || {};
     const onG = st.source === 'google';
-    const groots = st.groots || [];
-    const sum = onG ? '<span class="chip warn">showing Google Drive copy</span>' : '<span class="chip none">kDrive</span>';
-    if (!panelOpen('source')) return `<div class="panel fold">${foldHead('source', '☁ Google Drive copy (if kDrive is not available)', sum)}</div>`;
-    return `
-    <div class="panel fold">
-      ${foldHead('source', '☁ Google Drive copy (if kDrive is not available)', sum)}
-      <div class="hint">Normally SmarTag shows your kDrive. If kDrive is not available, switch to the <b>Google Drive copy</b>: you see the same folders and can tag the same way — themes and notes are matched by folder + file name. Changes made there stay on this Mac and go to kDrive when you switch back.</div>
-      <div class="seg big" role="group" aria-label="Library source">
-        <button class="seg-b wide ${!onG ? 'on' : ''}" data-action="set-source" data-source="kdrive" aria-pressed="${!onG}">kDrive</button>
-        <button class="seg-b wide ${onG ? 'on' : ''}" data-action="set-source" data-source="google" aria-pressed="${onG}" ${G.connected ? '' : 'disabled title="Sign in to Google first (Settings → Accounts)"'}>Google Drive copy</button>
-      </div>
-      ${G.connected ? `
-        <div class="field" style="margin-top:4px">Google Drive library folders</div>
-        ${groots.map((r) => `<div class="row"><span>📁 ${esc(r.path)}</span><button class="btn small" data-action="groot-remove" data-gid="${esc(r.gid)}">Remove</button></div>`).join('') || '<div class="hint">None yet.</div>'}
-        <div class="row">
-          <button class="btn" data-action="groot-add">+ Add Google Drive folder</button>
-        </div>` : '<div class="row"><span class="hint">Sign in to Google first.</span><button class="btn" data-action="set-stab" data-tab="accounts">Go to Accounts</button></div>'}
-    </div>`;
+    const gOk = S.google && S.google.connected;
+    return `<div class="opt-row src-switch">
+        <div class="opt-info"><b>Show my library from</b><span>Your tags and notes stay the same, whichever you choose.</span></div>
+        <div class="seg big" role="group" aria-label="Show my library from">
+          <button class="seg-b wide ${!onG ? 'on' : ''}" data-action="set-source" data-source="kdrive" aria-pressed="${!onG}" ${onG && !st.hasToken ? 'disabled title="Connect kDrive first (Accounts tab)"' : ''}>kDrive</button>
+          <button class="seg-b wide ${onG ? 'on' : ''}" data-action="set-source" data-source="google" aria-pressed="${onG}" ${onG || gOk ? '' : 'disabled title="Sign in to Google first (Accounts tab)"'}>Google Drive</button>
+        </div>
+      </div>`;
   }
 
   function renderGPick() {
@@ -3017,8 +3007,8 @@
             <span class="hint">Browse your drive and tick the folders you want.</span>
           </button>
           <button class="src-card ${srcOn.g ? 'in-use' : ''}" data-action="groot-add" ${S.google && S.google.connected ? '' : 'disabled title="Sign in to Google first (Accounts tab)"'}>
-            <span class="src-ic">☁️</span><b>In Google Drive</b>
-            <span class="hint">${S.google && S.google.connected ? 'Folders of your Google Drive copy, used when the library shows that copy.' : 'Sign in to Google first, in the Accounts tab.'}</span>
+            <span class="src-ic">☁️</span><b>Add Google Drive folder</b>
+            <span class="hint">${S.google && S.google.connected ? 'Only adds a folder. To show it, choose Google Drive at the top of this page.' : 'Sign in to Google first, in the Accounts tab.'}</span>
           </button>
         </div>
         <div class="panel-foot">
@@ -3026,6 +3016,7 @@
           <span class="spacer"></span>
         </div>`;
       body = `
+      <div class="panel">${sourceSwitch()}</div>
       <div class="panel">
         <div class="p-head"><span class="p-title">Your folders</span><span class="chip none">${plural(roots.length, 'folder')}${(st.groots || []).length ? ` · ${(st.groots || []).length} in Google Drive` : ''}</span></div>
         ${foldersBody}
@@ -3176,8 +3167,7 @@
         </div>
       </div>
       ${renderAutoPanel()}
-      ${renderReconnectPanel()}
-      ${renderSourcePanel()}`;
+      ${renderReconnectPanel()}`;
     } else if (tab === 'export') {
       body = `
       <div class="panel">
@@ -7465,10 +7455,10 @@
       case 'set-source': {
         const src = el.dataset.source;
         if ((S.status || {}).source === src) return;
-        if (src === 'google' && !((S.status || {}).groots || []).length) return toast('Add a Google Drive library folder first (below)', true);
+        if (src === 'google' && !((S.status || {}).groots || []).length) return toast('Add a Google Drive folder first (below)', true);
         try {
           await api.setSource(src);
-          toast(src === 'google' ? 'Now showing your Google Drive copy' : 'Back on kDrive — your changes are being saved to kDrive');
+          toast(src === 'google' ? 'Now showing Google Drive' : 'Back on kDrive — your changes are being saved to kDrive');
         } catch (err) {
           toast(err.message, true);
         }

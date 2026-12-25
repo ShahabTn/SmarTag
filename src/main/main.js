@@ -476,7 +476,7 @@ handle('setup:save', async ({ driveId, driveName, rootId, rootPath, mode }) => {
 // Pick a folder in Finder (e.g. inside the kDrive desktop-sync folder). SmarTag then uses the SAME folder
 // in kDrive — same files, same kDrive IDs, so tags stay intact — and nothing is read from the Mac.
 handle('roots:addFromMac', async () => {
-  if (!kd) throw new Error('“On my Mac” finds the same folder in kDrive, so connect kDrive first (Accounts tab). To use the Google Drive copy, choose “In Google Drive”.');
+  if (!kd) throw new Error('“On my Mac” finds the same folder in kDrive, so connect kDrive first (Accounts tab). To use the Google Drive copy, choose “Add Google Drive folder”.');
   const home = app.getPath('home');
   const guess = [path.join(home, 'kDrive'), path.join(home, 'Library', 'CloudStorage')].find((p) => fs.existsSync(p)) || home;
   const r = await dialog.showOpenDialog(win, {

@@ -1226,7 +1226,7 @@ const assert = require('assert');
   await page.waitForSelector('.toast:has-text("saved to Google Drive too")');
   await page.waitForSelector('.acct:has-text("Themes saved in Google Drive")');
   await page.screenshot({ path: shots + '/29-accounts.png', fullPage: true });
-  await tab('backup');
+  await tab('library');
 
   // library source: switch to the Google Drive copy and back
   await page.click('[data-action=groot-add]');
@@ -1235,10 +1235,10 @@ const assert = require('assert');
   await page.click('[data-action=gp-use]');
   await page.waitForSelector('[data-action=groot-remove]');
   await page.click('[data-action=set-source][data-source=google]');
-  await page.waitForSelector('.src-badge');
+  await page.waitForSelector('.brand-drv.drv-gdrive');
   await page.screenshot({ path: shots + '/20-google-source.png' });
   await page.click('[data-action=set-source][data-source=kdrive]');
-  await page.waitForFunction(() => !document.querySelector('.src-badge'));
+  await page.waitForFunction(() => !document.querySelector('.brand-drv.drv-gdrive'));
   assert.deepStrictEqual(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setSource').map((c) => c[1])), ['google', 'kdrive']);
 
   await tab('export');
