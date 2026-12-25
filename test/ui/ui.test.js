@@ -1051,9 +1051,9 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.side .bline').count(), 0, 'the line is gone');
   assert.strictEqual(await page.locator('.side .nav.sess').count(), inBag, 'its folders stay in the bag');
   // a bag has a note, and the left column and the start page show it
-  await page.click('.bag-card .bag-note-add >> nth=0');
+  await page.dblclick('.box-card .bx-head .hint >> nth=0');
   await page.fill('.bag-card textarea[data-field=note] >> nth=0', 'Level 02-B · Jan–Mar 2026');
-  await page.click('.bag-card .cnote-wrap .nlock >> nth=0');
+  await page.dblclick('.box-card .bx-head .hint >> nth=0');
   await page.waitForSelector('.bag-card .note-read:has-text("Level 02-B")');
   await page.waitForSelector('.side .chead:has-text("Sessions 3") .snmark');
   // fold a bag in the left column

@@ -1606,12 +1606,24 @@
 
   // the start page: nothing open, an overview of every session (and how much of it is tagged)
   // lock the open note: save what was typed right away
+  function saveBagNote(t) {
+    const b = bagsRaw();
+    let changed = false;
+    window.SmarGroups.walkTree(b, (n) => {
+      if (String(n.id) !== String(t.dataset.bag) || String(n.note || '') === String(t.value || '')) return;
+      n.note = String(t.value || '');
+      changed = true;
+    });
+    if (changed) setBags(b);
+  }
   function lockNotes() {
     const k = S.noteUnlock;
     if (!k) return;
     if (k.startsWith('cat-')) {
       const t = document.querySelector(`textarea[data-cat="${k.slice(4)}"][data-field=note]`);
       if (t) saveCatNote(t);
+      const b = document.querySelector(`textarea[data-bag="${CSS.escape(k.slice(4))}"][data-field=note]`);
+      if (b) saveBagNote(b);
     } else {
       const id = Number(k.split('-')[1]);
       if (S.sessDraft[id] !== undefined) {
@@ -1679,7 +1691,7 @@
     lockNotes(); // only one note open for editing at a time
     S.noteUnlock = key;
     render();
-    const ta = key.startsWith('pop-') ? document.getElementById('sessNoteBox') : key.startsWith('inline-') ? document.getElementById('sessNoteInline') : document.querySelector(`textarea[data-cat="${key.slice(4)}"][data-field=note]`);
+    const ta = key.startsWith('pop-') ? document.getElementById('sessNoteBox') : key.startsWith('inline-') ? document.getElementById('sessNoteInline') : document.querySelector(`textarea[data-bag="${CSS.escape(key.slice(4))}"][data-field=note]`);
     if (ta) {
       ta.focus();
       ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -2349,11 +2361,7 @@
       return;
     }
     if (t && t.classList && t.classList.contains('cnote') && t.dataset.bag) {
-      const b = bagsRaw();
-      window.SmarGroups.walkTree(b, (n) => {
-        if (String(n.id) === String(t.dataset.bag)) n.note = String(t.value || '');
-      });
-      setBags(b);
+      saveBagNote(t);
       return;
     }
     if (t && t.classList && t.classList.contains('bagname')) {
@@ -2874,7 +2882,11 @@
     const sortBtn = (n) => (n.manual && n.sessions.length > 1 ? `<button class="bx-addline" data-action="bag-sort" data-id="${esc(n.id)}" title="You have your own order here. Click to sort it again: pictures first, then videos, each 01, 02, 03 …">↓ 1-9</button>` : '');
     const chipsOf = (n) => `<div class="bx-fs"${n.manual ? ' data-manual="1"' : ''}>${n.sessions.map((id) => v.byId.get(String(id))).filter(Boolean).map((x) => chip(x, n.id)).join('')}</div>`;
     const nameInput = (n, ph) => `<input class="bagname" draggable="false" data-id="${esc(n.id)}" value="${esc(n.name)}" placeholder="${ph}" title="Click to rename" aria-label="${n.line ? 'Line' : 'Bag'} name">`;
-    const delBtn = (n) => `<button class="ibtn" data-action="bag-del" data-id="${esc(n.id)}" title="${n.line ? 'Remove this line — its folders stay in the bag' : 'Remove this bag — its folders go back to the top'}" aria-label="Remove ${n.line ? 'line' : 'bag'}">🗑</button>`;
+    const svg = (d) => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    const DOT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>';
+    const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
+    const BIN = svg('<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>');
+    const delBtn = (n) => `<button class="ibtn" data-action="bag-del" data-id="${esc(n.id)}" title="${n.line ? 'Remove this line — its folders stay in the bag' : 'Remove this bag — its folders go back to the top'}" aria-label="Remove ${n.line ? 'line' : 'bag'}">${BIN}</button>`;
 
     // a line inside a bag: click the rule or the arrow to open or close it
     const lineHtml = (n) => {
@@ -2884,7 +2896,7 @@
           <div class="bx-ln"><i class="bx-rule" ${fold}></i>
             <button class="ibtn" ${fold} aria-expanded="${!shut}" aria-label="${shut ? 'Open' : 'Close'} line">${shut ? '▸' : '▾'}</button>${nameInput(n, 'name')}<span class="hint">${bagSessions(n).length}</span>${sortBtn(n)}
             <i class="bx-rule" ${fold}></i>
-            <span class="bx-tools">${symbolBtn('b:' + n.id, picked.b[n.id], '●', 'line')}${delBtn(n)}</span>
+            <span class="bx-tools">${symbolBtn('b:' + n.id, picked.b[n.id], DOT, 'line')}${delBtn(n)}</span>
           </div>
           ${swatches('b:' + n.id, picked.b[n.id], 0)}
           ${shut ? '' : (n.kids || []).map(node).join('') + (bagSessions(n).length ? chipsOf(n) : '<div class="bx-empty">Drag folders here</div>')}
@@ -2894,13 +2906,13 @@
     const boxHtml = (n) => {
       const key = 'cat-' + n.id;
       const note = S.noteUnlock === key
-        ? `<div class="cnote-wrap editing"><textarea class="inp cnote" data-bag="${esc(n.id)}" data-field="note" data-focus="cnote-${esc(n.id)}" rows="${noteRows(n.note, 2, 8)}" placeholder="A note about this bag…">${esc(n.note || '')}</textarea>${noteLockBtn(key)}</div>`
+        ? `<div class="cnote-wrap editing"><textarea class="inp cnote" data-bag="${esc(n.id)}" data-field="note" data-focus="cnote-${esc(n.id)}" rows="${noteRows(n.note, 2, 8)}" placeholder="A note about this bag…">${esc(n.note || '')}</textarea></div>`
         : (n.note || '').trim()
-          ? `<div class="cnote-wrap">${noteRead(n.note || '', '')}${noteLockBtn(key)}</div>`
+          ? `<div class="cnote-wrap" data-key="${esc(key)}" title="Double-click to edit">${noteRead(n.note || '', '')}</div>`
           : '';
       return `<div class="bag-card box-card bag-drop" draggable="true" data-bag="${esc(n.id)}" style="--c:${picked.b[n.id] || 'var(--accent)'}">
-        <div class="bx-head">${nameInput(n, 'Name of the bag')}<span class="hint">${plural(bagSessions(n).length, 'folder')}</span><span class="spacer"></span>
-          <span class="bx-tools">${symbolBtn('b:' + n.id, picked.b[n.id], '●', 'bag')}${note ? '' : `<button class="ibtn bag-note-add" data-action="note-lock" data-key="${esc(key)}" title="Write a note about this bag" aria-label="Note">✎</button>`}<button class="ibtn" data-action="bag-new-inside" data-id="${esc(n.id)}" title="New bag inside this one" aria-label="New bag inside this one">+</button>${delBtn(n)}</span>
+        <div class="bx-head" data-key="${esc(key)}" title="Double-click: open or close the note">${nameInput(n, 'Name of the bag')}<span class="hint">${plural(bagSessions(n).length, 'folder')}</span><span class="spacer"></span>
+          <span class="bx-tools">${symbolBtn('b:' + n.id, picked.b[n.id], DOT, 'bag')}<button class="ibtn" data-action="bag-new-inside" data-id="${esc(n.id)}" title="New bag inside this one" aria-label="New bag inside this one">${PLUS}</button>${delBtn(n)}</span>
         </div>
         ${swatches('b:' + n.id, picked.b[n.id], 0)}${note}
         ${bodyOf(n)}
@@ -2917,7 +2929,7 @@
       const move = has ? `<button class="bx-addline" data-action="bag-own-last" data-id="${esc(n.id)}" title="Folders that are in no line">${last ? '↑ to the top' : '↓ to the end'}</button>${sortBtn(n)}` : '';
       const ek = 'end:' + n.id;
       const ec = isHex(picked.b[ek]) ? picked.b[ek] : '';
-      const endCol = last ? `<span class="bx-endcol">${symbolBtn('b:' + ek, ec, '●', 'group')}</span>` : ''; // one colour for the folders at the end
+      const endCol = last ? `<span class="bx-endcol">${symbolBtn('b:' + ek, ec, DOT, 'group')}</span>` : ''; // one colour for the folders at the end
       return `${last ? '' : `${chipsOf(n)}<div class="bx-foot">${move}</div>`}${kids}
         <div class="bx-end bag-drop" data-bag="${esc(n.id)}" data-end="1">${last ? chipsOf(n) + swatches('b:' + ek, ec, 0) : '<div class="bx-fs"></div>'}<div class="bx-foot">${last ? endCol + move : ''}${add}</div></div>`;
     };
@@ -8799,6 +8811,12 @@
     S.sumEdit = false;
   }
   document.addEventListener('dblclick', (e) => {
+    // double click on the header of a bag (Settings → Bags) opens / closes its note
+    const bagHead = e.target.closest && e.target.closest('.bx-head[data-key], .cnote-wrap[data-key]');
+    if (bagHead) {
+      if (!e.target.closest('button, input, textarea')) toggleNoteLock(bagHead.dataset.key);
+      return;
+    }
     // double click on the header of a folder's note box starts / stops writing
     const noteHead = e.target.closest && e.target.closest('.snote-head');
     if (noteHead) {

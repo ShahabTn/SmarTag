@@ -2670,3 +2670,11 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .side .bl-end { height: 10px; }
 .bx-end > .bx-fs:not(:empty) { padding-top: 8px; }
 .bx-endcol { align-self: center; margin-top: -4px; }
+.bx-head { user-select: none; -webkit-user-select: none; }
+/* the symbols on a bag or line: same size, exactly on one line */
+.bx-tools { gap: 4px; }
+.bx-tools > button, .bx-endcol > button { width: 24px; height: 24px; padding: 0; margin: 0; flex: none; box-sizing: border-box; border-radius: 6px; display: flex; align-items: center; justify-content: center; line-height: 0; }
+.bx-tools svg, .bx-endcol svg { display: block; }
+.box-card .cnote-wrap { display: block; }
+.box-card .cnote, .box-card .note-read { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px; line-height: 1.5; unicode-bidi: plaintext; text-align: start; }
+.box-card .cnote { height: auto; min-height: 56px; resize: none; field-sizing: content; }
