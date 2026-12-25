@@ -1133,7 +1133,7 @@
     if (sideHidden()) {
       return `<div class="app"><div class="side-rail"><button class="rail-btn small" data-action="open-jump" title="Search (⌘K)" aria-label="Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="rail-btn small ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All notes" aria-label="All notes"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button><button class="rail-btn" data-action="toggle-side" title="Show the left column" aria-label="Show the left column">»</button></div><main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main>${renderDtab()}</div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.chartGrid ? renderChartGrid() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}`;
     }
-    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main>${renderDtab()}</div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.chartGrid ? renderChartGrid() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
+    return `<div class="app">${renderSide()}<main class="main">${S.viewer ? '<div class="content" id="content" data-hidden="1"></div>' : renderMain()}</main>${renderDtab()}</div>${S.viewer ? renderViewer() : ''}${mini}${S.chartPeek ? renderChartPeek() : ''}${S.chartGrid ? renderChartGrid() : ''}${S.picker ? renderPicker() : ''}${S.jump ? renderJump() : ''}${S.lp ? renderLinkPick() : ''}${S.attAsk ? renderAttAsk() : ''}${S.attView ? renderAttView() : ''}${S.gpick ? renderGPick() : ''}${S.keys ? renderKeys() : ''}${S.srcMenu ? renderSrcMenu() : ''}${S.sessNote ? renderSessNotePop() : ''}${S.ask ? renderAsk() : ''}${S.kpick ? renderKPick() : ''}`;
   }
 
   function statusText() {
@@ -1249,7 +1249,7 @@
     <aside class="side" style="width:${sideWidth()}px">
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
       <div class="side-scroll">
-        <div class="brand src-${drvInfo.key}" title="Logo or free space: start page · SmarTag: your shortcuts">${brandLogo()}<div class="brand-txt"><b class="brand-name" data-action="keys-open" title="Your shortcuts (or press ?)"><span class="bn-smar">Smar</span><span class="bn-tag">Tag</span></b></div><div class="brand-stack"><span class="brand-drv drv-${drvInfo.key}" data-action="noop" title="${esc(drvInfo.tip)}" aria-label="${esc(drvInfo.tip)}"><span class="drv-dot"></span><span>${drvInfo.label}</span></span><button class="brand-jump" data-action="open-jump" title="Search tags, notes, takeaways, sessions (⌘K)" aria-label="Search (⌘K)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>⌘K</span></button></div></div>
+        <div class="brand src-${drvInfo.key}" title="Logo or free space: start page · SmarTag: your shortcuts">${brandLogo()}<div class="brand-txt"><b class="brand-name" data-action="keys-open" title="Your shortcuts (or press ?)"><span class="bn-smar">Smar</span><span class="bn-tag">Tag</span></b></div><div class="brand-stack"><button class="brand-drv drv-${drvInfo.key}" data-action="src-menu" title="${esc(drvInfo.tip)} — click to change" aria-haspopup="menu" aria-expanded="${!!S.srcMenu}"><span class="drv-dot"></span><span>${drvInfo.label}</span><span class="drv-car" aria-hidden="true">▾</span></button><button class="brand-jump" data-action="open-jump" title="Search tags, notes, takeaways, sessions (⌘K)" aria-label="Search (⌘K)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>⌘K</span></button></div></div>
         ${sessionsBlock}
       </div>
       ${themesFolded() ? '' : `<div class="side-fixed"><div class="sec">${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}</div></div>`}
@@ -3055,6 +3055,16 @@
   }
 
   // Settings → Folders, on top: which drive the library is shown from
+  // the menu under the label at the top left: Mac, kDrive or Google Drive
+  function renderSrcMenu() {
+    const st = S.status || {};
+    const gOk = S.google && S.google.connected;
+    const now = st.source || 'kdrive';
+    const item = (v, name, off) => `<button class="src-it sc-${v} ${now === v && !(off && v !== 'google') ? 'on' : ''}" role="menuitemradio" aria-checked="${now === v}" data-action="src-pick" data-source="${v}" ${off && now !== v ? 'disabled' : ''} title="${off}"><i></i><span>${name}</span><em aria-hidden="true">✓</em></button>`;
+    const noK = st.hasToken ? '' : 'Connect kDrive first (Settings → Accounts)';
+    return `<div class="pop-back" data-action="src-close"></div>
+      <div class="src-menu" role="menu" aria-label="Show my library from" style="top:${S.srcMenu.top}px;left:${S.srcMenu.left}px">${item('mac', 'Mac', noK)}${item('kdrive', 'kDrive', noK)}${item('google', 'Google Drive', gOk ? '' : 'Sign in to Google first (Settings → Accounts)')}</div>`;
+  }
   function sourceSwitch() {
     const st = S.status || {};
     const now = st.source || 'kdrive';
@@ -6070,6 +6080,14 @@
       }
       return;
     }
+    if (S.srcMenu) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        S.srcMenu = null;
+        render();
+      }
+      return;
+    }
     if (S.attView) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -7813,11 +7831,31 @@
         }
         return render();
       }
+      case 'src-menu': {
+        const r = el.getBoundingClientRect();
+        S.srcMenu = S.srcMenu ? null : { top: Math.round(r.bottom + 5), left: Math.max(8, Math.round(r.right - 170)) };
+        render();
+        if (S.srcMenu && !S.google) loadGoogle().then(() => S.srcMenu && render());
+        return;
+      }
+      case 'src-close':
+        S.srcMenu = null;
+        return render();
+      case 'src-pick':
+        S.srcMenu = null;
+        render();
+      // falls through: the same as the switch in Settings
       case 'set-source': {
         const src = el.dataset.source;
         if ((S.status || {}).source === src) return;
         if (src === 'mac' && !((S.status || {}).roots || []).some((r) => r.mac)) return pickOnMac(true); // nothing picked yet: Finder opens
-        if (src === 'google' && !((S.status || {}).groots || []).length) return toast('Add a Google Drive folder first (below)', true);
+        if (src === 'google' && !((S.status || {}).groots || []).length) {
+          try {
+            localStorage.setItem('settingsTab', 'library');
+          } catch (err) { /* ignore */ }
+          if (S.view !== 'settings') openView('settings');
+          return toast('Add a Google Drive folder first', true);
+        }
         try {
           await api.setSource(src);
           toast(src === 'google' ? 'Now showing Google Drive' : src === 'mac' ? 'Now showing the folders you picked on this Mac' : 'Now showing kDrive');

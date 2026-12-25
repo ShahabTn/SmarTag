@@ -2701,3 +2701,18 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .brand.src-gdrive { --src: var(--accent); }
 .brand[class*="src-"]:not(.src-none) .bn-tag { color: var(--src); }
 .brand[class*="src-"]:not(.src-none) .brand-logo.st-ok .logo-dot, .brand[class*="src-"]:not(.src-none) .brand-logo.st-local .logo-dot { fill: var(--src); }
+
+/* the source menu under the label at the top left */
+button.brand-drv { font-family: inherit; cursor: pointer; }
+button.brand-drv:hover { filter: brightness(1.15); }
+.drv-car { color: var(--muted); font-size: 9px; margin-left: -1px; }
+.src-menu { position: fixed; z-index: 61; width: 170px; padding: 5px; background: var(--c-232529); border: 1px solid var(--c-3a3d44); border-radius: 11px; box-shadow: 0 14px 34px rgba(0,0,0,.45); display: grid; gap: 2px; }
+.src-it { --sc: var(--accent); display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.src-it.sc-mac { --sc: #5b9cf5; }
+.src-it.sc-kdrive { --sc: var(--profit); }
+.src-it:hover:not(:disabled), .src-it.on { background: color-mix(in srgb, var(--sc) 15%, transparent); }
+.src-it:disabled { opacity: .4; cursor: default; }
+.src-it i { width: 8px; height: 8px; border-radius: 50%; background: var(--sc); flex: none; }
+.src-it span { flex: 1; }
+.src-it em { font-style: normal; color: var(--sc); visibility: hidden; }
+.src-it.on em { visibility: visible; }
