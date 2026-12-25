@@ -125,6 +125,9 @@
     inspId: null, // active picture id in the hidable Picture Study Inspector
     skipDraft: { from: '', to: '', label: '' },
     newName: '',
+    newCatName: '',
+    newCatColor: '#e8b94a',
+    tcatPickCol: null,
     newColor: PALETTE[0],
     formError: '',
     confirmDel: null,
@@ -429,6 +432,73 @@
     return '#' + [r, g, b].map((v) => Math.round(v * f * 255).toString(16).padStart(2, '0')).join('');
   };
   const inkOf = (hex) => (lookNow() === 'paper' ? paperTone(hex) : hex);
+  const DEFAULT_TCATS = [
+    { id: 'tc-zones', name: 'Zones / PD Arrays', sub: 'Where price reacts', color: '#e8b94a', ids: [] },
+    { id: 'tc-liq', name: 'Liquidity & SMT', sub: 'Sweeps & divergence', color: '#38bdf8', ids: [] },
+    { id: 'tc-entry', name: 'Entries & Candles', sub: 'Execution triggers', color: '#4ade80', ids: [] },
+    { id: 'tc-struct', name: 'Structure & Bias', sub: 'Context & narrative', color: '#a78bfa', ids: [] },
+    { id: 'tc-time', name: 'Time & Tools', sub: 'Sessions & metrics', color: '#94a3b8', ids: [] },
+  ];
+  function themeCats() {
+    try {
+      const raw = localStorage.getItem('smartag.themeCats');
+      if (!raw) return DEFAULT_TCATS.map((x) => ({ ...x, ids: [] }));
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length) return arr.map((x) => ({ id: String(x.id || ('tc-' + Math.random().toString(36).slice(2, 7))), name: String(x.name || 'Category'), sub: String(x.sub || ''), color: isHex(x.color) ? x.color : '#e8b94a', ids: Array.isArray(x.ids) ? x.ids.map(String) : [] }));
+    } catch (e) { /* ignore */ }
+    return DEFAULT_TCATS.map((x) => ({ ...x, ids: [] }));
+  }
+  function saveThemeCats(list) {
+    try { localStorage.setItem('smartag.themeCats', JSON.stringify(list)); } catch (e) { /* ignore */ }
+  }
+  function themeCatLayout() {
+    try { return localStorage.getItem('smartag.themeCatLayout') === 'cards' ? 'cards' : 'shelves'; } catch (e) { return 'shelves'; }
+  }
+  function themeRandOn() {
+    try { return localStorage.getItem('smartag.themeRand') === '1'; } catch (e) { return false; }
+  }
+  function themeRandSeed() {
+    try { return Number(localStorage.getItem('smartag.themeRandSeed')) || 1; } catch (e) { return 1; }
+  }
+  function tagCatOf(id) {
+    const sid = String(id);
+    for (const tc of themeCats()) {
+      if (tc.ids.includes(sid)) return tc;
+    }
+    return null;
+  }
+  async function moveTagToCat(tid, targetCatId) {
+    const list = themeCats();
+    const sid = String(tid);
+    for (const tc of list) tc.ids = tc.ids.filter((x) => x !== sid);
+    const dst = targetCatId && targetCatId !== 'none' ? list.find((x) => x.id === targetCatId) : null;
+    if (dst) dst.ids.push(sid);
+    saveThemeCats(list);
+    if (dst) {
+      const tag = cats().find((c) => String(c.id) === sid);
+      if (tag && String(tag.color || '').toLowerCase() !== dst.color.toLowerCase()) {
+        try { S.snap = await api.updateTheme(tag.id, tag.name, dst.color); } catch (err) { toast('Could not update colour: ' + err.message, true); }
+      }
+    }
+    render();
+  }
+  async function recolorThemeCat(catId, newColor) {
+    if (!isHex(newColor)) return;
+    const list = themeCats();
+    const tc = list.find((x) => x.id === catId);
+    if (!tc) return;
+    tc.color = newColor;
+    saveThemeCats(list);
+    S.tcatPickCol = null;
+    render();
+    for (const sid of tc.ids) {
+      const tag = cats().find((c) => String(c.id) === sid);
+      if (tag && String(tag.color || '').toLowerCase() !== newColor.toLowerCase()) {
+        try { S.snap = await api.updateTheme(tag.id, tag.name, newColor); } catch (e) { /* ignore */ }
+      }
+    }
+    render();
+  }
   const SINGLE_TAG_DEFAULT = '#e8b94a';
   function singleTagOn() {
     try { return localStorage.getItem('smartag.singleTag') === '1'; } catch (e) { return false; }
@@ -439,7 +509,19 @@
       return isHex(c) ? c : SINGLE_TAG_DEFAULT;
     } catch (e) { return SINGLE_TAG_DEFAULT; }
   }
-  const tagCol = (c) => (singleTagOn() ? singleTagColor() : (c && c.color ? c.color : SINGLE_TAG_DEFAULT));
+  const tagCol = (c) => {
+    if (singleTagOn()) return singleTagColor();
+    if (themeRandOn() && c) {
+      const pal = PALETTE;
+      const idx = Math.abs((Number(c.id) * 7 + themeRandSeed() * 3) % pal.length);
+      return pal[idx];
+    }
+    if (c) {
+      const tc = tagCatOf(c.id);
+      if (tc && isHex(tc.color)) return tc.color;
+    }
+    return c && c.color ? c.color : SINGLE_TAG_DEFAULT;
+  };
   const chipStyle = (c) => {
     const col = tagCol(c);
     return `background:${col}24;color:${inkOf(col)};border:1px solid ${col}55`;
@@ -2268,7 +2350,14 @@
     render();
   }
   let sideDrag = null;
+  let tcatDragId = null;
   document.addEventListener('dragstart', (e) => {
+    const tcEl = e.target.closest && e.target.closest('[data-tcat-tid]');
+    if (tcEl) {
+      tcatDragId = tcEl.dataset.tcatTid;
+      if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', tcatDragId); } catch {} }
+      return;
+    }
     const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
     if (r && r.dataset.ord) {
       sideDrag = { id: r.dataset.id, key: r.dataset.ord };
@@ -2276,6 +2365,10 @@
     }
   });
   document.addEventListener('dragover', (e) => {
+    if (tcatDragId) {
+      const dz = e.target.closest && e.target.closest('[data-tcat-drop]');
+      if (dz) { e.preventDefault(); dz.classList.add('tcat-over'); return; }
+    }
     const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
     if (r && sideDrag && r.dataset.ord === sideDrag.key) {
       e.preventDefault();
@@ -2288,7 +2381,22 @@
     const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
     if (r) r.classList.remove('s-over', 's-under');
   });
+  document.addEventListener('dragleave', (e) => {
+    const dz = e.target.closest && e.target.closest('[data-tcat-drop]');
+    if (dz && (!e.relatedTarget || !dz.contains(e.relatedTarget))) dz.classList.remove('tcat-over');
+  });
   document.addEventListener('drop', (e) => {
+    if (tcatDragId) {
+      const dz = e.target.closest && e.target.closest('[data-tcat-drop]');
+      const tid = tcatDragId;
+      tcatDragId = null;
+      document.querySelectorAll('.tcat-over').forEach((n) => n.classList.remove('tcat-over'));
+      if (dz) {
+        e.preventDefault();
+        moveTagToCat(tid, dz.dataset.tcatDrop);
+        return;
+      }
+    }
     const r = e.target.closest && e.target.closest('.nav.sess.sdrag');
     if (!r || !sideDrag || r.dataset.ord !== sideDrag.key) return;
     e.preventDefault();
@@ -2785,20 +2893,24 @@
     const nums = new Map(visCats().map((c, i) => [c.id, i + 1])); // the same numbers as the keys 1-9 and the left column
     const pal = activePalette();
     const sw = swatches(pal, S.newColor, 'new-color');
+    const catSw = swatches(pal, S.newCatColor || '#e8b94a', 'tcat-new-col');
     const all = cats();
     const q = (S.mgFind || '').trim().toLowerCase();
     const shown = q
       ? all.filter((c) => c.name.toLowerCase().includes(q) || (c.words || []).some((w) => String(w).toLowerCase().includes(q)) || String(nums.get(c.id)) === q)
       : all;
-    const cards = shown
-      .map((c) => {
-        const confirming = S.confirmDel === c.id;
-        const vis = isVisible(c);
-        const open = S.pickFor === c.id || confirming || S.wordsFor === c.id;
-        return `
-        <div class="theme-row tcard ${vis ? '' : 'off'} ${open ? 'tc-open' : ''}">
+    const rand = themeRandOn();
+    const layout = themeCatLayout();
+
+    const renderTagCard = (c, draggable = false) => {
+      const confirming = S.confirmDel === c.id;
+      const vis = isVisible(c);
+      const open = S.pickFor === c.id || confirming || S.wordsFor === c.id;
+      const col = tagCol(c);
+      return `
+        <div class="theme-row tcard ${vis ? '' : 'off'} ${open ? 'tc-open' : ''}"${draggable ? ` draggable="true" data-tcat-tid="${c.id}"` : ''} style="--tc:${esc(col)}">
           <div class="tc-top">
-            <button class="dotbtn" data-action="pick-color" data-id="${c.id}" aria-label="Change color" title="Change colour"><span style="background:${esc(c.color)}"></span></button>
+            <button class="dotbtn" data-action="pick-color" data-id="${c.id}" aria-label="Change color" title="Change colour"><span style="background:${esc(col)}"></span></button>
             <span class="tc-num" title="Number of this theme on the keyboard">${nums.get(c.id) || ''}</span>
             <input class="rename" data-id="${c.id}" data-focus="rename-${c.id}" value="${esc(c.name)}" aria-label="Theme name">
             <span class="tc-count" title="${plural(countTheme(c.id), 'picture')}">${countTheme(c.id)}</span>
@@ -2812,19 +2924,73 @@
           ${S.pickFor === c.id ? `<div class="row tc-pick">${swatches(pal, c.color, 'set-color', `data-id="${c.id}"`)}</div>` : ''}
           ${confirming ? `<div class="tc-ask"><span class="err">Delete “${esc(c.name)}” from the app? (${plural(countTheme(c.id), 'picture')} lose it)</span><button class="btn small danger" data-action="delete-yes" data-id="${c.id}">Yes</button><button class="btn small" data-action="delete-no">No</button></div>` : ''}
         </div>`;
-      })
-      .join('');
+    };
+
+    let mainBody = '';
+    if (rand) {
+      const cards = shown.map((c) => renderTagCard(c, false)).join('');
+      mainBody = cards ? `<div class="tgrid">${cards}</div>` : `<div class="hint">${q ? `No tags match “${esc(S.mgFind)}”.` : 'No themes yet.'}</div>`;
+    } else {
+      const tcats = themeCats();
+      const placed = new Set();
+      const catBoxes = tcats.map((tc) => {
+        const items = shown.filter((c) => tc.ids.includes(String(c.id)));
+        items.forEach((c) => placed.add(String(c.id)));
+        const pickOpen = S.tcatPickCol === tc.id;
+        return `
+        <div class="tcat-box ${layout === 'shelves' ? 'is-shelf' : 'is-card'}" data-tcat-drop="${esc(tc.id)}" style="--c:${esc(tc.color)}">
+          <div class="tcat-head">
+            <div class="tcat-hl">
+              <button class="dotbtn tcat-dot" data-action="tcat-col-open" data-id="${esc(tc.id)}" title="Change category colour" aria-label="Change category colour"><span style="background:${esc(tc.color)}"></span></button>
+              <div class="tcat-titles">
+                <input class="tcat-name" data-tcat-id="${esc(tc.id)}" data-focus="tcat-${esc(tc.id)}" value="${esc(tc.name)}" aria-label="Category name">
+                <span class="tcat-meta">${tc.sub ? esc(tc.sub) + ' · ' : ''}${items.length}</span>
+              </div>
+            </div>
+            <button class="ibtn tcat-del" data-action="tcat-del" data-id="${esc(tc.id)}" title="Remove category (tags stay safe)" aria-label="Remove category">×</button>
+          </div>
+          ${pickOpen ? `<div class="row tcat-pick">${swatches(pal, tc.color, 'tcat-col-set', `data-id="${esc(tc.id)}"`)}</div>` : ''}
+          <div class="tcat-body">
+            ${items.length ? items.map((c) => renderTagCard(c, true)).join('') : '<span class="tcat-empty">Drag tags here…</span>'}
+          </div>
+        </div>`;
+      }).join('');
+
+      const loose = shown.filter((c) => !placed.has(String(c.id)));
+      const looseBox = `
+        <div class="tcat-box tcat-loose ${layout === 'shelves' ? 'is-shelf' : 'is-card'}" data-tcat-drop="none" style="--c:#8b8f98">
+          <div class="tcat-head">
+            <div class="tcat-hl">
+              <div class="tcat-titles">
+                <b class="tcat-loose-t">Uncategorized</b>
+                <span class="tcat-meta">Drag any tag into a category above · ${loose.length}</span>
+              </div>
+            </div>
+          </div>
+          <div class="tcat-body">
+            ${loose.length ? loose.map((c) => renderTagCard(c, true)).join('') : '<span class="tcat-empty">All tags are organized!</span>'}
+          </div>
+        </div>`;
+
+      mainBody = `<div class="tcat-wrap ${layout === 'shelves' ? 'is-shelves' : 'is-cards'}">${catBoxes}${looseBox}</div>`;
+    }
+
     return `
     <div class="mg${wide ? ' mg-wide' : ''}">
       <div class="mg-list">
         <div class="sec-head mg-head" style="padding:0">
-          <span>YOUR THEMES · ${q ? `${shown.length} / ${all.length}` : all.length} · click the dot to change colour · type to rename</span>
-          <div class="mg-tools"><div class="mg-search">
-            <input id="mgFind" data-focus="mgFind" value="${esc(S.mgFind || '')}" placeholder="Search tags…" autocomplete="off" aria-label="Search tags">
-            ${S.mgFind ? '<button class="mg-search-x" data-action="mgfind-clear" title="Clear search" aria-label="Clear search">×</button>' : ''}
-          </div><button class="mg-fold" data-action="mg-side" aria-expanded="${!wide}" title="${wide ? 'Show the right side (new theme, colours)' : 'Hide the right side'}" aria-label="${wide ? 'Show the right side' : 'Hide the right side'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${wide ? '<path d="M11 17l-5-5 5-5"/><path d="M18 17l-5-5 5-5"/>' : '<path d="M13 17l5-5-5-5"/><path d="M6 17l5-5-5-5"/>'}</svg></button></div>
+          <span>YOUR THEMES · ${q ? `${shown.length} / ${all.length}` : all.length}${rand ? ' · random colours' : ' · drag tags between categories'}</span>
+          <div class="mg-tools">
+            ${!rand ? `<div class="opt-seg mg-lay" role="group" aria-label="Category layout"><button class="${layout === 'shelves' ? 'on' : ''}" data-action="tcat-layout" data-v="shelves">Shelves</button><button class="${layout === 'cards' ? 'on' : ''}" data-action="tcat-layout" data-v="cards">Cards</button></div>` : `<button class="btn small" data-action="tcat-rand-shuffle" title="Roll new random colours">↻ Shuffle</button>`}
+            <label class="mg-rand-chk" title="Hide categories and give every tag a random colour"><input type="checkbox" data-action="tcat-rand-toggle" ${rand ? 'checked' : ''}><span>Random colours</span></label>
+            <div class="mg-search">
+              <input id="mgFind" data-focus="mgFind" value="${esc(S.mgFind || '')}" placeholder="Search tags…" autocomplete="off" aria-label="Search tags">
+              ${S.mgFind ? '<button class="mg-search-x" data-action="mgfind-clear" title="Clear search" aria-label="Clear search">×</button>' : ''}
+            </div>
+            <button class="mg-fold" data-action="mg-side" aria-expanded="${!wide}" title="${wide ? 'Show the right side (new theme, colours)' : 'Hide the right side'}" aria-label="${wide ? 'Show the right side' : 'Hide the right side'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${wide ? '<path d="M11 17l-5-5 5-5"/><path d="M18 17l-5-5 5-5"/>' : '<path d="M13 17l5-5-5-5"/><path d="M6 17l5-5-5-5"/>'}</svg></button>
+          </div>
         </div>
-        ${cards ? `<div class="tgrid">${cards}</div>` : `<div class="hint">${q ? `No tags match “${esc(S.mgFind)}”.` : 'No themes yet.'}</div>`}
+        ${mainBody}
         <div class="hint">The eye (shown when you point at a theme) hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>
       </div>
       ${wide ? '' : `<aside class="mg-side">
@@ -2835,6 +3001,13 @@
           <div class="row"><span class="hint" style="margin-right:4px">Color</span>${sw}</div>
           <div class="row"><button class="btn primary" data-action="add-theme" ${S.busy ? 'disabled' : ''}>Add theme</button>${S.formError ? `<span class="err">${esc(S.formError)}</span>` : ''}</div>
         </div>
+        ${!rand ? `<div class="panel">
+          <label class="field">New category
+            <input id="newCatName" data-focus="newCatName" value="${esc(S.newCatName || '')}" placeholder="e.g. Zones, Liquidity, Entries" autocomplete="off">
+          </label>
+          <div class="row"><span class="hint" style="margin-right:4px">Color</span>${catSw}</div>
+          <div class="row"><button class="btn primary" data-action="tcat-add">Add category</button></div>
+        </div>` : ''}
         ${renderPaletteEditor()}
       </aside>`}
     </div>`;
@@ -6142,6 +6315,12 @@
       refreshJump();
     } else if (t.id === 'newName') {
       S.newName = t.value;
+    } else if (t.id === 'newCatName') {
+      S.newCatName = t.value;
+    } else if (t.classList && t.classList.contains('tcat-name') && t.dataset.tcatId) {
+      const list = themeCats();
+      const tc = list.find((x) => x.id === t.dataset.tcatId);
+      if (tc) { tc.name = t.value; saveThemeCats(list); }
       if (S.formError) {
         S.formError = '';
         render();
@@ -7466,6 +7645,38 @@
         return render();
       case 'add-theme':
         return addTheme();
+      case 'tcat-layout':
+        try { localStorage.setItem('smartag.themeCatLayout', el.dataset.v); } catch (e) { /* ignore */ }
+        return render();
+      case 'tcat-rand-toggle':
+        try { localStorage.setItem('smartag.themeRand', el.checked ? '1' : '0'); } catch (e) { /* ignore */ }
+        return render();
+      case 'tcat-rand-shuffle':
+        try { localStorage.setItem('smartag.themeRandSeed', String(themeRandSeed() + 1)); } catch (e) { /* ignore */ }
+        return render();
+      case 'tcat-new-col':
+        S.newCatColor = el.dataset.color;
+        return render();
+      case 'tcat-add': {
+        const nm = (S.newCatName || '').trim();
+        if (!nm) return toast('Enter a category name', true);
+        const list = themeCats();
+        list.push({ id: 'tc-' + Date.now().toString(36), name: nm, sub: '', color: isHex(S.newCatColor) ? S.newCatColor : '#e8b94a', ids: [] });
+        saveThemeCats(list);
+        S.newCatName = '';
+        return render();
+      }
+      case 'tcat-del': {
+        const list = themeCats().filter((x) => x.id !== el.dataset.id);
+        saveThemeCats(list);
+        if (S.tcatPickCol === el.dataset.id) S.tcatPickCol = null;
+        return render();
+      }
+      case 'tcat-col-open':
+        S.tcatPickCol = S.tcatPickCol === el.dataset.id ? null : el.dataset.id;
+        return render();
+      case 'tcat-col-set':
+        return recolorThemeCat(el.dataset.id, el.dataset.color);
       case 'reco-check':
       case 'reco-apply': {
         S.recoBusy = true;
