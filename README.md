@@ -87,7 +87,7 @@ SmarTag uses the same folder in kDrive, so tags stay intact), *Choose in kDrive�
 | ![Session with tagged pictures](docs/screenshots/02-session.png) **A session** — select pictures, type a theme number | ![Large view](docs/screenshots/03-large-view.png) **Large view** — zoom, themes, notes; the right panel hides |
 | ![One theme everywhere](docs/screenshots/04-theme.png) **One theme everywhere** — all PSP pictures from every session | ![Shortcuts](docs/screenshots/05-shortcuts.png) **All shortcuts** — press `?` |
 | ![Settings: library](docs/screenshots/06-settings-library.png) **Settings → Library** — folders, top categories, session groups | ![Start page with categories](docs/screenshots/09-start-categories.png) **Start page** with top categories |
-| ![Accounts](docs/screenshots/07-accounts.png) **Accounts** — kDrive and Google Drive side by side | ![Export and import](docs/screenshots/08-export-import.png) **Export & import** — JSON backup, PDF/Word/Excel lists |
+| ![Accounts](docs/screenshots/07-accounts.png) **Accounts** — kDrive and Google Drive side by side | ![Export and import](docs/screenshots/08-export-import.png) **Backup & export** — JSON backup, PDF/Word/Excel lists |
 
 *(Screenshots use made-up example charts.)* · Logo and colours: [`docs/brand/`](docs/brand/)
 

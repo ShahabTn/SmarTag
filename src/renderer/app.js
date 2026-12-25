@@ -3204,8 +3204,7 @@
     ['accounts', 'Accounts', '◉', '#5b8def', 'kDrive and Google Drive sign-in.'],
     ['tags', 'Bags', '◫', '#6fcf8e', 'Group your session folders into bags.'],
     ['look', 'Look', '◐', '#a78bfa', 'How SmarTag looks on this Mac.'],
-    ['backup', 'Backups', '⛨', '#4fb3a9', 'Your tags and notes are kept safe here.'],
-    ['export', 'Export & import', '⇅', '#f08a5d', 'Take your tags out, or bring them back in.'],
+    ['backup', 'Backup & export', '⛨', '#4fb3a9', 'Your tags and notes: kept safe, taken out, brought back in.'],
     ['brain', 'Brain', '✦', '#e06c9f', 'Words SmarTag learns to suggest tags from text.'],
     ['advanced', 'This Mac', '⚙', '#8b8f98', 'Previews kept on this Mac and library facts.'],
   ];
@@ -3215,6 +3214,7 @@
       t = localStorage.getItem('settingsTab');
     } catch (e) {}
     if (t === 'look-old') t = 'look';
+    if (t === 'export') t = 'backup'; // the two tabs are one now
     return STABS.some((x) => x[0] === t) ? t : 'library';
   }
 
@@ -3485,33 +3485,24 @@
           <span>Google Drive</span><span>${S.google && S.google.syncOn ? esc(gsyncText()) || '—' : `off · <button class="link" data-action="set-stab" data-tab="accounts">switch on in Accounts</button>`}</span>
         </div>
         <div class="row">
-          <button class="btn small" data-action="export-themes">Save a copy…</button>
-          <button class="btn small" data-action="import-themes" data-from="backups">Restore from backup…</button>
-          <button class="btn small" data-action="open-backups">Open backups folder</button>
+          <button class="btn primary" data-action="export-themes">Export JSON…</button>
+          <button class="btn" data-action="import-themes">Import JSON…</button>
+          <button class="btn" data-action="import-themes" data-from="backups">Restore from backup…</button>
+          <button class="btn" data-action="open-backups">Open backups folder</button>
         </div>
+        <div class="hint"><b>Export</b> saves everything in one file: themes, tags and notes, with folder and file names. <b>Import</b> and <b>Restore</b> ask first: add to your tags, or replace everything. A copy of your current state is saved before either.</div>
       </div>
       ${renderAutoPanel()}
-      ${renderReconnectPanel()}`;
-    } else if (tab === 'export') {
-      body = `
-      <div class="panel">
-        <div class="p-title">Tags &amp; notes as JSON — export and import</div>
-        <div class="hint">One file with <b>everything</b>: your themes (names, colours), which picture or video has which theme, and your notes — with folder and file name, so they are found again later. Keep it anywhere as a backup and import it back any time.</div>
-        <div class="row">
-          <button class="btn primary" data-action="export-themes">Export JSON…</button>
-          <button class="btn primary" data-action="import-themes">Import JSON…</button>
-        </div>
-        <div class="hint">Import asks first: <b>Add to my tags</b> (keeps yours, adds the file's — nothing is removed) or <b>Replace everything</b>. A copy of your current state is saved before either.</div>
-      </div>
       <div class="panel">
         <div class="p-title">Export a list to read or print</div>
-        <div class="hint">A list of every tagged picture and video: folder, file name, themes and notes. (For reading only — to bring tags back, use the JSON above.)</div>
+        <div class="hint">A list of every tagged picture and video: folder, file name, themes and notes. (For reading only. To bring tags back, use Import JSON.)</div>
         <div class="row">
           <button class="btn" data-action="export-report" data-format="pdf">PDF…</button>
           <button class="btn" data-action="export-report" data-format="docx">Word…</button>
           <button class="btn" data-action="export-report" data-format="csv">Excel / Numbers…</button>
         </div>
-      </div>`;
+      </div>
+      ${renderReconnectPanel()}`;
     } else {
       body = `
       <div class="panel">

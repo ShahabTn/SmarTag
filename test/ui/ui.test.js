@@ -1177,7 +1177,7 @@ const assert = require('assert');
   await tab('advanced');
   await page.waitForSelector('text=12.4 MB');
   assert.match(await page.textContent('.settings'), /kDrive — 1 of 2 folders marked as picked on this Mac/);
-  await tab('export');
+  await tab('backup');
   await page.click('.panel [data-action=import-themes]');
   await page.waitForSelector('.toast:has-text("Added: 3 files with tags or notes · 1 new theme")');
   await page.screenshot({ path: shots + '/32-export-import.png' });
@@ -1234,7 +1234,7 @@ const assert = require('assert');
   await page.waitForFunction(() => !document.querySelector('.brand-drv.drv-gdrive'));
   assert.deepStrictEqual(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setSource').map((c) => c[1])), ['google', 'kdrive']);
 
-  await tab('export');
+  await tab('backup');
   await page.click('[data-action=export-report][data-format=docx]');
   await page.waitForSelector('.toast:has-text("SmarTag export.docx")');
 
