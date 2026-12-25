@@ -736,7 +736,7 @@ const assert = require('assert');
 
   // --- search in notes ---
   await search('explained');
-  await page.waitForSelector('h1:has-text("in notes")');
+  await page.waitForSelector('h1:has-text("All results for")');
   assert.strictEqual(await page.locator('.card').count(), 1);
 
   // --- the left column keeps its scroll position when the window is redrawn ---
@@ -867,12 +867,12 @@ const assert = require('assert');
   await page.waitForSelector('.jp-row.is-q');
   assert.match(await page.textContent('.jp-row.is-q'), /Pictures with PSP \+ SMT/, 'a combined theme search is the first row');
   assert.ok((await page.locator('.jp-row.is-q').count()) === 2, 'and a notes search row comes last');
-  assert.match(await page.locator('.jp-row').last().textContent(), /Notes containing/, 'the notes row is the last one');
+  assert.match(await page.locator('.jp-row').last().textContent(), /All results for/, 'the notes row is the last one');
   await page.locator('.jump').screenshot({ path: shots + '/52-jump-psp-smt.png' });
   await page.fill('#jumpInput', 'london');
-  assert.match(await page.textContent('.jp-row.sel'), /Notes containing/, 'a word that is no theme goes to notes');
+  assert.match(await page.textContent('.jp-row.sel'), /All results for/, 'a word that is no theme goes to notes');
   await page.fill('#jumpInput', 'zzzzqq');
-  assert.match(await page.textContent('.jp-list'), /Nothing found|Notes containing/);
+  assert.match(await page.textContent('.jp-list'), /Nothing found|All results for/);
   await page.fill('#jumpInput', '03_');
   assert.ok(await page.locator('.jp-row:has-text("03_260216")').count(), 'sessions are found by name');
   await page.keyboard.press('ArrowDown');

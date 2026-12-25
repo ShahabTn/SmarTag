@@ -2719,3 +2719,7 @@ button.brand-drv:hover { filter: brightness(1.15); }
 .keys-pop > .row:first-child { position: sticky; top: -18px; z-index: 2; margin: -18px -20px 0; padding: 14px 20px 10px; background: var(--c-1f2023); }
 /* the gap between the two boxes at the top left sits exactly on the line under the page title */
 .side .brand { margin-top: 7.5px; }
+
+/* the mouse on a search result: a small picture beside the search box */
+.jp-peek { position: fixed; z-index: 66; pointer-events: none; overflow: hidden; border: 1px solid var(--line2); border-radius: 10px; background: var(--c-1f2023); box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+.jp-peek img { display: block; width: 100%; height: 100%; object-fit: contain; }

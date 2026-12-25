@@ -1392,7 +1392,7 @@
         : S.view === 'untagged'
         ? (f) => !f.categories.some((c) => vis.has(c))
         : S.view === 'notes'
-          ? (f) => (f.note || '').toLowerCase().includes(nq) || (f.take || '').toLowerCase().includes(nq) || f.name.toLowerCase().includes(nq) || S.ocrHits.has(f.id)
+          ? (f) => hasWords(f, nq) || S.ocrHits.has(f.id)
           : (f) => S.tids.length > 0 && onlyFits(f, S) && S.tids.every((t) => f.categories.indexOf(t) >= 0);
     return S.snap.sessions
       .map((s) => {
@@ -1462,8 +1462,8 @@
       title = 'Untagged';
       sub = `${plural(total, 'item')} in ${plural(groups.length, 'session')} · no theme yet`;
     } else if (S.view === 'notes') {
-      title = '“' + esc(S.noteQ) + '” in notes';
-      sub = `${plural(total, 'item')} from ${plural(groups.length, 'session')} · no theme with this name, so notes and file names were searched`;
+      title = 'All results for “' + esc(S.noteQ) + '”';
+      sub = (total ? `${plural(total, 'item')} from ${plural(groups.length, 'session')} · ` : '') + 'in notes, takeaways and names';
     } else {
       const cs = S.tids.map(cat).filter(Boolean);
       title = onlyNames(S).map((x) => x + ' <span class="hint">+</span> ').join('') + cs.map((c) => `<span class="dot" style="width:14px;height:14px;background:${esc(tagCol(c))}"></span>${esc(c.name)}`).join(' <span class="hint">+</span> ');
@@ -1618,7 +1618,12 @@
         return txt && (!q || txt.toLowerCase().includes(q));
       });
       const hits = S.snap.sessions.filter((s) => (s.note || '').toLowerCase().includes(q) && (s.note || '').trim());
+      const named = q ? S.snap.sessions.filter((s) => s.name.toLowerCase().includes(q)) : [];
       let pre = '';
+      if (named.length) {
+        const nlist = named.map((s) => `<button class="snote-hit" data-action="open-session" data-id="${s.id}"><b>${esc(s.name)}</b><span>${esc(countLabel(S.snap.files[s.id] || []))}</span></button>`).join('');
+        pre += `<section><div class="group-head"><b>Sessions</b><span>${plural(named.length, 'session')}</span></div>${nlist}</section>`;
+      }
       if (sumHits.length) {
         const slist = sumHits.map((s) => `<button class="snote-hit" data-action="open-session-summary" data-id="${s.id}"><b>${esc(s.name)}</b><span>≡ ${esc(sessSummaryPlain(s).replace(/\s+/g, ' ').slice(0, 160))}</span></button>`).join('');
         pre += `<section><div class="group-head"><b>Study Sheets</b><span>${plural(sumHits.length, 'session')}</span></div>${slist}</section>`;
@@ -1775,7 +1780,9 @@
       ['an', 'All notes · with tags: an psp (these tags and a note)'],
       ['unt', 'Untagged'],
       ['str', 'Start page'],
-      ['Shift + Enter', 'Search the words in your notes'],
+      ['fake smt', 'Your own words: ↵ opens a page with all results (notes, takeaways, names)'],
+      ['Mouse on a result', 'Its picture, small'],
+      ['Shift + Enter', 'All results, also when the word is a tag'],
     ]],
     ['Folders on the left', [
       ['↑ ↓', 'Previous / next folder'],
@@ -1872,7 +1879,9 @@
       'یا Shift را نگه دارید و در فهرست روی چند برچسب کلیک کنید.',
       'کوتاه‌نویسی: imp مهم‌ها · Q سؤال‌ها · an همهٔ یادداشت‌ها · unt بدون برچسب · str صفحهٔ شروع. حرف بزرگ و کوچک فرقی ندارد.',
       'با برچسب هم کار می‌کند: imp psp smt یعنی عکس‌های مهمی که هر دو برچسب را دارند.',
-      'برای گشتن در متن یادداشت‌ها یک کلمه بنویسید و Shift + Enter بزنید.',
+      'کلمه‌های خودتان، مثلاً fake smt، و بعد Enter: صفحه‌ای با همهٔ نتیجه‌ها باز می‌شود (یادداشت‌ها، نکته‌ها و نام‌ها).',
+      'ماوس را روی یک نتیجه نگه دارید تا عکس کوچک آن را ببینید.',
+      'اگر آن کلمه نام یک برچسب هم هست، برای همهٔ نتیجه‌ها Shift + Enter بزنید.',
     ]],
     ['Mac، kDrive یا Google Drive', [
       'روی نام بالای ستون چپ کلیک کنید و یکی را انتخاب کنید.',
@@ -4824,6 +4833,12 @@
   function runNotesSearch(q, force) {
     const terms = q.split('+').map((t) => t.trim()).filter(Boolean);
     if (force || (terms.length === 1 && terms[0].length >= 2)) {
+      lockNotes();
+      S.sessNote = null;
+      S.searchBack = null;
+      S.onlyStar = S.onlyAsk = S.onlyNote = false;
+      const c = document.getElementById('content');
+      if (c) c.scrollTop = 0;
       S.view = 'notes';
       S.noteQ = q.trim();
       S.sel = new Set();
@@ -4864,6 +4879,8 @@
     S.snap.sessions.forEach((s) => (S.snap.files[s.id] || []).forEach((f) => onlyFits(f, S.jump) && ids.every((t) => f.categories.indexOf(t) >= 0) && files.push(f)));
     return files;
   }
+  // the words are in the note, the takeaway or the name of the picture / video
+  const hasWords = (f, lq) => (f.note || '').toLowerCase().includes(lq) || (f.take || '').toLowerCase().includes(lq) || f.name.toLowerCase().includes(lq);
   function jumpItems() {
     // "imp psp smt", "q psp", "an psp smt" (capital or small): the short forms of the views, in front of or between tags
     const typed = S.jump ? S.jump.q : '';
@@ -4927,6 +4944,7 @@
               ic: isVid(file) ? '▶' : '💡',
               label: tk,
               hint: s.name + ' · ' + file.name,
+              pic: file,
               run: () => {
                 lockNotes();
                 S.sessNote = null;
@@ -4989,6 +5007,7 @@
               ic: isVid(file) ? '▶' : '✎',
               label: nt.replace(/\s+/g, ' ').slice(0, 90),
               hint: s.name + ' · ' + file.name,
+              pic: file,
               run: () => {
                 lockNotes();
                 S.sessNote = null;
@@ -5001,8 +5020,19 @@
         }
       }
     }
-    // a words-in-notes search always comes last, so Enter picks the best direct match first (⇧↵ goes straight to notes)
-    if (q.length >= 2) out.push({ g: 'Notes', ic: '✎', label: 'Notes containing “' + q + '”', hint: 'notes and file names · ⇧↵', q: true, run: () => runNotesSearch(q, true) });
+    // the page with everything that has these words. It is the first row (so Enter opens it), except when the words are
+    // a theme, a view or one single session: then Enter opens that, and ⇧↵ always opens this page
+    if (q.length >= 2) {
+      const files = [];
+      S.snap.sessions.forEach((x) => (S.snap.files[x.id] || []).forEach((y) => hasWords(y, lq) && files.push(y)));
+      const other = S.snap.sessions.some((x) => (x.note || '').toLowerCase().includes(lq) || (sessSummaryPlain(x) || '').toLowerCase().includes(lq));
+      const all = { g: 'Search', ic: '▦', label: 'All results for “' + q + '”', hint: files.length ? countLabel(files) : 'notes, takeaways, names', q: true, all: true, run: () => runNotesSearch(q, true) };
+      const words_ = f === 'Notes' || f === 'Takeaways';
+      const view = short || views.some((v) => v.label.toLowerCase() === lq);
+      const first = words_ || (!themeIdsFor(q) && !view && sess.length !== 1 && (files.length > 0 || other || sess.length > 1));
+      if (first) out.unshift(all);
+      else out.push(all);
+    }
     S.jump.items = out;
     if (S.jump.sel >= out.length) S.jump.sel = Math.max(0, out.length - 1);
     return out;
@@ -5022,7 +5052,7 @@
         const head = x.g !== last ? `<div class="jp-gh">${x.g}</div>` : '';
         last = x.g;
         const on = x.tid !== undefined && (S.jump.picked || []).indexOf(x.tid) >= 0;
-        return `${head}<button class="jp-row ${i === S.jump.sel ? 'sel' : ''} ${x.q ? 'is-q' : ''} ${on ? 'picked' : ''}" data-action="jump-pick" data-id="${i}" role="option"><span class="jp-ic" ${x.dot ? `style="color:${esc(inkOf(x.dot))}"` : ''}>${esc(x.ic)}</span><span class="jp-t">${esc(x.label)}</span><span class="jp-h">${esc(x.hint)}</span><span class="jp-e">${on ? '✓' : i === S.jump.sel ? '↵' : ''}</span></button>`;
+        return `${head}<button class="jp-row ${i === S.jump.sel ? 'sel' : ''} ${x.q ? 'is-q' : ''} ${on ? 'picked' : ''}" data-action="jump-pick" data-id="${i}" role="option"${x.pic ? ` data-pic="kimg://grid/${x.pic.id}?v=${encodeURIComponent(x.pic.modified || 0)}"` : ''}><span class="jp-ic" ${x.dot ? `style="color:${esc(inkOf(x.dot))}"` : ''}>${esc(x.ic)}</span><span class="jp-t">${esc(x.label)}</span><span class="jp-h">${esc(x.hint)}</span><span class="jp-e">${on ? '✓' : i === S.jump.sel ? '↵' : ''}</span></button>`;
       })
       .join('');
   }
@@ -5038,7 +5068,41 @@
     </div>`;
   }
 
+  // the mouse on a search result: its picture, small, beside the search box
+  let peekEl = null;
+  let peekAt = '';
+  function hidePeek() {
+    if (peekEl) peekEl.remove();
+    peekEl = null;
+  }
+  document.addEventListener('mouseover', (e) => {
+    const row = S.jump && e.target.closest ? e.target.closest('.jp-row[data-pic]') : null;
+    if (!row) return hidePeek();
+    const at = e.clientX + ',' + e.clientY;
+    if (at === peekAt) return; // the list moved (↑ ↓), not the mouse
+    peekAt = at;
+    if (peekEl && peekEl.dataset.src === row.dataset.pic) return;
+    hidePeek();
+    const box = row.closest('.jump').getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    const w = Math.min(320, Math.max(200, window.innerWidth - box.right - 24));
+    const h = Math.round(w * 0.6);
+    peekEl = document.createElement('div');
+    peekEl.className = 'jp-peek';
+    peekEl.dataset.src = row.dataset.pic;
+    peekEl.style.width = w + 'px';
+    peekEl.style.height = h + 'px';
+    peekEl.style.left = Math.min(box.right + 12, window.innerWidth - w - 12) + 'px';
+    peekEl.style.top = Math.max(12, Math.min(r.top + r.height / 2 - h / 2, window.innerHeight - h - 12)) + 'px';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = row.dataset.pic;
+    peekEl.appendChild(img);
+    document.body.appendChild(peekEl);
+  });
+
   function refreshJump() {
+    hidePeek();
     const l = document.getElementById('jumpList');
     if (!l) return;
     const pl = document.getElementById('jumpPills');
@@ -5463,17 +5527,19 @@
   function jumpFootHtml() {
     const j = S.jump || {};
     const picked = j.picked || [];
-    if (!picked.length) return `↑ ↓ move · ↵ open · ⇧click several themes · Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ notes · Esc close`;
+    if (!picked.length) return `↑ ↓ move · ↵ open · ⇧click several themes · Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ all results · Esc close`;
     const names = picked.map((id) => (visCats().find((c) => c.id === id) || { name: '?' }).name);
     return `<b class="jp-picked">${esc(onlyNames(j).concat(names).join(' + '))}</b> · ${countLabel(jumpFiles(picked))} · ⇧click to add or remove · ↵ done`;
   }
 
   function closeJump() {
+    hidePeek();
     S.jump = null;
     render();
   }
 
   function pickJump(i) {
+    hidePeek();
     const items = jumpItems();
     const x = items[i];
     S.jump = null;
@@ -6274,8 +6340,8 @@
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const items = S.jump.items || [];
-        const notesRow = items.findIndex((x) => x.g === 'Notes');
-        pickJump(e.shiftKey && notesRow >= 0 ? notesRow : S.jump.sel);
+        const allRow = items.findIndex((x) => x.all);
+        pickJump(e.shiftKey && allRow >= 0 ? allRow : S.jump.sel);
       }
       return;
     }
