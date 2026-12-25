@@ -1115,12 +1115,12 @@
         .map((n) => {
           const mine = bagSessions(n);
           const open = bagOpen(n.id);
-          const inner = () =>
-            bagHtml(n.kids, depth + 1) +
-            rowsOf(
-              n.sessions.map((id) => bags.byId.get(String(id))).filter(Boolean),
-              'bag:' + n.id
-            );
+          const inner = () => {
+            const own = rowsOf(n.sessions.map((id) => bags.byId.get(String(id))).filter(Boolean), 'bag:' + n.id);
+            const kids = bagHtml(n.kids, depth + 1);
+            // folders that are in no line come before the lines, so what you see under a line is in that line
+            return n.kids.some((k) => k.line) ? own + kids : kids + own;
+          };
           if (n.line)
             return `<div class="sec line-sec">
               <button class="bline ${open ? 'copen' : ''} ${isHex(lineCols[n.id]) ? 'has-lc' : ''}" data-action="toggle-bag" data-id="${esc(n.id)}" aria-expanded="${open}" style="padding-left:${8 + depth * 12}px${isHex(lineCols[n.id]) ? `;--lc:${lineCols[n.id]}` : ''}" title="${esc(n.name || 'Line')}">
@@ -2654,7 +2654,7 @@
             <span class="bx-tools">${symbolBtn('b:' + n.id, picked.b[n.id], '●', 'line')}${delBtn(n)}</span>
           </div>
           ${swatches('b:' + n.id, picked.b[n.id], 0)}
-          ${shut ? '' : (n.kids || []).map(node).join('') + chipsOf(n)}
+          ${shut ? '' : (n.kids || []).map(node).join('') + (bagSessions(n).length ? chipsOf(n) : '<div class="bx-empty">Drag folders here</div>')}
         </div>`;
     };
     // a bag is a box: its name, its lines, its folders
@@ -2670,7 +2670,7 @@
           <span class="bx-tools">${symbolBtn('b:' + n.id, picked.b[n.id], '●', 'bag')}${note ? '' : `<button class="ibtn bag-note-add" data-action="note-lock" data-key="${esc(key)}" title="Write a note about this bag" aria-label="Note">✎</button>`}<button class="ibtn" data-action="bag-new-inside" data-id="${esc(n.id)}" title="New bag inside this one" aria-label="New bag inside this one">+</button>${delBtn(n)}</span>
         </div>
         ${swatches('b:' + n.id, picked.b[n.id], 0)}${note}
-        ${(n.kids || []).map(node).join('')}${chipsOf(n)}
+        ${(n.kids || []).some((k) => k.line) ? chipsOf(n) + n.kids.map(node).join('') : (n.kids || []).map(node).join('') + chipsOf(n)}
         <button class="bx-addline" data-action="bag-new-line" data-id="${esc(n.id)}">+ line</button>
       </div>`;
     };

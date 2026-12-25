@@ -2630,3 +2630,5 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .side .bline.has-lc .bl-rule { border-top-color: color-mix(in srgb, var(--lc) 65%, transparent); }
 .line-card.has-lc > .bx-ln .bx-rule { background-image: linear-gradient(color-mix(in srgb, var(--lc) 65%, transparent), color-mix(in srgb, var(--lc) 65%, transparent)); }
 .line-card > .col-pick { margin: 4px 0 8px !important; }
+.bx-empty { height: 34px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line2); border-radius: 8px; color: var(--muted); font-size: 12px; }
+.tr-over > .bx-empty { border-color: var(--accent); color: var(--accent); }
