@@ -1465,9 +1465,8 @@
       sub = `${plural(total, 'item')} from ${plural(groups.length, 'session')} · no theme with this name, so notes and file names were searched`;
     } else {
       const cs = S.tids.map(cat).filter(Boolean);
-      title = cs.map((c) => `<span class="dot" style="width:14px;height:14px;background:${esc(tagCol(c))}"></span>${esc(c.name)}`).join(' <span class="hint">+</span> ');
+      title = (S.onlyStar ? '★ Important <span class="hint">+</span> ' : '') + cs.map((c) => `<span class="dot" style="width:14px;height:14px;background:${esc(tagCol(c))}"></span>${esc(c.name)}`).join(' <span class="hint">+</span> ');
       sub = `${plural(total, 'item')} from ${plural(groups.length, 'session')} · oldest first`;
-      subPre = `<button class="chip chip-btn chip-star theme-star ${S.onlyStar ? 'on' : ''}" data-action="only-star" aria-pressed="${!!S.onlyStar}" title="${S.onlyStar ? 'Only your important ones — click to show all' : 'Show only your important ones with these tags'}">★ Important</button>`;
     }
 
     // big views (Untagged, a theme across all sessions…): build the first PAGE cards, more while scrolling.
@@ -1603,7 +1602,9 @@
         const hasSum = sessHasSummary(curSess);
         subPre = `${sumSwitchHtml('grid')}<span class="sep">|</span>` + subPre;
       }
-      const smallPics = S.view === 'session' && curSess && !isVideoOnly && picLayout() === 'small';
+      const isResult = S.view !== 'session'; // a tag, Important, Questions, Untagged, words in notes
+      if (isResult && total) subPre = resSwitchHtml() + '<span class="sep">|</span>' + subPre;
+      const smallPics = (isResult || (curSess && !isVideoOnly)) && picLayout() === 'small';
       body = shown
         .map((g) => `<section>${g.head ? `<div class="group-head"><b>${esc(g.head.title)}</b><span>${esc(g.head.meta)}</span>${g.head.sid !== undefined ? `<button class="gh-jump" data-action="gh-open-session" data-id="${g.head.sid}" title="Open folder ${esc(g.head.title)}" aria-label="Open folder ${esc(g.head.title)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5l5 3.5-5 3.5z"/></svg></button>` : ''}</div>` : ''}<div class="grid${smallPics ? ' grid-small' : ''}">${g.files.map(card).join('')}</div></section>`)
         .join('');
@@ -4821,15 +4822,24 @@
     return files;
   }
   function jumpItems() {
-    const star = !!(S.jump && S.jump.star);
-    const q = (S.jump ? S.jump.q : '').trim();
+    // "imp psp smt": imp (or important) in front of or between tags looks only in your important ones
+    const typed = S.jump ? S.jump.q : '';
+    const words = typed.trim().split(/[\s+]+/).filter(Boolean);
+    const isImp = (w) => /^(imp|important|★)$/i.test(w);
+    const star = words.some(isImp) && (words.length > 1 || /\s$/.test(typed)) && !visCats().some((c) => isImp(c.name));
+    if (S.jump) S.jump.star = star;
+    const q = star ? words.filter((w) => !isImp(w)).join(' ') : typed.trim();
     const lq = q.toLowerCase();
+    // "imp psp sm": psp is complete, sm is still being typed
+    const before = star && q.includes(' ') ? themeIdsFor(q.slice(0, q.lastIndexOf(' '))) || [] : [];
+    const part = star ? lq.split(' ').pop() : lq;
     const out = [];
+    if (star && !q) out.push({ g: 'Search', ic: '★', label: 'Important', hint: countLabel(jumpFiles([])), q: true, run: () => openView('star') });
     if (q) {
       const ids = themeIdsFor(q);
       if (ids) {
         const names = ids.map((id) => (visCats().find((c) => c.id === id) || { name: '?' }).name);
-        out.push({ g: 'Search', ic: '▦', label: (S.jump.star ? '★ Important with ' : 'Pictures with ') + names.join(' + '), hint: S.jump.star ? countLabel(jumpFiles(ids)) : 'themes', q: true, run: S.jump.star ? () => openView('theme', { tids: ids, onlyStar: true }) : () => onSearch(q) });
+        out.push({ g: 'Search', ic: star ? '★' : '▦', label: (star ? 'Important with ' : 'Pictures with ') + names.join(' + '), hint: S.jump.star ? countLabel(jumpFiles(ids)) : 'themes', q: true, run: S.jump.star ? () => openView('theme', { tids: ids, onlyStar: true }) : () => onSearch(q) });
       }
     }
     const f = S.jump.f || 'All';
@@ -4837,7 +4847,9 @@
       // every theme, in the same order as the left column (A→Z in the chips layout), each with its own number
       catsInView('').forEach((x) => {
         const c = x.c;
-        if (!lq || String(x.n) === lq || c.name.toLowerCase().includes(lq)) out.push({ g: 'Themes', tid: c.id, ic: String(x.n), dot: tagCol(c), label: c.name, hint: S.jump.star ? '★ ' + jumpFiles([c.id]).length : 'show its pictures', run: () => openView('theme', { tids: [c.id], onlyStar: star }) });
+        if (star && before.includes(c.id)) return;
+        const with_ = before.concat([c.id]);
+        if (!part || String(x.n) === part || c.name.toLowerCase().includes(lq) || (star && c.name.toLowerCase().includes(part))) out.push({ g: 'Themes', tid: c.id, ic: String(x.n), dot: tagCol(c), label: c.name, hint: star ? '★ ' + jumpFiles(with_).length : 'show its pictures', run: () => openView('theme', { tids: with_, onlyStar: star }) });
       });
     }
     const sess = [];
@@ -4873,7 +4885,7 @@
       }
     }
     const views = [
-      { ic: '★', label: 'Important', words: 'important star', hint: String(starCount()), run: () => openView('star') },
+      { ic: '★', label: 'Important (imp)', words: 'star', hint: String(starCount()), run: () => openView('star') },
       { ic: '?', label: 'Questions', words: 'questions question', hint: String(askCount()), run: () => openView('ask') },
       { ic: '◌', label: 'Untagged', words: 'untagged', hint: String(untaggedCount()), run: () => openView('untagged') },
       { ic: '✎', label: 'All notes', words: 'notes', hint: plural(noteCount(), 'note'), run: () => { if (S.view && S.view !== 'allnotes') S.back = { view: S.view, sid: S.sid, tids: (S.tids || []).slice() }; openView('allnotes'); } },
@@ -4940,8 +4952,7 @@
 
   const JUMP_PILLS = ['All', 'Themes', 'Sessions', 'Takeaways', 'Notes', 'Views'];
   function jumpPillsHtml() {
-    return JUMP_PILLS.map((p) => `<button class="jp-pill ${p === (S.jump.f || 'All') ? 'on' : ''}" data-action="jump-pill" data-p="${p}" tabindex="-1">${p}</button>`).join('') +
-      `<button class="jp-pill jp-star ${S.jump.star ? 'on' : ''}" data-action="jump-star" aria-pressed="${!!S.jump.star}" tabindex="-1" title="Search tags only in your important ones">★ Important</button>`;
+    return JUMP_PILLS.map((p) => `<button class="jp-pill ${p === (S.jump.f || 'All') ? 'on' : ''}" data-action="jump-pill" data-p="${p}" tabindex="-1">${p}</button>`).join('');
   }
 
   function jumpListHtml() {
@@ -5354,7 +5365,7 @@
   function openJump() {
     if (S.mode !== 'app' || S.viewer) return;
     S.toolsOpen = false;
-    S.jump = { q: '', sel: 0, items: [], f: 'All', picked: [], before: null, star: S.view === 'star' || (S.view === 'theme' && S.onlyStar) }; // opened from your important ones: search stays in them
+    S.jump = { q: '', sel: 0, items: [], f: 'All', picked: [], before: null, star: false };
     render();
     const el = document.getElementById('jumpInput');
     if (el) el.focus();
@@ -5369,12 +5380,6 @@
     else j.picked.splice(i, 1);
     showJumpPicks();
   }
-  // ★ in the search box: the tags you pick or type count only inside your important ones
-  function toggleJumpStar() {
-    keepJumpBefore();
-    S.jump.star = !S.jump.star;
-    showJumpPicks();
-  }
   function keepJumpBefore() {
     if (!S.jump.before) S.jump.before = { view: S.view, sid: S.sid, tids: (S.tids || []).slice(), sessTids: (S.sessTids || []).slice(), onlyStar: S.onlyStar, onlyAsk: S.onlyAsk, searchBack: S.searchBack };
   }
@@ -5387,7 +5392,6 @@
     lockNotes();
     S.sessNote = null;
     if (j.picked.length) openView('theme', { tids: j.picked.slice(), onlyStar: j.star });
-    else if (j.star) openView('star');
     else {
       openView(j.before.view, { sid: j.before.sid, tids: j.before.tids });
       Object.assign(S, { sessTids: j.before.sessTids, onlyStar: j.before.onlyStar, onlyAsk: j.before.onlyAsk, searchBack: j.before.searchBack });
@@ -5401,7 +5405,7 @@
   function jumpFootHtml() {
     const j = S.jump || {};
     const picked = j.picked || [];
-    if (!picked.length) return `${j.star ? '<b class="jp-picked">★ only important</b> · ' : ''}↑ ↓ move · ↵ open · ⇧click several themes · ${j.star ? '' : 'Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ notes · '}Esc close`;
+    if (!picked.length) return `↑ ↓ move · ↵ open · ⇧click several themes · Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ notes · Esc close`;
     const names = picked.map((id) => (visCats().find((c) => c.id === id) || { name: '?' }).name);
     return `<b class="jp-picked">${j.star ? '★ ' : ''}${esc(names.join(' + '))}</b> · ${countLabel(jumpFiles(picked))} · ⇧click to add or remove · ↵ done`;
   }
@@ -7267,6 +7271,11 @@
       case 'toggle-tools':
         S.toolsOpen = !S.toolsOpen;
         return render();
+      case 'res-size':
+        try {
+          localStorage.setItem('picLayout', el.dataset.size);
+        } catch (err) { /* ignore */ }
+        return render();
       case 'only-star':
         S.onlyStar = !S.onlyStar;
         return render();
@@ -8367,8 +8376,6 @@
         return openJump();
       case 'jump-close':
         return closeJump();
-      case 'jump-star':
-        return toggleJumpStar();
       case 'jump-pill': {
         S.jump.f = el.dataset.p;
         S.jump.sel = 0;
@@ -9114,6 +9121,12 @@
     const size = picLayout();
     const b = (on, tab, extra, label, title) => `<button class="seg-b wide ${on ? 'on' : ''}" data-action="sess-tab" data-tab="${tab}"${extra} title="${title}">${label}</button>`;
     return `<span class="seg sum-switch" role="group" aria-label="Folder view">${b(active === 'grid' && size === 'grid', 'grid', ' data-size="grid"', '▦ Grid', 'Picture grid')}${b(active === 'grid' && size === 'small', 'grid', ' data-size="small"', '⊞ Small', 'Small thumbnails, about half the size')}${b(active === 'summary', 'summary', '', '≡ Summary', 'Study Sheet summary')}</span>`;
+  }
+  // the same two sizes on result pages (a tag, Important, Questions …)
+  function resSwitchHtml() {
+    const size = picLayout();
+    const b = (v, label, title) => `<button class="seg-b wide ${size === v ? 'on' : ''}" data-action="res-size" data-size="${v}" aria-pressed="${size === v}" title="${title}">${label}</button>`;
+    return `<span class="seg sum-switch" role="group" aria-label="Picture size">${b('grid', '▦ Grid', 'Picture grid')}${b('small', '⊞ Small', 'Small thumbnails, about half the size')}</span>`;
   }
   // tile size in picture folders, remembered apart from the video folders' choice
   function picLayout() {

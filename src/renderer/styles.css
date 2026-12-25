@@ -2716,5 +2716,3 @@ button.brand-drv:hover { filter: brightness(1.15); }
 .src-it span { flex: 1; }
 .src-it em { font-style: normal; color: var(--sc); visibility: hidden; }
 .src-it.on em { visibility: visible; }
-.jp-star { margin-left: auto; white-space: nowrap; }
-.theme-star { flex: none; width: auto; margin-right: 10px; }
