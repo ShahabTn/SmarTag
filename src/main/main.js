@@ -435,7 +435,7 @@ function handle(name, fn) {
 }
 
 function needLib() {
-  if (!lib) throw new Error('Add a folder first (Settings → Folders).');
+  if (!lib) throw new Error('Add a folder first (Settings → Library).');
   return lib;
 }
 
@@ -938,7 +938,7 @@ handle('google:login', async () => {
 handle('google:sync', async ({ on }) => {
   if (on) {
     let g = googleClient();
-    if (!g) throw new Error('Connect Google Drive first (Settings → Accounts).');
+    if (!g) throw new Error('Connect Google Drive first (Settings → Library).');
     if (!g.canWrite()) {
       const me = await g.login((url) => shell.openExternal(url), { write: true });
       config.google.email = me.email || config.google.email || '';

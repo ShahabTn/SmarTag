@@ -157,7 +157,7 @@ class GDrive {
     const res = await this._send(this.tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form).toString() });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const e = new Error(j.error === 'invalid_grant' ? 'Google sign-in expired — please sign in again (Settings → Accounts).' : 'Google refused the sign-in (' + (j.error_description || j.error || res.status) + ').');
+      const e = new Error(j.error === 'invalid_grant' ? 'Google sign-in expired — please sign in again (Settings → Library).' : 'Google refused the sign-in (' + (j.error_description || j.error || res.status) + ').');
       e.code = j.error;
       throw e;
     }

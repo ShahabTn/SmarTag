@@ -362,7 +362,7 @@ class Library {
 
   // after a lost drive: find the files of your tags again (apply=false = only look)
   reconnect(apply) {
-    if (this.matchByName) throw new Error('Switch the library source back to kDrive first (Settings → Accounts).');
+    if (this.matchByName) throw new Error('Switch the library source back to kDrive first (Settings → Library).');
     return this.store.reconnect(this.allFiles(), apply);
   }
 

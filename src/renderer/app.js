@@ -1377,7 +1377,7 @@
       ? { key: 'mac', label: 'Mac', tip: 'Active source: the folders you picked on this Mac (files come from kDrive)' }
       : stObj.hasToken
       ? { key: 'kdrive', label: 'Kdrive', tip: 'Active source: kDrive' }
-      : { key: 'none', label: 'No drive', tip: 'Not connected — Settings → Accounts' };
+      : { key: 'none', label: 'No drive', tip: 'Not connected — Settings → Library' };
     return `
     <aside class="side" style="width:${sideWidth()}px">
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
@@ -1387,7 +1387,7 @@
       </div>
       ${themesFolded() ? '' : `<div class="side-fixed"><div class="sec">${themes ? `<div class="side-themes tb-${themeLayout()}" style="--rows:${Math.ceil(visCats().length / 2)}">${themes}</div>` : '<div class="hint" style="padding:0 8px">No themes yet — add one</div>'}</div></div>`}
       <div class="side-foot${sideFootHidden && footAutoOn() && !S.toolsOpen ? ' autohide' : ''}">
-        <div class="foot-msg ${footAlert() ? 'on' : ''}" id="footMsg" data-action="set-stab" data-tab="accounts" title="Open Settings → Accounts">${footAlert() ? esc(footAlert()) : ''}</div>
+        <div class="foot-msg ${footAlert() ? 'on' : ''}" id="footMsg" data-action="set-stab" data-tab="accounts" title="Open Settings → Library">${footAlert() ? esc(footAlert()) : ''}</div>
         <div class="foot-row one">
           <button class="fbtn notes-fbtn ${S.view === 'allnotes' ? 'on' : ''}" data-action="open-notes" title="All your notes${noteCount() ? ` (${noteCount()})` : ''}" aria-label="All notes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button>
           <button class="fbtn tools-btn ${S.view === 'manage' ? 'on' : ''}" data-action="toggle-manage" aria-pressed="${S.view === 'manage'}" title="${S.view === 'manage' ? 'Back from New / Edit tags' : 'New / Edit tags'}" aria-label="New and edit tags"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l9 9a2 2 0 0 1 0 2.8l-5.2 5.2a2 2 0 0 1-2.8 0L3 12z"/><circle cx="7.5" cy="8.5" r="1"/></svg></button>
@@ -2041,7 +2041,7 @@
       'آبی، سبز یا طلایی: آماده است و رنگ همان منبع را دارد.',
       'قرمز: در حال خواندن یا ذخیره کردن. کمی صبر کنید.',
       'اگر خودِ نشان هم قرمز شود، یعنی کاری ناموفق بوده.',
-      'اگر پایین ستون چپ نوشته شد «Saved on this Mac only»، برچسب‌ها فقط روی همین مک ذخیره شده‌اند. در Settings ← Accounts ذخیره در گوگل را روشن کنید.',
+      'اگر پایین ستون چپ نوشته شد «Saved on this Mac only»، برچسب‌ها فقط روی همین مک ذخیره شده‌اند. در Settings ← Library ذخیره در گوگل را روشن کنید.',
     ]],
     ['ستون چپ', [
       'پوشه‌ها در کیف‌ها و خط‌های شما هستند. روی نام کیف یا خط کلیک کنید تا باز یا بسته شود.',
@@ -2877,11 +2877,10 @@
     const a = S.auto || { dir: '', last: 0, error: '' };
     return `
     <div class="panel">
-      <div class="p-title">Automatic copy outside kDrive</div>
-      <div class="hint">If kDrive is ever lost, your tags and notes are still safe. SmarTag saves one small file after every change into a folder you choose (iCloud Drive, an external disk, …) and keeps the last 30 days.</div>
+      <div class="p-head"><span class="p-title">Copy outside kDrive</span>${tip(`If kDrive is ever lost, your tags and notes are still safe. SmarTag saves one small file after every change into a folder you choose (iCloud Drive, an external disk, …) and keeps the last 30 days.`)}<span class="spacer"></span>${a.dir ? (a.error ? '' : '<span class="chip good">on</span>') : '<span class="chip none">not set up</span>'}</div>
       ${a.dir ? `<div class="kv"><span>Folder</span><span>${esc(a.dir)}</span><span>Last copy</span><span>${a.last ? esc(new Date(a.last).toLocaleString()) : 'after your next change'}</span></div>${a.error ? `<div class="err">${esc(a.error)}</div>` : ''}
       <div class="row"><button class="btn small" data-action="auto-choose">Change folder…</button><button class="btn small" data-action="auto-off">Turn off</button></div>`
-        : `<div class="row"><button class="btn primary" data-action="auto-choose">Choose a folder…</button><span class="hint">Not set up yet</span></div>`}
+        : `<div class="row"><button class="btn small primary" data-action="auto-choose">Choose a folder…</button></div>`}
     </div>`;
   }
 
@@ -2908,9 +2907,8 @@
     }
     return `
     <div class="panel">
-      <div class="p-title">Reconnect tags after a lost or new drive</div>
-      <div class="hint">If you moved to a new kDrive or restored your pictures somewhere else, the files have new internal numbers. SmarTag finds each tagged file again by its folder and name (or by name and size) and moves its themes and notes to it. Nothing is applied until you press the button.</div>
-      <div class="row"><button class="btn" data-action="reco-check" ${S.recoBusy ? 'disabled' : ''}>${S.recoBusy ? 'Checking…' : 'Check my tags'}</button></div>
+      <div class="p-head"><span class="p-title">Reconnect tags after a lost or new drive</span>${tip(`If you moved to a new kDrive or restored your pictures somewhere else, the files have new internal numbers. SmarTag finds each tagged file again by its folder and name (or by name and size) and moves its themes and notes to it. Nothing is applied until you press the button.`)}</div>
+      <div class="row"><button class="btn small" data-action="reco-check" ${S.recoBusy ? 'disabled' : ''}>${S.recoBusy ? 'Checking…' : 'Check my tags'}</button></div>
       ${res}
     </div>`;
   }
@@ -2926,6 +2924,9 @@
     return `<div class="tc-words-box"><div class="hint">Words that suggest “${esc(c.name)}” when found in a picture:</div>${wordsBody(c)}</div>`;
   }
   function renderBrain() {
+    const own = cats().reduce((n, c) => n + (c.words || []).length, 0);
+    const head = `<div class="p-head"><span class="p-title">Brain · the words SmarTag knows</span>${tip(`SmarTag suggests a theme <b>only</b> when it finds one of that theme's words in a picture. Every theme already knows its own name and, for abbreviations, its Persian letter spelling (grey). Add every spelling you see, in Persian or English, several at once, separated by commas (for example for PSP: <span dir="rtl">پی اس پی، پی‌اس‌پی، بی‌پی‌اس</span>). Spaces, half-spaces and look-alike letters (پ/ب, ی/ي) are treated the same. New words work at once, also for pictures already read.`)}<span class="spacer"></span><span class="hint">${plural(cats().length, 'theme')} · ${plural(own, 'own word')}</span><button class="btn small" data-action="brain-fold" aria-expanded="${!!S.brainOpen}">${S.brainOpen ? 'Close' : 'Open'}</button></div>`;
+    if (!S.brainOpen) return `<div class="panel">${head}</div>`;
     if (!S.spell) {
       S.spell = {};
       api.ocrSpellings().then((r) => {
@@ -2943,9 +2944,8 @@
         return `<div class="brain-row"><div class="br-h"><span class="dot" style="background:${esc(c.color)}"></span><b>${esc(c.name)}</b><span class="spacer"></span><span class="hint">${(c.words || []).length}</span></div>${wordsBody(c, auto, true)}</div>`;
       })
       .join('');
-    return `<div class="panel"><div class="p-title">Brain — the words SmarTag knows</div>
-      <div class="hint">SmarTag suggests a theme <b>only</b> when it finds one of that theme's words in a picture. Every theme already knows its own name and, for abbreviations, its Persian letter spelling (grey). Add every spelling you see, in Persian or English — several at once, separated by commas (for example for PSP: <span dir="rtl">پی اس پی، پی‌اس‌پی، بی‌پی‌اس</span>). Spaces, half-spaces and look-alike letters (پ/ب, ی/ي) are treated the same, so you rarely need more than one version. Your tags stay English. New words work at once, also for pictures already read.</div></div>
-      <div class="brain-grid">${rows || '<div class="hint">No themes yet.</div>'}</div>`;
+    return `<div class="panel">${head}
+      <div class="brain-grid">${rows || '<div class="hint">No themes yet.</div>'}</div></div>`;
   }
   // Your themes: the right side (new theme, colours) can be folded away; the list then has five columns
   function mgSideHidden() {
@@ -3088,8 +3088,7 @@
   function renderGsyncRow() {
     const g = S.google || {};
     if (!g.connected) return `<div class="row"><label class="toggle" style="font-size:13px;opacity:.6"><input type="checkbox" disabled> Also save to Google Drive</label><span class="hint">Sign in to Google first.</span></div>`;
-    return `<label class="toggle" style="font-size:14px"><input type="checkbox" data-action="gsync-toggle" ${g.syncOn ? 'checked' : ''} ${S.gsyncBusy ? 'disabled' : ''}> Also save themes &amp; notes to Google Drive</label>
-    <div class="hint" style="margin-top:-8px">File: My Drive / SmarTag / _SmarTag-themes.json</div>
+    return `<label class="toggle" style="font-size:14px"><input type="checkbox" data-action="gsync-toggle" ${g.syncOn ? 'checked' : ''} ${S.gsyncBusy ? 'disabled' : ''}> Also save themes &amp; notes to Google Drive ${tip('File: My Drive / SmarTag / _SmarTag-themes.json')}</label>
     ${g.syncOn ? `<div class="row"><button class="btn small" data-action="gsync-now">Save to Google Drive now</button></div>` : ''}
     ${g.syncOn ? '' : `<div class="hint">Switching on asks Google once for one more permission: “files created by SmarTag”. Google only lets that permission touch SmarTag's own file — your pictures and videos stay read-only.</div>`}`;
   }
@@ -3343,27 +3342,27 @@
     </div>`;
   }
 
-  // Settings → Folders, on top: which drive the library is shown from
+  // Settings → Library, on top: which drive the library is shown from
   // the menu under the label at the top left: Mac, kDrive or Google Drive
   function renderSrcMenu() {
     const st = S.status || {};
     const gOk = S.google && S.google.connected;
     const now = st.source || 'kdrive';
     const item = (v, name, off) => `<button class="src-it sc-${v} ${now === v && !(off && v !== 'google') ? 'on' : ''}" role="menuitemradio" aria-checked="${now === v}" data-action="src-pick" data-source="${v}" ${off && now !== v ? 'disabled' : ''} title="${off}"><i></i><span>${name}</span><em aria-hidden="true">✓</em></button>`;
-    const noK = st.hasToken ? '' : 'Connect kDrive first (Settings → Accounts)';
+    const noK = st.hasToken ? '' : 'Connect kDrive first (Settings → Library)';
     return `<div class="pop-back" data-action="src-close"></div>
-      <div class="src-menu" role="menu" aria-label="Show my library from" style="top:${S.srcMenu.top}px;left:${S.srcMenu.left}px">${item('mac', 'Mac', noK)}${item('kdrive', 'kDrive', noK)}${item('google', 'Google Drive', gOk ? '' : 'Sign in to Google first (Settings → Accounts)')}</div>`;
+      <div class="src-menu" role="menu" aria-label="Show my library from" style="top:${S.srcMenu.top}px;left:${S.srcMenu.left}px">${item('mac', 'Mac', noK)}${item('kdrive', 'kDrive', noK)}${item('google', 'Google Drive', gOk ? '' : 'Sign in to Google first (Settings → Library)')}</div>`;
   }
   function sourceSwitch() {
     const st = S.status || {};
     const now = st.source || 'kdrive';
     const gOk = S.google && S.google.connected;
-    const noK = st.hasToken ? '' : 'Connect kDrive first (Accounts tab)';
+    const noK = st.hasToken ? '' : 'Connect kDrive first (below)';
     const btn = (v, label, tip, off) => `<button class="seg-b wide sc-${v} ${now === v ? 'on' : ''}" data-action="set-source" data-source="${v}" aria-pressed="${now === v}" title="${off || tip}" ${off && now !== v ? 'disabled' : ''}>${label}</button>`;
     return `<div class="opt-row src-switch">
-        <div class="opt-info"><b>Show my library from</b><span>Your tags and notes stay the same, whichever you choose.</span></div>
+        <div class="opt-info"><b>Show my library from</b>${tip('Your tags and notes stay the same, whichever you choose.')}</div>
         <div class="seg big" role="group" aria-label="Show my library from">
-          ${btn('mac', 'Mac', 'Only the folders you picked on this Mac', noK)}${btn('kdrive', 'kDrive', 'All your kDrive folders', noK)}${btn('google', 'Google Drive', 'Your Google Drive folders', gOk ? '' : 'Sign in to Google first (Accounts tab)')}
+          ${btn('mac', 'Mac', 'Only the folders you picked on this Mac', noK)}${btn('kdrive', 'kDrive', 'All your kDrive folders', noK)}${btn('google', 'Google Drive', 'Your Google Drive folders', gOk ? '' : 'Sign in to Google first (below)')}
         </div>
       </div>`;
   }
@@ -3499,41 +3498,44 @@
 
   // settings sections: [key, label, icon, icon colour, one line about it]
   const STABS = [
-    ['library', 'Folders', '▤', '#e8b94a', 'Where your pictures and videos are read from.'],
-    ['accounts', 'Accounts', '◉', '#5b8def', 'kDrive and Google Drive sign-in.'],
+    ['library', 'Library', '▤', '#e8b94a', 'Where your pictures and videos are read from.'],
     ['tags', 'Bags', '◫', '#6fcf8e', 'Group your session folders into bags.'],
     ['look', 'Look', '◐', '#a78bfa', 'How SmarTag looks on this Mac.'],
-    ['backup', 'Backup & export', '⛨', '#4fb3a9', 'Your tags and notes: kept safe, taken out, brought back in.'],
-    ['brain', 'Brain', '✦', '#e06c9f', 'Words SmarTag learns to suggest tags from text.'],
-    ['advanced', 'This Mac', '⚙', '#8b8f98', 'Previews kept on this Mac and library facts.'],
+    ['backup', 'Backup & more', '⛨', '#4fb3a9', 'Your tags and notes kept safe, the words SmarTag knows, this Mac.'],
   ];
+  // the small i: the explanation shows when the mouse (or the keyboard) is on it
+  const tip = (html) => `<span class="i-tip" tabindex="0" aria-label="What is this?">i<span class="i-pop" role="tooltip">${html}</span></span>`;
   function settingsTab() {
     let t = null;
     try {
       t = localStorage.getItem('settingsTab');
     } catch (e) {}
     if (t === 'look-old') t = 'look';
-    if (t === 'export') t = 'backup'; // the two tabs are one now
+    if (t === 'accounts') t = 'library'; // folders and accounts are one tab now
+    if (t === 'export' || t === 'brain' || t === 'advanced') t = 'backup';
     return STABS.some((x) => x[0] === t) ? t : 'library';
   }
 
-  function renderKdriveCard(st) {
+  function renderKdriveCard(st, folders) {
+    const rows = folders || '';
     if (!st.hasToken)
       return `
     <div class="panel acct">
-      <div class="p-head"><span class="p-title">kDrive</span><span class="chip none">not connected</span></div>
-      <div class="hint">You can use SmarTag without it. Connect it when you want your kDrive folders here.</div>
-      <div class="row"><button class="btn primary" data-action="connect-kdrive">Connect kDrive</button></div>
+      <div class="p-head"><span class="p-title">kDrive</span>${tip('You can use SmarTag without it. Connect it when you want your kDrive folders here.')}<span class="spacer"></span><span class="chip none">not connected</span></div>
+      ${rows}
+      <div class="row"><button class="btn small primary" data-action="connect-kdrive">Connect kDrive</button></div>
     </div>`;
+    const drv = `Drive: <b>${esc(st.driveName || '')} #${esc(st.driveId)}</b><br>Reads your files, writes only <b>_SmarTag-themes.json</b>.<br>${st.secureToken ? 'Sign-in: token encrypted in macOS Keychain.' : 'Sign-in: token not encrypted on this system.'}`;
     return `
     <div class="panel acct">
-      <div class="p-head"><span class="p-title">kDrive</span><span class="chip good">connected</span></div>
-      <div class="kv">
-        <span>Drive</span><span>${esc(st.driveName || '')} #${esc(st.driveId)}</span>
-        <span>Access</span><span>Reads your files · writes only <b>_SmarTag-themes.json</b></span>
-        <span>Sign-in</span><span>${st.secureToken ? 'Token encrypted in macOS Keychain' : 'Token not encrypted on this system'}</span>
-        <span>Themes &amp; notes</span><span>${esc(syncText()) || '—'}</span>
+      <div class="p-head"><span class="p-title">kDrive</span>${tip(drv)}<span class="spacer"></span><span class="chip good">connected</span></div>
+      ${rows || '<div class="empty-folders"><b>No folders yet</b><span class="hint">Add your pictures folder and your videos folder. Your tags and notes are already saved and come back with them.</span></div>'}
+      <div class="row">
+        <button class="btn small ${rows ? '' : 'primary'}" data-action="add-folder">+ Folder in kDrive</button>
+        <button class="btn small" data-action="add-from-mac">+ Folder on my Mac</button>
+        ${tip('Each folder inside these becomes one session in the left column.<br><b>On my Mac:</b> pick a folder synced by the kDrive app. SmarTag uses the same folder in kDrive, so your tags stay exactly as they are.')}
       </div>
+      <div class="set-line"><b>Tags and notes</b><span class="spacer"></span><span class="hint">${esc(syncText()) || '—'}</span></div>
       <div class="row">
         <button class="btn small" data-action="sync-now">Save to kDrive now</button>
         <span class="spacer"></span>
@@ -3542,31 +3544,28 @@
     </div>`;
   }
 
-  function renderGoogleCard() {
+  function renderGoogleCard(groots) {
     const G = S.google;
+    const info = 'SmarTag only <b>reads</b> your pictures and videos there. It never changes or deletes them.';
+    const rows = groots || '';
     let body;
     let chip = '<span class="chip none">not set up</span>';
     if (!G) body = '<div class="hint">Loading…</div>';
     else if (!G.hasClient) {
       body = `
-      <div class="hint">One-time setup: create a free Google “client ID” (about 5 minutes — the steps are in README.md, section <b>Google Drive</b>), then paste it here.</div>
+      <div class="set-line"><b>One-time setup</b>${tip('Create a free Google “client ID” (about 5 minutes, the steps are in README.md, section <b>Google Drive</b>), then paste it here.')}</div>
       <label class="field">Client ID<input id="gClientId" data-focus="gClientId" data-keep="gClientId" placeholder="…apps.googleusercontent.com" autocomplete="off"></label>
       <label class="field">Client secret<input id="gClientSecret" data-focus="gClientSecret" data-keep="gClientSecret" type="password" placeholder="GOCSPX-…" autocomplete="off"></label>
-      <div class="row"><button class="btn primary" data-action="g-save-client">Save</button></div>`;
+      <div class="row"><button class="btn small primary" data-action="g-save-client">Save</button></div>`;
     } else if (!G.connected) {
       chip = '<span class="chip warn">signed out</span>';
       body = `
-      <div class="row"><button class="btn primary" data-action="g-login">Sign in with Google</button></div>
-      <div class="hint">Opens your browser. SmarTag asks for <b>read-only</b> access (it can view your files, never change or delete them).</div>
-      <div class="row"><button class="btn small" data-action="g-forget">Change client ID</button></div>`;
+      <div class="row"><button class="btn small primary" data-action="g-login">Sign in with Google</button>${tip('Opens your browser. SmarTag asks for <b>read-only</b> access (it can view your files, never change or delete them).')}<span class="spacer"></span><button class="btn small" data-action="g-forget">Change client ID</button></div>`;
     } else {
       chip = '<span class="chip good">connected</span>';
       body = `
-      <div class="kv">
-        <span>Account</span><span>${esc(G.email || '…')}</span>
-        <span>Access</span><span>${G.canWrite ? 'Reads your files · writes only SmarTag’s own <b>_SmarTag-themes.json</b>' : 'Read only'}</span>
-        <span>Themes &amp; notes</span><span>${G.syncOn ? esc(gsyncText()) || '—' : 'not saved here (switch on below)'}</span>
-      </div>
+      <div class="row"><button class="btn small ${rows ? '' : 'primary'}" data-action="groot-add">+ Folder in Google Drive</button>${tip('Only adds a folder. To show it, choose Google Drive at the top of this page.')}</div>
+      <div class="set-line"><b>Tags and notes</b><span class="spacer"></span><span class="hint">${G.syncOn ? esc(gsyncText()) || '—' : 'not saved here'}</span></div>
       ${renderGsyncRow()}
       <div class="row">
         <span class="spacer"></span>
@@ -3576,7 +3575,8 @@
     }
     return `
     <div class="panel acct">
-      <div class="p-head"><span class="p-title">Google Drive</span>${chip}</div>
+      <div class="p-head"><span class="p-title">Google Drive</span>${tip(G && G.connected ? `Account: <b>${esc(G.email || '…')}</b><br>${G.canWrite ? 'Reads your files, writes only SmarTag’s own <b>_SmarTag-themes.json</b>.' : 'Read only.'}` : info)}<span class="spacer"></span>${chip}</div>
+      ${rows}
       ${body}
     </div>`;
   }
@@ -3597,14 +3597,64 @@
         ${S.ocrTestOut ? `<pre class="ocr-out" dir="auto">${esc(S.ocrTestOut)}</pre>` : ''}
       </div>`;
   }
+  // Settings → Look, right side: a small SmarTag built from the app's own pieces, so it shows exactly what you choose
+  function lookPreview() {
+    const names = visCats();
+    const t = (i) => names[i % Math.max(1, names.length)] || { id: -1 - i, name: ['SMT', 'PSP', 'FVG', 'TOB', 'C2C'][i % 5], color: PALETTE[i % PALETTE.length] };
+    const pics = [];
+    for (const x of S.snap.sessions) {
+      for (const f of S.snap.files[x.id] || []) if (!isVid(f) && pics.length < 4) pics.push(f);
+      if (pics.length >= 4) break;
+    }
+    const src = (f) => (f ? `kimg://grid/${f.id}?v=${encodeURIComponent(f.modified || 0)}` : '');
+    const chip = (c) => `<span class="chip" style="${chipStyle(c)}">${esc(c.name)}</span>`;
+    const pic = (i) => `<div class="card ${i === 0 ? 'sel' : ''}"><div class="thumb">${pics[i] ? `<img alt="" src="${src(pics[i])}">` : ''}${sideTabStyle() === 'off' && i === 0 ? '<span class="check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#131416" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span>' : ''}</div><div class="fname">${esc(pics[i] ? pics[i].name : '030' + (i + 5) + '.png')}</div><div class="chips">${chip(t(i))}${chip(t(i + 1))}</div></div>`;
+    const tb = (c, n, on) => {
+      const col = tagCol(c);
+      return `<span class="tb" style="${on ? `background:${col};color:#131416;border:1px solid ${col}` : `color:${inkOf(col)};border:1px solid ${col}66`}"><span class="k">${n}</span>${esc(c.name)}</span>`;
+    };
+    const st = sideTabStyle();
+    const side = st === 'off' ? '' : `<div class="dtab ${st === 'float' ? 'float' : ''}"><div class="dt-body">
+        <div class="dt-pic">${pics[0] ? `<img alt="" src="${src(pics[0])}">` : ''}</div>
+        <div class="dt-h">On this picture</div><div class="dt-chips">${tb(t(0), 1, true)}${tb(t(1), 2, true)}</div>
+        <div class="dt-h lbl-tag">Add a tag</div><input class="tbfind" placeholder="Find a tag…" readonly>
+        <div class="dt-chips">${tb(t(2), 3)}${tb(t(3), 4)}</div>
+        <div class="dt-h lbl-take">Takeaway</div><input class="take-box" value="Wait for the close" readonly>
+        <div class="dt-h lbl-note">Notes</div><textarea class="note-box" readonly>Fake SMT</textarea>
+      </div></div>`;
+    const vid = (name, col) => `<div class="stile st-vid vb-${vidBoxStyle()}" style="--c:${col}"><span class="st-name">${name}</span><span class="st-meta"><span class="st-vi">${ICON_VID}</span> 28 videos</span></div>`;
+    const shc = sumHeadColors();
+    const bar = (mode, label) => {
+      const col = shc[mode];
+      const on = col && col !== 'none';
+      return `<div class="ss-paper-head is-${mode}${on ? ' has-fade' : ''}"${on ? ` style="--ss-hc:${col}"` : ''}><div class="ss-ph-l"><h2>Summary · ${label}</h2></div></div>`;
+    };
+    const cols = ['#5b9cf5', '#5fd17a', '#e8b94a', '#4fc6c9'];
+    return `<div class="look-r"><div class="panel look-p">
+        <div class="p-head"><span class="p-title">This is how it looks</span></div>
+        <div class="lp-stage ${st}" inert aria-hidden="true">
+          <div class="lp-side">
+            <div class="lp-brand"><span class="bn-smar">Smar</span><span class="bn-tag">Tag</span></div>
+            ${['01_260103', '02_260105', '03_260216', '04_260221'].map((n, i) => `<div class="lp-nav ${i === 1 ? 'on' : ''}"><span style="color:${cols[i]}">${ICON_PIC}</span>${n}</div>`).join('')}
+            ${sessNoteHoverOn() ? '<div class="lp-note"><b>02_260105</b>✎ Note of this folder</div>' : ''}
+            <div class="lp-foot ${footAutoOn() ? 'gone' : ''}"><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="lp-main">
+            <div class="grid">${[0, 1, 2, 3].map(pic).join('')}</div>
+            <div class="stiles">${vid('01-24', cols[1])}${vid('25-28', cols[0])}</div>
+            ${bar('read', 'Saved')}${bar('edit', 'Edit')}
+          </div>
+          ${side}
+        </div>
+      </div></div>`;
+  }
+
   function renderSettings() {
     const st = S.status || {};
     const c = S.cache;
     const mb = c ? (c.bytes / 1048576).toFixed(1) : '…';
     const roots = st.roots || [];
     const tab = settingsTab();
-    // which source the library is reading from right now (yellow frame)
-    const srcOn = st.source === 'google' ? { g: true } : st.source === 'mac' ? { mac: true } : { kd: !!st.hasToken };
     const folders = roots
       .map((r) => {
         const parts = String(r.path || r.id).split(' / ');
@@ -3616,35 +3666,11 @@
     const cur = STABS.find((x) => x[0] === tab) || STABS[0];
     let body = '';
     if (tab === 'library') {
-      const foldersBody = `
-        <div class="hint">Each folder inside these becomes one session in the left column. Add your pictures folder and your videos folder.</div>
-        ${folders || '<div class="empty-folders"><span class="src-ic">📂</span><b>No folders yet</b><span class="hint">Pick where your pictures and videos are — your themes, tags and notes are already saved and come back as soon as a folder is here.</span></div>'}
-        ${(st.groots || []).length ? `<div class="sub-title">Google Drive copy</div>${st.groots.map((r) => `<div class="folder-row"><span class="fr-icon">☁</span><span class="fr-text"><b>${esc(String(r.path).split(' / ').pop())}</b><span class="hint">${esc(String(r.path).split(' / ').slice(0, -1).join(' / '))}</span></span><button class="btn small" data-action="groot-remove" data-gid="${esc(r.gid)}">Remove</button></div>`).join('')}` : ''}
-        <div class="add-grid">
-          <button class="src-card ${srcOn.mac ? 'in-use' : ''}" data-action="add-from-mac" ${(S.status || {}).hasToken ? '' : 'disabled title="Connect kDrive first (Accounts tab)"'}>
-            <span class="src-ic">💻</span><b>On my Mac</b>
-            <span class="hint">${(S.status || {}).hasToken ? 'Pick a folder synced by the kDrive app. SmarTag uses the same folder in kDrive, so your tags stay exactly as they are.' : 'Needs kDrive: SmarTag looks up the same folder there. Connect it in the Accounts tab.'}</span>
-          </button>
-          <button class="src-card ${srcOn.kd ? 'in-use' : ''}" data-action="add-folder">
-            <span class="src-ic">🗂</span><b>In kDrive</b>
-            <span class="hint">${st.hasToken ? 'Browse your drive and tick the folders you want.' : 'Not connected. Click here to connect kDrive.'}</span>
-          </button>
-          <button class="src-card ${srcOn.g ? 'in-use' : ''}" data-action="groot-add" ${S.google && S.google.connected ? '' : 'disabled title="Sign in to Google first (Accounts tab)"'}>
-            <span class="src-ic">☁️</span><b>Add Google Drive folder</b>
-            <span class="hint">${S.google && S.google.connected ? 'Only adds a folder. To show it, choose Google Drive at the top of this page.' : 'Sign in to Google first, in the Accounts tab.'}</span>
-          </button>
-        </div>
-        <div class="panel-foot">
-          <button class="btn small" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>↻ Re-read all folders</button>
-          <span class="spacer"></span>
-        </div>`;
+      const groots = (st.groots || []).map((r) => `<div class="folder-row"><span class="fr-icon">☁</span><span class="fr-text"><b>${esc(String(r.path).split(' / ').pop())}</b><span class="hint">${esc(String(r.path).split(' / ').slice(0, -1).join(' / '))}</span></span><button class="btn small" data-action="groot-remove" data-gid="${esc(r.gid)}">Remove</button></div>`).join('');
       body = `
-      <div class="panel">${sourceSwitch()}</div>
-      <div class="panel">
-        <div class="p-head"><span class="p-title">Your folders</span><span class="chip none">${plural(roots.length, 'folder')}${(st.groots || []).length ? ` · ${(st.groots || []).length} in Google Drive` : ''}</span></div>
-        ${foldersBody}
-      </div>
-`;
+      <div class="panel src-panel">${sourceSwitch()}</div>
+      <div class="set-2">${renderKdriveCard(st, folders)}${renderGoogleCard(groots)}</div>
+      <div class="panel set-one"><b>Your library</b>${tip(`Shown from ${st.source === 'google' ? 'Google Drive' : st.source === 'mac' ? 'the folders you picked on this Mac' : 'kDrive'}.<br>Folders picked on the Mac are only used to find the same folder in kDrive. Pictures and videos are always read from kDrive, and your tags belong to the kDrive files, so they are the same either way.`)}<span class="hint">${plural(S.snap.sessions.length, 'session')} · ${byId.size} pictures and videos</span><span class="spacer"></span><button class="btn small" data-action="refresh-full" ${S.progress ? 'disabled' : ''}>↻ Re-read all folders</button></div>`;
     } else if (tab === 'tags') {
       body = renderCategoriesPanel();
     } else if (tab === 'look') {
@@ -3668,55 +3694,49 @@
         <button class="btn small" data-action="colour-set" data-key="${sumPickKey}" data-c="none" title="Turn off colour fade">off</button>
         <button class="btn small" data-action="colour-set" data-key="${sumPickKey}" data-c="" title="Reset to default colour">default</button>
       </div>`;
-      body = `
+      body = `<div class="look-2"><div class="look-l">
       <div class="panel">
-        <div class="p-title">Theme Skins</div>
+        <div class="p-title">Skin</div>
         <div class="skin-group-lbl">Dark</div>
         <div class="skin-grid">${darkSkins}</div>
         <div class="skin-group-lbl">Light</div>
         <div class="skin-grid">${lightSkins}</div>
       </div>
       <div class="panel opt-panel">
-        <div class="p-title">Behavior</div>
+        <div class="p-title">How it behaves</div>
         <div class="opt-row">
           <div class="opt-info">
-            <b>Side tab</b>
-            <span>Click a picture to open details; grey area opens large view.</span>
+            <b>Side tab</b>${tip(`Click a picture to open details; grey area opens large view.`)}
           </div>
           <div class="opt-seg" role="group" aria-label="Side tab">${[['docked', 'Docked'], ['float', 'Floating'], ['off', 'Off']].map(([v, l]) => `<button class="${sideTabStyle() === v ? 'on' : ''}" data-action="dtab-style" data-v="${v}" aria-pressed="${sideTabStyle() === v}">${l}</button>`).join('')}</div>
         </div>
         <div class="opt-row">
           <div class="opt-info">
-            <b>Video boxes</b>
-            <span>How the folder colour shows on the video boxes of the start page.</span>
+            <b>Video boxes</b>${tip(`How the folder colour shows on the video boxes of the start page.`)}
           </div>
           <div class="opt-seg" role="group" aria-label="Video boxes">${[['arc', 'Thin arc'], ['fade', 'Colour fade']].map(([v, l]) => `<button class="${vidBoxStyle() === v ? 'on' : ''}" data-action="vidbox-style" data-v="${v}" aria-pressed="${vidBoxStyle() === v}">${l}</button>`).join('')}</div>
         </div>
         <div class="opt-row">
           <div class="opt-info">
-            <b>Summary header fade</b>
-            <span>Left-to-right colour fade on the Summary top bar for Saved and Edit mode.</span>
+            <b>Summary header fade</b>${tip(`Left-to-right colour fade on the Summary top bar for Saved and Edit mode.`)}
           </div>
           <div class="sum-col-pair">${sumColBtn('read', 'Saved')}${sumColBtn('edit', 'Edit')}</div>
         </div>${sumPickBar}
         <div class="opt-row">
           <div class="opt-info">
-            <b>Takeaway &amp; tag boxes</b>
-            <span>Differentiate Takeaway from Add a tag in the picture panel.</span>
+            <b>Takeaway &amp; tag boxes</b>${tip(`Differentiate Takeaway from Add a tag in the picture panel.`)}
           </div>
           <div class="opt-seg" role="group" aria-label="Takeaway and tag box style">${[['fade', 'Colour fade'], ['dashed', 'Dashed tag'], ['off', 'Off']].map(([v, l]) => `<button class="${fieldStyle() === v ? 'on' : ''}" data-action="field-style" data-v="${v}" aria-pressed="${fieldStyle() === v}">${l}</button>`).join('')}</div>
         </div>
         <div class="opt-row">
           <div class="opt-info">
-            <b>Tag shortcut numbers</b>
-            <span>Style of the shortcut number shown inside tag chips.</span>
+            <b>Tag shortcut numbers</b>${tip(`Style of the shortcut number shown inside tag chips.`)}
           </div>
           <div class="opt-seg" role="group" aria-label="Tag shortcut number style">${[['cap', 'Split cap'], ['sup', 'Superscript']].map(([v, l]) => `<button class="${keyStyle() === v ? 'on' : ''}" data-action="key-style" data-v="${v}" aria-pressed="${keyStyle() === v}">${l}</button>`).join('')}</div>
         </div>
         <div class="opt-row">
           <div class="opt-info">
-            <b>Single tag colour</b>
-            <span>Show all tags in one colour. Off = each tag keeps its own colour.</span>
+            <b>Single tag colour</b>${tip(`Show all tags in one colour. Off = each tag keeps its own colour.`)}
           </div>
           <div class="sum-col-pair">
             ${singleTagOn() ? `<button class="col-sym sum-col-btn ${S.pickColour === 'tag:single' ? 'picking' : ''}" data-action="colour-open" data-key="tag:single" style="--c:${singleTagColor()}" title="Pick single tag colour" aria-label="Pick single tag colour"><i class="sum-col-dot" style="background:${singleTagColor()};border-color:${singleTagColor()}"></i><span>Colour</span></button>` : ''}
@@ -3733,8 +3753,7 @@
         </div>` : ''}
         <div class="opt-row">
           <div class="opt-info">
-            <b>Single panel colour</b>
-            <span>Use one colour for panel labels, boxes &amp; buttons (tags stay separate).</span>
+            <b>Single panel colour</b>${tip(`Use one colour for panel labels, boxes &amp; buttons (tags stay separate).`)}
           </div>
           <div class="sum-col-pair">
             ${singlePanelOn() ? `<button class="col-sym sum-col-btn ${S.pickColour === 'panel:single' ? 'picking' : ''}" data-action="colour-open" data-key="panel:single" style="--c:${singlePanelColor()}" title="Pick single panel colour" aria-label="Pick single panel colour"><i class="sum-col-dot" style="background:${singlePanelColor()};border-color:${singlePanelColor()}"></i><span>Colour</span></button>` : ''}
@@ -3751,8 +3770,7 @@
         </div>` : ''}
         <div class="opt-row">
           <div class="opt-info">
-            <b>Session note popup</b>
-            <span>Show a preview card when hovering a folder (left list or start-page box) with a note.</span>
+            <b>Session note popup</b>${tip(`Show a preview card when hovering a folder (left list or start-page box) with a note.`)}
           </div>
           <label class="opt-switch" aria-label="Show session note popup on hover">
             <input type="checkbox" data-action="toggle-snote-hover" ${sessNoteHoverOn() ? 'checked' : ''}>
@@ -3761,69 +3779,59 @@
         </div>
         <div class="opt-row">
           <div class="opt-info">
-            <b>Hide the bottom bar</b>
-            <span>The bar with the buttons at the bottom left fades after 5 seconds and returns when the mouse goes near it. Off = always visible.</span>
+            <b>Hide the bottom bar</b>${tip(`The bar with the buttons at the bottom left fades after 5 seconds and returns when the mouse goes near it. Off = always visible.`)}
           </div>
           <label class="opt-switch" aria-label="Hide the bottom bar after 5 seconds">
             <input type="checkbox" data-action="toggle-foot-auto" ${footAutoOn() ? 'checked' : ''}>
             <span class="opt-slider"></span>
           </label>
         </div>
-      </div>`;
-    } else if (tab === 'brain') {
-      body = renderBrain();
-    } else if (tab === 'accounts') {
-      body = `<div class="acct-grid">${renderKdriveCard(st)}${renderGoogleCard()}</div>`;
-    } else if (tab === 'backup') {
-      body = `
-      <div class="panel">
-        <div class="p-title">Your themes &amp; notes</div>
-        <div class="hint">Saved on this Mac and in kDrive as <b>_SmarTag-themes.json</b>${S.google && S.google.syncOn ? ' — and in Google Drive (My Drive / SmarTag)' : ''}. On a new Mac just connect and they come back. This Mac also keeps a backup every day and before every delete.</div>
-        <div class="kv">
-          <span>kDrive</span><span>${esc(syncText()) || '—'}</span>
-          <span>Google Drive</span><span>${S.google && S.google.syncOn ? esc(gsyncText()) || '—' : `off · <button class="link" data-action="set-stab" data-tab="accounts">switch on in Accounts</button>`}</span>
-        </div>
-        <div class="row">
-          <button class="btn primary" data-action="export-themes">Export JSON…</button>
-          <button class="btn" data-action="import-themes">Import JSON…</button>
-          <button class="btn" data-action="import-themes" data-from="backups">Restore from backup…</button>
-          <button class="btn" data-action="open-backups">Open backups folder</button>
-        </div>
-        <div class="hint"><b>Export</b> saves everything in one file: themes, tags and notes, with folder and file names. <b>Import</b> and <b>Restore</b> ask first: add to your tags, or replace everything. A copy of your current state is saved before either.</div>
       </div>
-      ${renderAutoPanel()}
-      <div class="panel">
-        <div class="p-title">Export a list to read or print</div>
-        <div class="hint">A list of every tagged picture and video: folder, file name, themes and notes. (For reading only. To bring tags back, use Import JSON.)</div>
-        <div class="row">
-          <button class="btn" data-action="export-report" data-format="pdf">PDF…</button>
-          <button class="btn" data-action="export-report" data-format="docx">Word…</button>
-          <button class="btn" data-action="export-report" data-format="csv">Excel / Numbers…</button>
-        </div>
-      </div>
-      ${renderReconnectPanel()}`;
+      </div>${lookPreview()}</div>`;
     } else {
       body = `
-      <div class="panel">
-        <div class="p-title">Previews on this Mac</div>
-        <label class="toggle" style="font-size:13px"><input type="checkbox" data-action="toggle-prefetch" ${c && c.prefetch === false ? '' : 'checked'}> Load previews of all sessions in the background</label>
-        <div class="row">
-          <span>Used: <b>${mb} MB</b></span>
-          <span class="hint">Limit</span>
-          <input class="inp" id="cacheLimit" data-focus="cacheLimit" style="width:100px;height:32px" value="${c ? c.limitMB : ''}"> <span class="hint">MB</span>
-          <button class="btn small" data-action="cache-limit">Save</button>
-          <button class="btn small" data-action="cache-clear">Clear</button>
+      <div class="set-2">
+        <div class="set-col">
+          <div class="panel">
+            <div class="p-head"><span class="p-title">Your tags and notes</span>${tip(`Saved on this Mac and in kDrive as <b>_SmarTag-themes.json</b>${S.google && S.google.syncOn ? ', and in Google Drive (My Drive / SmarTag)' : ''}. On a new Mac just connect and they come back. This Mac also keeps a backup every day and before every delete.<br><b>Export</b> saves everything in one file: themes, tags and notes, with folder and file names. <b>Import</b> and <b>Restore</b> ask first: add to your tags, or replace everything. A copy of your current state is saved before either.`)}</div>
+            <div class="set-line"><b>kDrive</b><span class="spacer"></span><span class="hint">${esc(syncText()) || '—'}</span></div>
+            <div class="set-line"><b>Google Drive</b><span class="spacer"></span><span class="hint">${S.google && S.google.syncOn ? esc(gsyncText()) || '—' : `off · <button class="link" data-action="set-stab" data-tab="library">switch on in Library</button>`}</span></div>
+            <div class="row">
+              <button class="btn small primary" data-action="export-themes">Export…</button>
+              <button class="btn small" data-action="import-themes">Import…</button>
+              <button class="btn small" data-action="import-themes" data-from="backups">Restore from backup…</button>
+              <button class="btn small" data-action="open-backups">Open backups folder</button>
+            </div>
+          </div>
+          ${renderAutoPanel()}
+        </div>
+        <div class="set-col">
+          <div class="panel">
+            <div class="p-head"><span class="p-title">List to read or print</span>${tip('Every tagged picture and video: folder, file name, themes and notes. For reading only. To bring tags back, use Import.')}</div>
+            <div class="row">
+              <button class="btn small" data-action="export-report" data-format="pdf">PDF…</button>
+              <button class="btn small" data-action="export-report" data-format="docx">Word…</button>
+              <button class="btn small" data-action="export-report" data-format="csv">Excel / Numbers…</button>
+            </div>
+          </div>
+          ${renderReconnectPanel()}
+          <div class="panel">
+            <div class="p-head"><span class="p-title">Previews on this Mac</span>${tip('Small copies of your pictures, so the app opens them at once. Clear only removes these copies, never your pictures.')}<span class="spacer"></span><span class="hint">${mb}${c ? ' of ' + c.limitMB : ''} MB</span></div>
+            <label class="toggle"><input type="checkbox" data-action="toggle-prefetch" ${c && c.prefetch === false ? '' : 'checked'}> Load previews of all sessions in the background</label>
+            <div class="row">
+              <span class="hint">Limit</span>
+              <input class="inp" id="cacheLimit" data-focus="cacheLimit" style="width:80px;height:28px" value="${c ? c.limitMB : ''}"> <span class="hint">MB</span>
+              <button class="btn small" data-action="cache-limit">Save</button>
+              <span class="spacer"></span>
+              <button class="btn small" data-action="cache-clear">Clear</button>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="panel">
-        <div class="p-title">Library</div>
-        <div class="kv">
-          <span>Sessions / items</span><span>${S.snap.sessions.length} / ${byId.size}</span>
-          <span>Library shown from</span><span>${st.source === 'google' ? 'Google Drive copy' : `kDrive${(st.roots || []).length ? ` — ${(st.roots || []).filter((r) => r.mac).length} of ${plural((st.roots || []).length, 'folder')} marked as picked on this Mac` : ''}`}</span>
-          <span></span><span class="hint">Folders picked on the Mac are only used to find the same folder in kDrive. Pictures and videos are always read from kDrive, and your tags belong to the kDrive files, so they are the same either way.</span>
-        </div>
-      </div>`;
+      ${renderBrain()}`;
     }
+    // Bags keeps its own page exactly as it is
+    if (tab !== 'tags') return `<div class="settings">${tabs}<div class="set-main set-new">${body}</div></div>`;
     return `<div class="settings">${tabs}<div class="set-main"><div class="set-head"><span class="st-ic big" style="background:${cur[3]}" aria-hidden="true">${cur[2]}</span><span><h2>${esc(cur[1])}</h2><span class="hint">${esc(cur[4])}</span></span></div>${body}</div></div>`;
   }
 
@@ -7308,8 +7316,12 @@
       case 'gsync-now':
         S.gsync = await api.googleSyncNow();
         return render();
+      case 'brain-fold':
+        S.brainOpen = !S.brainOpen;
+        return render();
       case 'set-stab':
         S.spell = null;
+        if (el.dataset.tab === 'brain') S.brainOpen = true;
         try {
           localStorage.setItem('settingsTab', el.dataset.tab);
         } catch (err) {}
@@ -9050,6 +9062,7 @@
         const sf = document.querySelector('aside.side .side-foot');
         if (!el.checked) { sideFootHidden = false; clearTimeout(sideFootTimer); if (sf) sf.classList.remove('autohide'); }
         else showSideFoot();
+        if (S.view === 'settings') render(); // the live picture shows it at once
         return;
       }
       case 'toggle-single-tag':
@@ -10047,7 +10060,7 @@
     else document.documentElement.style.removeProperty('--panel-uni');
   }
 
-  // nothing to show yet (no kDrive, no folder): the app opens anyway, in Settings → Folders
+  // nothing to show yet (no kDrive, no folder): the app opens anyway, in Settings → Library
   async function openEmpty(tab) {
     S.mode = 'app';
     S.snap = { sessions: [], files: {}, categories: [] };

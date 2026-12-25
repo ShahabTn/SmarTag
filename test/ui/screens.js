@@ -125,7 +125,7 @@ function fakeCharts() {
   await shot('06-settings-library');
 
   // accounts: kDrive + Google Drive
-  await page.click('.stab[data-tab=accounts]');
+  await page.click('.stab[data-tab=library]');
   await page.fill('#gClientId', '123-abc.apps.googleusercontent.com');
   await page.fill('#gClientSecret', 'GOCSPX-x');
   await page.click('[data-action=g-save-client]');
@@ -136,7 +136,7 @@ function fakeCharts() {
   await page.waitForTimeout(3500); // let the toast go
   await shot('07-accounts');
 
-  await page.click('.stab[data-tab=export]');
+  await page.click('.stab[data-tab=backup]');
   await shot('08-export-import');
 
   await page.click('.side .brand-logo');

@@ -141,7 +141,7 @@ Google only lets an app read your Drive with a "client ID" that you create yours
 
 ### Google Drive as library (if kDrive is not available)
 
-Settings → **Folders**: click **Add Google Drive folder**, then choose *Google Drive* at the top under **Show my library from**.
+Settings → **Library**: click **Add Google Drive folder**, then choose *Google Drive* at the top under **Show my library from**.
 You see the same sessions and tag the same way: themes and notes are matched by **folder + file name**.
 Changes are kept on this Mac and saved to kDrive the next time you switch back to kDrive.
 
