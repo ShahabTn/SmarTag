@@ -2716,3 +2716,6 @@ button.brand-drv:hover { filter: brightness(1.15); }
 .src-it span { flex: 1; }
 .src-it em { font-style: normal; color: var(--sc); visibility: hidden; }
 .src-it.on em { visibility: visible; }
+.keys-pop > .row:first-child { position: sticky; top: -18px; z-index: 2; margin: -18px -20px 0; padding: 14px 20px 10px; background: var(--c-1f2023); }
+/* the gap between the two boxes at the top left sits exactly on the line under the page title */
+.side .brand { margin-top: 7.5px; }
