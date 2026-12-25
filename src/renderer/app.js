@@ -1012,7 +1012,12 @@
     const byId = new Map(S.snap.sessions.map((x) => [String(x.id), x]));
     // the folders of a bag or line are in order, 01, 02, 03 …, until you drag them into your own order
     const nameOf = (id) => String((byId.get(String(id)) || { name: '' }).name);
-    G.walkTree(r.tree, (n) => !n.manual && n.sessions.sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: 'base' })));
+    // picture folders first, then the folders with only videos
+    const isVidFolder = (id) => {
+      const x = byId.get(String(id));
+      return x && x.count > 0 && x.videos === x.count ? 1 : 0;
+    };
+    G.walkTree(r.tree, (n) => !n.manual && n.sessions.sort((a, b) => isVidFolder(a) - isVidFolder(b) || nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: 'base' })));
     return { tree: r.tree, loose: r.loose.map((id) => byId.get(String(id))).filter(Boolean), byId };
   }
   function bagSessions(node) {
@@ -2866,7 +2871,7 @@
       `<div class="bg-it" draggable="true" data-sid="${x.id}" data-from="${esc(String(from))}" title="${esc(x.name)} · ${plural(x.count, 'file')}">
         ${symbolBtn('f:' + x.id, sessColor(x), x.videos === x.count && x.count ? ICON_VID : ICON_PIC, 'folder')}<span class="tr-name">${esc(x.name)}</span>
       </div>${swatches('f:' + x.id, picked.f[x.id], 0)}`;
-    const sortBtn = (n) => (n.manual && n.sessions.length > 1 ? `<button class="bx-addline" data-action="bag-sort" data-id="${esc(n.id)}" title="You have your own order here. Click to sort it 01, 02, 03 … again">↓ 1-9</button>` : '');
+    const sortBtn = (n) => (n.manual && n.sessions.length > 1 ? `<button class="bx-addline" data-action="bag-sort" data-id="${esc(n.id)}" title="You have your own order here. Click to sort it again: pictures first, then videos, each 01, 02, 03 …">↓ 1-9</button>` : '');
     const chipsOf = (n) => `<div class="bx-fs"${n.manual ? ' data-manual="1"' : ''}>${n.sessions.map((id) => v.byId.get(String(id))).filter(Boolean).map((x) => chip(x, n.id)).join('')}</div>`;
     const nameInput = (n, ph) => `<input class="bagname" draggable="false" data-id="${esc(n.id)}" value="${esc(n.name)}" placeholder="${ph}" title="Click to rename" aria-label="${n.line ? 'Line' : 'Bag'} name">`;
     const delBtn = (n) => `<button class="ibtn" data-action="bag-del" data-id="${esc(n.id)}" title="${n.line ? 'Remove this line — its folders stay in the bag' : 'Remove this bag — its folders go back to the top'}" aria-label="Remove ${n.line ? 'line' : 'bag'}">🗑</button>`;
