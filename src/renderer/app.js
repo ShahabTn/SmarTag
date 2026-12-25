@@ -1131,6 +1131,20 @@
     G.walkTree(r.tree, (n) => !n.manual && n.sessions.sort((a, b) => isVidFolder(a) - isVidFolder(b) || nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: 'base' })));
     return { tree: r.tree, loose: r.loose.map((id) => byId.get(String(id))).filter(Boolean), byId };
   }
+  // where each session belongs, in the words of the left column: "Level-02-B · 1-10" (bag, then line)
+  function sessPlaces() {
+    const v = bagsView();
+    const out = new Map();
+    const walk = (nodes, above) => nodes.forEach((n) => {
+      const here = n.name ? above.concat(n.name) : above;
+      n.sessions.forEach((id) => out.set(String(id), here.join(' · ')));
+      walk(n.kids, here);
+    });
+    walk(v.tree, []);
+    // no bags at all: the left column shows your folders, so the folder it sits in
+    if (!v.tree.length) S.snap.sessions.forEach((x) => out.set(String(x.id), String(x.path || '').split('/').map((t) => t.trim()).filter(Boolean).slice(-2, -1).join('')));
+    return out;
+  }
   function bagSessions(node) {
     const byId = new Map(S.snap.sessions.map((x) => [String(x.id), x]));
     return window.SmarGroups.treeSessions(node).map((id) => byId.get(String(id))).filter(Boolean);
@@ -5107,8 +5121,9 @@
       });
     }
     const sess = [];
-    if (f === 'All' || f === 'Sessions') S.snap.sessions.forEach((x) => {
-      if (!lq || x.name.toLowerCase().includes(lq)) sess.push({ g: 'Sessions', ic: '▤', label: x.name, hint: plural((S.snap.files[x.id] || []).length, 'picture'), run: () => { lockNotes(); S.sessNote = null; openView('session', { sid: x.id }); } });
+    const places = f === 'All' || f === 'Sessions' ? sessPlaces() : null;
+    if (places) S.snap.sessions.forEach((x) => {
+      if (!lq || x.name.toLowerCase().includes(lq)) sess.push({ g: 'Sessions', ic: '▤', label: x.name, place: places.get(String(x.id)) || '', hint: countLabel(S.snap.files[x.id] || []), run: () => { lockNotes(); S.sessNote = null; openView('session', { sid: x.id }); } });
     });
     sess.forEach((x) => out.push(x));
     if (f === 'Summaries' || (f === 'All' && lq)) {
@@ -5235,7 +5250,7 @@
         const head = x.g !== last ? `<div class="jp-gh">${x.g}</div>` : '';
         last = x.g;
         const on = x.tid !== undefined && (S.jump.picked || []).indexOf(x.tid) >= 0;
-        return `${head}<button class="jp-row ${i === S.jump.sel ? 'sel' : ''} ${x.q ? 'is-q' : ''} ${on ? 'picked' : ''}" data-action="jump-pick" data-id="${i}" role="option"${x.pic ? ` data-pic="kimg://grid/${x.pic.id}?v=${encodeURIComponent(x.pic.modified || 0)}"` : ''}><span class="jp-ic" ${x.dot ? `style="color:${esc(inkOf(x.dot))}"` : ''}>${esc(x.ic)}</span><span class="jp-t">${esc(x.label)}</span><span class="jp-h">${esc(x.hint)}</span><span class="jp-e">${on ? '✓' : i === S.jump.sel ? '↵' : ''}</span></button>`;
+        return `${head}<button class="jp-row ${i === S.jump.sel ? 'sel' : ''} ${x.q ? 'is-q' : ''} ${on ? 'picked' : ''}" data-action="jump-pick" data-id="${i}" role="option"${x.pic ? ` data-pic="kimg://grid/${x.pic.id}?v=${encodeURIComponent(x.pic.modified || 0)}"` : ''}><span class="jp-ic" ${x.dot ? `style="color:${esc(inkOf(x.dot))}"` : ''}>${esc(x.ic)}</span><span class="jp-t${x.place ? ' has-pl' : ''}">${esc(x.label)}</span>${x.place ? `<span class="jp-pl" title="${esc(x.place)}">${esc(x.place)}</span>` : ''}<span class="jp-h">${esc(x.hint)}</span><span class="jp-e">${on ? '✓' : i === S.jump.sel ? '↵' : ''}</span></button>`;
       })
       .join('');
   }
