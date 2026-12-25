@@ -1935,11 +1935,19 @@
     return `<div class="ocrbox" id="ocrBox"><div class="vp-h vp-row"><span>Suggested${!chips && !busyMsg ? ' <span class="vp-empty-tag">· none</span>' : ''}</span><button class="link" data-action="ocr-again" title="Read this picture again">↻ Read again</button></div>${chips ? `<div class="sg-row">${chips}</div>` : (busyMsg ? `<div class="hint" style="margin-top:4px">${busyMsg}</div>` : '')}</div>`;
   }
   // dragging folders and sessions between the category bags
+  // draw, with the cursor in the name of the new bag or line
+  function nameBag(id) {
+    render();
+    const el = document.querySelector(`.bagname[data-id="${CSS.escape(id)}"]`);
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  }
   function bagDrop(what, bagId) {
     const G = window.SmarGroups;
     let b = bagsRaw();
-    if (what.bagId) b = G.moveInTree(b, { group: what.bagId }, bagId || '');
-    else for (const sid of what.sids || []) b = G.moveInTree(b, { session: isNaN(Number(sid)) ? sid : Number(sid) }, bagId || '');
+    for (const sid of what.sids || []) b = G.moveInTree(b, { session: isNaN(Number(sid)) ? sid : Number(sid) }, bagId || '');
     setBags(b);
     render();
   }
@@ -1995,7 +2003,7 @@
     const card = e.target.closest && e.target.closest('.bag-card');
     const grip = e.target.closest && e.target.closest('.ibtn');
     if (card && !e.target.closest('.bg-it') && !grip && e.target.tagName !== 'INPUT') {
-      dragging = { bag: true, bagId: card.querySelector('.bagname').dataset.id };
+      dragging = { bag: true, bagId: card.dataset.bag, line: card.classList.contains('line-card') };
       if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
       return;
     }
@@ -2010,6 +2018,50 @@
     dragging = g ? { group: g.dataset.gid } : r ? { session: Number(r.dataset.sid) } : null;
     if (dragging && e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
   });
+  document.addEventListener('dragend', () => {
+    dragging = null;
+    clearBagOver();
+  });
+  function clearBagOver(except) {
+    document.querySelectorAll('.bags .tr-over, .bag-pool.tr-over').forEach((x) => x !== except && x.classList.remove('tr-over'));
+  }
+  // where the thing you are dragging would land in Settings → Bags (null: nowhere)
+  function bagTarget(e) {
+    if (!dragging || !dragging.bag || !e.target.closest) return null;
+    if (!dragging.bagId) return e.target.closest('.bag-drop');
+    const own = document.querySelector(`.bag-card[data-bag="${CSS.escape(dragging.bagId)}"]`);
+    if (own && own.contains(e.target)) return null;
+    if (dragging.line) return e.target.closest('.bags .bag-card'); // a line goes to a line's place, or into another bag
+    return e.target.closest('.bags .box-card, .bx-new'); // a bag goes to a bag's place
+  }
+  function isLine(tree, id) {
+    let line = false;
+    window.SmarGroups.walkTree(tree, (n) => {
+      if (String(n.id) === String(id)) line = !!n.line;
+    });
+    return line;
+  }
+  // a bag or a line takes the place of the one it is dropped on
+  function moveBag(id, target) {
+    const G = window.SmarGroups;
+    const tree = bagsRaw();
+    const list = [];
+    G.walkTree(tree, (n, d, parent) => list.push({ id: String(n.id), parent: parent ? String(parent.id) : '', kids: parent ? parent.kids : tree }));
+    const me = list.find((x) => x.id === String(id));
+    const to = list.find((x) => x.id === String(target.dataset.bag || ''));
+    if (!me) return;
+    let next;
+    if (!to) next = G.placeInTree(tree, id, '', ''); // on “+ New bag”: last box
+    else if (isLine(tree, id) && !target.classList.contains('line-card')) next = G.placeInTree(tree, id, '', to.id);
+    else {
+      const at = to.kids.findIndex((n) => String(n.id) === to.id);
+      const mine = to.kids.findIndex((n) => String(n.id) === me.id);
+      const before = mine >= 0 && mine < at ? to.kids[at + 1] : to.kids[at]; // moving down: after it
+      next = G.placeInTree(tree, id, before ? before.id : '', to.parent);
+    }
+    setBags(next);
+    render();
+  }
   function edgeScroll(e) {
     const box = document.querySelector('.content') || document.scrollingElement;
     if (!box) return;
@@ -2020,14 +2072,9 @@
   }
   document.addEventListener('dragover', (e) => {
     if (dragging) edgeScroll(e);
-    const gp = e.target.closest && e.target.closest('.bag-gap');
-    if (gp && dragging && dragging.bagId) {
-      e.preventDefault();
-      gp.classList.add('tr-over');
-      return;
-    }
-    const bz = e.target.closest && e.target.closest('.bag-drop');
-    if (bz && dragging && dragging.bag) {
+    const bz = bagTarget(e);
+    clearBagOver(bz);
+    if (bz) {
       e.preventDefault();
       bz.classList.add('tr-over');
       return;
@@ -2039,32 +2086,18 @@
     }
   });
   document.addEventListener('dragleave', (e) => {
-    const gp = e.target.closest && e.target.closest('.bag-gap');
-    if (gp) gp.classList.remove('tr-over');
-    const bz = e.target.closest && e.target.closest('.bag-drop');
-    if (bz) bz.classList.remove('tr-over');
     const z = e.target.closest && e.target.closest('.tr-drop');
     if (z) z.classList.remove('tr-over');
   });
   document.addEventListener('drop', (e) => {
-    const gp = e.target.closest && e.target.closest('.bag-gap');
-    if (gp && dragging && dragging.bagId) {
+    const bz = bagTarget(e);
+    clearBagOver();
+    if (bz) {
       e.preventDefault();
-      gp.classList.remove('tr-over');
-      const b = window.SmarGroups.placeInTree(bagsRaw(), dragging.bagId, gp.dataset.before || '', gp.dataset.parent || '');
+      const d = dragging;
       dragging = null;
-      setBags(b);
-      return render();
-    }
-    const bz = e.target.closest && e.target.closest('.bag-drop');
-    if (bz && dragging && dragging.bag) {
-      e.preventDefault();
-      bz.classList.remove('tr-over');
-      const what = dragging.bagId ? { bagId: dragging.bagId } : dragging.sids ? { sids: dragging.sids.split(',') } : { sids: [dragging.sid] };
-      const to = bz.dataset.bag;
-      dragging = null;
-      bagDrop(what, to);
-      return;
+      if (!d.bagId) return bagDrop({ sids: d.sids ? d.sids.split(',') : [d.sid] }, bz.dataset.bag);
+      return moveBag(d.bagId, bz);
     }
     const z = e.target.closest && e.target.closest('.tr-drop');
     if (!z || !dragging) return;
@@ -2588,9 +2621,7 @@
 
   function renderCategoriesPanel() {
     const v = bagsView();
-    const all = S.snap.sessions || [];
     const G = window.SmarGroups;
-
     const picked = pickedColors();
     const swatches = (key, current, depth) =>
       S.pickColour !== key
@@ -2602,107 +2633,68 @@
           </div>`;
     const symbolBtn = (key, color, icon, what) =>
       `<button class="col-sym ${color ? '' : 'none'} ${S.pickColour === key ? 'picking' : ''}" data-action="colour-open" data-key="${esc(key)}"${color ? ` style="--c:${color}"` : ''} title="Colour of this ${what}" aria-label="Colour of this ${what}">${icon}</button>`;
-    const sRow = (x, from, depth) =>
-      `<div class="bg-it" draggable="true" data-sid="${x.id}" data-from="${esc(String(from))}" style="margin-left:${depth * 18}px">
-        <span class="tr-grip" aria-hidden="true">⠿</span>${symbolBtn('f:' + x.id, sessColor(x), x.videos === x.count && x.count ? ICON_VID : ICON_PIC, 'folder')}
-        <span class="tr-name">${esc(x.name)}</span><span class="hint">${x.count}</span>
-      </div>${swatches('f:' + x.id, picked.f[x.id], depth)}`;
-    // the folders of the drive, as they really sit there
-    const nodeRows = (nodes, from, depth) =>
-      (nodes || [])
-        .map((n) => {
-          const ids = G.treeSessions(n);
-          const items = ids.map((id) => all.find((x) => String(x.id) === String(id))).filter(Boolean);
-          const mine = n.sessions.map((id) => all.find((x) => String(x.id) === String(id))).filter(Boolean);
-          const fkey = String(from) + '|' + n.name;
-          const shut = S.shutFolder && S.shutFolder[fkey];
-          return `<div class="bg-it bg-folder" draggable="true" data-sids="${ids.join(',')}" data-from="${esc(String(from))}" style="margin-left:${depth * 18}px">
-              <span class="tr-grip" aria-hidden="true">⠿</span><span class="bg-ic">📂</span>
-              <span class="tr-name">${esc(n.name)}</span><span class="hint">${items.reduce((a, x) => a + x.count, 0)}</span>
-              <button class="ibtn" data-action="cat-fold-folder" data-key="${esc(fkey)}">${shut ? 'show' : 'hide'}</button>
-            </div>${shut ? '' : nodeRows(n.kids, from, depth + 1) + mine.map((x) => sRow(x, from, depth + 1)).join('')}`;
-        })
-        .join('');
-    const treeOf = (list, from, depth) => {
-      const t = G.treeFromSessions(list);
-      const placed = new Set();
-      G.walkTree(t, (n) => n.sessions.forEach((id) => placed.add(String(id))));
-      return nodeRows(t, from, depth) + list.filter((x) => !placed.has(String(x.id))).map((x) => sRow(x, from, depth)).join('');
-    };
+    // one folder; drag it onto a line, a bag, or the strip on top
+    const chip = (x, from) =>
+      `<div class="bg-it" draggable="true" data-sid="${x.id}" data-from="${esc(String(from))}" title="${esc(x.name)} · ${plural(x.count, 'file')}">
+        ${symbolBtn('f:' + x.id, sessColor(x), x.videos === x.count && x.count ? ICON_VID : ICON_PIC, 'folder')}<span class="tr-name">${esc(x.name)}</span>
+      </div>${swatches('f:' + x.id, picked.f[x.id], 0)}`;
+    const chipsOf = (n) => `<div class="bx-fs">${n.sessions.map((id) => v.byId.get(String(id))).filter(Boolean).map((x) => chip(x, n.id)).join('')}</div>`;
+    const nameInput = (n, ph) => `<input class="bagname" draggable="false" data-id="${esc(n.id)}" value="${esc(n.name)}" placeholder="${ph}" title="Click to rename" aria-label="${n.line ? 'Line' : 'Bag'} name">`;
+    const delBtn = (n) => `<button class="ibtn" data-action="bag-del" data-id="${esc(n.id)}" title="${n.line ? 'Remove this line — its folders stay in the bag' : 'Remove this bag — its folders go back to the top'}" aria-label="Remove ${n.line ? 'line' : 'bag'}">🗑</button>`;
 
-    // a thin strip between bags: drop a bag on it to put it there
-    const gap = (parentId, beforeId) => `<div class="bag-gap" data-parent="${esc(String(parentId || ''))}" data-before="${esc(String(beforeId || ''))}"></div>`;
-    const kidList = (n, depth) => (n.kids.length ? n.kids.map((k) => gap(n.id, k.id) + bagCard(k, depth + 1)).join('') + gap(n.id, '') : '');
-
-    // one bag: its name, the bags inside it, its folders
-    const bagCard = (n, depth) => {
-      const mine = bagSessions(n);
+    // a line inside a bag: click the rule or the arrow to open or close it
+    const lineHtml = (n) => {
       const shut = isShut(n.id);
-      if (n.line)
-        return `<div class="bag-card line-card" draggable="true" style="margin-left:${depth * 14}px">
-          <div class="row" style="gap:6px">
-            <button class="ibtn" data-action="bag-fold" data-id="${esc(n.id)}" aria-label="${shut ? 'Show' : 'Fold'}">${shut ? '▸' : '▾'}</button>
-            <span class="bg-ic" aria-hidden="true">―</span>
-            <input class="inp bagname" data-id="${esc(n.id)}" value="${esc(n.name)}" placeholder="Line (a name is not needed)" aria-label="Line name" style="flex:1;min-width:0;height:28px">
-            <span class="chip none">${plural(mine.length, 'folder')}</span>
-            <button class="ibtn" data-action="bag-del" data-id="${esc(n.id)}" title="Remove this line — its folders stay in the bag" aria-label="Remove line">🗑</button>
+      const fold = `data-action="bag-fold" data-id="${esc(n.id)}"`;
+      return `<div class="bag-card line-card bag-drop ${shut ? 'shut' : ''}" draggable="true" data-bag="${esc(n.id)}">
+          <div class="bx-ln"><i class="bx-rule" ${fold}></i>
+            <button class="ibtn" ${fold} aria-expanded="${!shut}" aria-label="${shut ? 'Open' : 'Close'} line">${shut ? '▸' : '▾'}</button>${nameInput(n, 'name')}<span class="hint">${bagSessions(n).length}</span>
+            <i class="bx-rule" ${fold}></i>
+            <span class="bx-tools">${symbolBtn('b:' + n.id, picked.b[n.id], '●', 'line')}${delBtn(n)}</span>
           </div>
-          ${shut
-            ? `<div class="bag-drop bag-row-drop" data-bag="${esc(n.id)}" title="Folded — drop here to add"></div>`
-            : `<div class="bag-drop" data-bag="${esc(n.id)}">
-                 ${treeOf(n.sessions.map((id) => v.byId.get(String(id))).filter(Boolean), n.id, 0)}
-                 ${n.sessions.length ? '' : '<div class="hint" style="padding:8px;text-align:center">Drag the folders that belong under this line here</div>'}
-               </div>`}
+          ${swatches('b:' + n.id, picked.b[n.id], 0)}
+          ${shut ? '' : (n.kids || []).map(node).join('') + chipsOf(n)}
         </div>`;
-      return `<div class="bag-card" draggable="true" style="margin-left:${depth * 14}px">
-        <div class="row" style="gap:6px">
-          <button class="ibtn" data-action="bag-fold" data-id="${esc(n.id)}" aria-label="${shut ? 'Show' : 'Fold'}">${shut ? '▸' : '▾'}</button>
-          ${symbolBtn('b:' + n.id, picked.b[n.id], depth ? '📁' : '📚', 'bag')}
-          <input class="inp bagname" data-id="${esc(n.id)}" value="${esc(n.name)}" aria-label="Bag name" style="flex:1;min-width:0;height:30px;font-weight:500">
-          <span class="chip none">${plural(mine.length, 'folder')}</span>
-          <button class="ibtn" data-action="bag-new-inside" data-id="${esc(n.id)}" title="New bag inside this one">+</button>
-          <button class="ibtn" data-action="bag-new-line" data-id="${esc(n.id)}" title="A line inside this bag: it keeps the folders under it together and can hide them">―</button>
-          <button class="ibtn" data-action="bag-del" data-id="${esc(n.id)}" title="Remove this bag — what is in it goes back to the left" aria-label="Remove bag">🗑</button>
+    };
+    // a bag is a box: its name, its lines, its folders
+    const boxHtml = (n) => {
+      const key = 'cat-' + n.id;
+      const note = S.noteUnlock === key
+        ? `<div class="cnote-wrap editing"><textarea class="inp cnote" data-bag="${esc(n.id)}" data-field="note" data-focus="cnote-${esc(n.id)}" rows="${noteRows(n.note, 2, 8)}" placeholder="A note about this bag…">${esc(n.note || '')}</textarea>${noteLockBtn(key)}</div>`
+        : (n.note || '').trim()
+          ? `<div class="cnote-wrap">${noteRead(n.note || '', '')}${noteLockBtn(key)}</div>`
+          : '';
+      return `<div class="bag-card box-card bag-drop" draggable="true" data-bag="${esc(n.id)}" style="--c:${picked.b[n.id] || 'var(--accent)'}">
+        <div class="bx-head">${nameInput(n, 'Name of the bag')}<span class="hint">${plural(bagSessions(n).length, 'folder')}</span><span class="spacer"></span>
+          <span class="bx-tools">${symbolBtn('b:' + n.id, picked.b[n.id], '●', 'bag')}${note ? '' : `<button class="ibtn bag-note-add" data-action="note-lock" data-key="${esc(key)}" title="Write a note about this bag" aria-label="Note">✎</button>`}<button class="ibtn" data-action="bag-new-inside" data-id="${esc(n.id)}" title="New bag inside this one" aria-label="New bag inside this one">+</button>${delBtn(n)}</span>
         </div>
-        ${swatches('b:' + n.id, picked.b[n.id], 0)}
-        ${shut ? '' : S.noteUnlock === 'cat-' + n.id
-          ? `<div class="cnote-wrap editing"><textarea class="inp cnote" data-bag="${esc(n.id)}" data-field="note" data-focus="cnote-${esc(n.id)}" rows="${noteRows(n.note, 2, 8)}" placeholder="A note about this bag…">${esc(n.note || '')}</textarea>${noteLockBtn('cat-' + n.id)}</div>`
-          : (n.note || '').trim()
-            ? `<div class="cnote-wrap">${noteRead(n.note || '', '')}${noteLockBtn('cat-' + n.id)}</div>`
-            : `<button class="link bag-note-add" data-action="note-lock" data-key="cat-${esc(n.id)}">✎ add a note</button>`}
-        ${shut
-          ? `<div class="bag-drop bag-row-drop" data-bag="${esc(n.id)}" title="Folded — drop here to add"></div>`
-          : `${kidList(n, depth)}
-             <div class="bag-drop" data-bag="${esc(n.id)}">
-               ${treeOf(n.sessions.map((id) => v.byId.get(String(id))).filter(Boolean), n.id, 0)}
-               ${n.sessions.length ? '' : '<div class="hint" style="padding:10px;text-align:center">Drag folders here</div>'}
-             </div>`}
+        ${swatches('b:' + n.id, picked.b[n.id], 0)}${note}
+        ${(n.kids || []).map(node).join('')}${chipsOf(n)}
+        <button class="bx-addline" data-action="bag-new-line" data-id="${esc(n.id)}">+ line</button>
       </div>`;
     };
+    const node = (n) => (n.line ? lineHtml(n) : boxHtml(n));
 
-    return `<div class="panel fold">
-      ${foldHead('cats', 'Your bags', `<span class="chip none">${v.tree.length ? v.tree.map((n) => esc(n.name)).join(' · ') : 'none yet'}</span>${v.loose.length ? `<span class="chip warn">${plural(v.loose.length, 'folder')} not in a bag</span>` : ''}`)}
-      ${panelOpen('cats')
-        ? `<div class="hint">Make a bag, name it, drag your folders into it. A bag can hold other bags, and ― adds a line inside a bag to keep folders together and hide them with one click. The left column shows exactly this: a folder you leave out of every bag is not shown there. Click the symbol of a folder or a bag to give it a colour; a folder’s own colour wins over its bag’s.</div>
-      <div class="bags">
-        <div>
-          <div class="hint" style="margin:0 0 6px 2px">Not in a bag${v.loose.length ? ' · ' + v.loose.length : ''}</div>
-          <div class="bag-drop bag-pool" data-bag="">
-            ${treeOf(v.loose, '', 0) || '<div class="hint" style="padding:10px;text-align:center">Everything is in a bag.</div>'}
-          </div>
-        </div>
-        <div>
-          <div class="hint" style="margin:0 0 6px 2px">Your bags</div>
-          ${v.tree.length ? v.tree.map((n) => gap('', n.id) + bagCard(n, 0)).join('') + gap('', '') : '<div class="hint" style="padding:10px">No bags yet.</div>'}
-          <div class="row" style="margin-top:8px">
-            <button class="btn small" data-action="bag-new">+ New bag</button>
-            <button class="btn small" data-action="bag-fold-all">${v.tree.length && shutBags().length ? '▾ Open all' : '▸ Fold all'}</button>
-            <button class="btn small" data-action="bag-undo" title="Take back the last change (⌘Z)">↶ Undo</button>
-            <button class="btn small" data-action="bag-build">↻ Build from my folders</button>
-          </div>
-        </div>
-      </div>`
-        : ''}
+    // two columns; each box goes where there is more room
+    const rows = (n) => 3 + (n.line && isShut(n.id) ? 0 : Math.ceil(n.sessions.length / 2) + (n.kids || []).reduce((t, k) => t + rows(k), 0));
+    const cols = [{ h: 0, html: '' }, { h: 0, html: '' }];
+    const put = (h, html) => {
+      const c = cols[1].h < cols[0].h ? cols[1] : cols[0];
+      c.h += h;
+      c.html += html;
+    };
+    v.tree.forEach((n) => put(rows(n), boxHtml(n)));
+    put(3, '<button class="bx-new" data-action="bag-new">+ New bag</button>');
+
+    // whole drive folders can be dragged in one go
+    const groups = [];
+    G.walkTree(G.treeFromSessions(v.loose), (n) => n.sessions.length > 1 && groups.push(n));
+    const groupChip = (n) => `<div class="bg-it bg-folder" draggable="true" data-sids="${n.sessions.join(',')}" data-from="" title="Drag all ${n.sessions.length} folders of ${esc(n.name)}"><span class="bg-ic">📂</span><span class="tr-name">${esc(n.name)}</span><span class="hint">all ${n.sessions.length}</span></div>`;
+
+    return `<div class="bx-page">
+      <div class="bx-top"><button class="btn small" data-action="bag-undo" title="Take back the last change (⌘Z)">↶ Undo</button><button class="btn small" data-action="bag-build">↻ Build from my folders</button></div>
+      <div class="bag-drop bag-pool" data-bag=""><span class="bx-lbl">Not in a bag</span>${v.loose.length ? groups.map(groupChip).join('') + v.loose.map((x) => chip(x, '')).join('') : '<span class="hint">Everything is in a bag. Drag a folder here to take it out.</span>'}</div>
+      <div class="bags"><div>${cols[0].html}</div><div>${cols[1].html}</div></div>
     </div>`;
   }
 
@@ -7228,25 +7220,28 @@
         return openView('settings');
       case 'bag-new': {
         const b = bagsRaw().slice();
-        b.push({ id: 'b' + Date.now(), name: 'New bag', kids: [], sessions: [] });
+        const nid = 'b' + Date.now();
+        b.push({ id: nid, name: 'New bag', kids: [], sessions: [] });
         setBags(b);
-        return render();
+        return nameBag(nid);
       }
       case 'bag-new-inside': {
         const b = bagsRaw();
+        const nid = 'b' + Date.now();
         window.SmarGroups.walkTree(b, (n) => {
-          if (String(n.id) === String(el.dataset.id)) n.kids.push({ id: 'b' + Date.now(), name: 'New bag', kids: [], sessions: [] });
+          if (String(n.id) === String(el.dataset.id)) n.kids.push({ id: nid, name: 'New bag', kids: [], sessions: [] });
         });
         setBags(b);
-        return render();
+        return nameBag(nid);
       }
       case 'bag-new-line': {
         const b = bagsRaw();
+        const nid = 'l' + Date.now();
         window.SmarGroups.walkTree(b, (n) => {
-          if (String(n.id) === String(el.dataset.id)) n.kids.push({ id: 'l' + Date.now(), name: '', line: true, kids: [], sessions: [] });
+          if (String(n.id) === String(el.dataset.id)) n.kids.push({ id: nid, name: '', line: true, kids: [], sessions: [] });
         });
         setBags(b);
-        return render();
+        return nameBag(nid);
       }
       case 'bag-del': {
         const id = String(el.dataset.id);
@@ -7286,12 +7281,6 @@
         setPickedColor(el.dataset.key, el.dataset.c);
         S.pickColour = null;
         return render();
-      case 'bag-fold-all': {
-        const ids = [];
-        window.SmarGroups.walkTree(bagsRaw(), (n) => ids.push(String(n.id)));
-        setShutBags(shutBags().length ? [] : ids);
-        return render();
-      }
       case 'bag-fold':
         {
           const id = String(el.dataset.id);
@@ -7312,10 +7301,6 @@
             return render();
           },
         });
-      case 'cat-fold-folder':
-        S.shutFolder = S.shutFolder || {};
-        S.shutFolder[el.dataset.key] = !S.shutFolder[el.dataset.key];
-        return render();
       case 'cat-fold':
         S.shutBag = S.shutBag === el.dataset.cat ? null : el.dataset.cat;
         return render();

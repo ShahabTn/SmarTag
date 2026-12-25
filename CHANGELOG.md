@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Settings → Bags: every bag is a box with its lines inside. Drag folders onto a line or a box; the ones without a bag wait on top.
 - Removed: the backup check (kDrive ↔ Google Drive comparison). The Google Drive copy of your library and saving themes to Google Drive stay as they were.
 
 ## 0.37.1

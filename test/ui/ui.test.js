@@ -968,7 +968,8 @@ const assert = require('assert');
   await page.click('[data-action=open-settings]');
   await page.waitForSelector('.stab.on[data-tab=library]');
   assert.strictEqual(await page.locator('[data-action=grp-add]').count(), 0, 'no rules panel any more');
-  assert.ok(await page.locator('.fold-head[data-key=cats]:has-text("Your bags")').count(), 'the box is called Your bags');
+  await page.click('[data-action=set-stab][data-tab=tags]');
+  await page.waitForSelector('.bag-pool');
 
   // bags: you make them, name them, fill them by dragging; the left column follows
   await page.click('[data-action=bag-new]');
@@ -984,7 +985,7 @@ const assert = require('assert');
     await page.mouse.up();
     await page.waitForTimeout(250);
   };
-  await dragTo('.bag-pool .bg-folder >> nth=0', '.bag-card .bag-drop >> nth=0');
+  await dragTo('.bag-pool .bg-folder >> nth=0', '.box-card >> nth=0');
   await page.waitForSelector('.side .chead:has-text("Sessions 3")');
   assert.strictEqual(await page.locator('.side .chead:has-text("Other"), .side .chead:has-text("New group"), .side .ghead:has-text("Folders")').count(), 0, 'nothing invented in between');
   // a bag inside a bag
@@ -994,7 +995,7 @@ const assert = require('assert');
   await page.fill('.bag-card .bag-card .bagname', 'Pictures');
   await page.locator('.bag-card .bag-card .bagname').press('Tab');
   await page.waitForTimeout(250);
-  await dragTo('.bag-pool .bg-it >> nth=0', '.bag-card .bag-card .bag-drop');
+  await dragTo('.bag-pool .bg-it >> nth=0', '.box-card .box-card');
   await page.waitForSelector('.side .chead:has-text("Pictures")');
   await page.screenshot({ path: shots + '/30-bags.png', fullPage: true });
   // removing a bag puts its folders back, never deletes anything
@@ -1016,22 +1017,14 @@ const assert = require('assert');
   await page.fill('.bag-card .bagname >> nth=1', 'Second bag');
   await page.locator('.bag-card .bagname').nth(1).press('Tab');
   await page.waitForTimeout(250);
-  const bagOrder = () => page.$$eval('.bags .bag-card > .row > .bagname', (els) => els.map((e) => e.value));
+  const bagOrder = () => page.$$eval('.bags .box-card > .bx-head > .bagname', (els) => els.map((e) => e.value));
   assert.deepStrictEqual(await bagOrder(), ['Sessions 3', 'Second bag'], 'two bags, in the order they were made');
-  await dragTo('.bag-card >> nth=1', '.bag-gap >> nth=0');
+  await dragTo('.box-card >> nth=1 >> .bx-head .hint', '.box-card >> nth=0 >> .bx-head');
   assert.deepStrictEqual(await bagOrder(), ['Second bag', 'Sessions 3'], 'the second bag moved to the top');
   // ⌘Z takes it back
   await page.keyboard.press('Meta+z');
   await page.waitForTimeout(250);
   assert.deepStrictEqual(await bagOrder(), ['Sessions 3', 'Second bag'], '⌘Z undoes the move');
-  // folding makes a bag one row
-  const tall = (await page.locator('.bag-card').first().boundingBox()).height;
-  await page.click('[data-action=bag-fold-all]');
-  await page.waitForTimeout(250);
-  const short = (await page.locator('.bag-card').first().boundingBox()).height;
-  assert.ok(short < tall / 2, `a folded bag is one row (${short} vs ${tall})`);
-  await page.click('[data-action=bag-fold-all]');
-  await page.waitForTimeout(250);
   await page.click('.bag-card >> nth=1 >> [data-action=bag-del]');
   await page.waitForTimeout(250);
 
@@ -1041,7 +1034,7 @@ const assert = require('assert');
   await page.fill('.line-card .bagname', 'February');
   await page.locator('.line-card .bagname').press('Tab');
   await page.waitForTimeout(250);
-  await dragTo('.bag-pool .bg-it >> nth=0', '.line-card .bag-drop');
+  await dragTo('.bag-pool .bg-it >> nth=0', '.line-card');
   await page.waitForSelector('.side .bline:has-text("February")');
   assert.ok(await page.locator('.side .bline .bl-rule').count(), 'the line is drawn as a rule with the name in it');
   const withLine = await page.locator('.side .nav.sess').count();
