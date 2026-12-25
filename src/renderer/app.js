@@ -205,9 +205,14 @@
   }
   function addFolderInfo(list, keepOld) {
     const info = folderInfo();
+    const drives = folderDrives();
     let changed = false;
     for (const x of list || []) {
       const p = String(x.path || x.name || '');
+      if (x.drive && drives[x.id] !== x.drive) {
+        drives[x.id] = x.drive;
+        changed = true;
+      }
       if (!p || (info[x.id] !== undefined && (keepOld || info[x.id] === p))) continue;
       info[x.id] = p;
       changed = true;
@@ -215,17 +220,37 @@
     if (!changed) return;
     try {
       localStorage.setItem('folderInfo', JSON.stringify(info));
+      localStorage.setItem('folderDrives', JSON.stringify(drives));
     } catch (e) {
       /* ignore */
     }
   }
+  function folderDrives() {
+    try {
+      return JSON.parse(localStorage.getItem('folderDrives') || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function driveNow() {
+    const st = S.status || {};
+    return st.source === 'google' ? 'g' : 'k' + st.driveId;
+  }
   function rememberFolders() {
-    addFolderInfo((S.snap && S.snap.sessions) || []);
+    const drive = driveNow();
+    addFolderInfo(((S.snap && S.snap.sessions) || []).map((x) => ({ id: x.id, name: x.name, path: x.path, drive })));
   }
   const pathBits = (p) => String(p || '').toLowerCase().split('/').map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
   // finds the folder of this drive for a remembered path; null when there is none, or more than one fits equally
   function folderFinder(taken) {
     const live = ((S.snap && S.snap.sessions) || []).map((x) => ({ id: x.id, bits: pathBits(x.path || x.name) }));
+    if ((S.status || {}).source === 'mac') {
+      // only a part of kDrive is showing: also look among the kDrive folders that are hidden now
+      const info = folderInfo();
+      const drives = folderDrives();
+      const have = new Set(live.map((x) => String(x.id)));
+      for (const id of Object.keys(info)) if (drives[id] === driveNow() && !have.has(id)) live.push({ id: Number(id), bits: pathBits(info[id]) });
+    }
     return (path) => {
       const want = pathBits(path);
       if (!want.length) return null;
@@ -260,12 +285,15 @@
     const old = [...new Set(inBags.concat(Object.keys(picked.f)))].filter((id) => !live.has(id));
     if (!old.length) return;
     const info = folderInfo();
+    const drives = folderDrives();
     const taken = new Set(inBags.filter((id) => live.has(id)));
     const find = folderFinder(taken);
     const now = new Map();
     for (const id of old) {
       const to = info[id] ? find(info[id]) : null;
-      if (to === null) continue;
+      if (to === null || String(to) === id) continue;
+      // a folder of this same drive that is only not shown now stays what it is; only the very same path replaces it
+      if (drives[id] === driveNow() && pathBits(info[id]).join('/') !== pathBits(info[to]).join('/')) continue;
       now.set(id, to);
       taken.add(String(to));
     }
@@ -1212,8 +1240,8 @@
     const stObj = S.status || {};
     const drvInfo = stObj.source === 'google'
       ? { key: 'gdrive', label: 'G-Drive', tip: 'Active source: Google Drive' }
-      : (stObj.roots || []).some((r) => r.mac)
-      ? { key: 'mac', label: 'Mac', tip: 'Active source: Mac local folder' }
+      : stObj.source === 'mac'
+      ? { key: 'mac', label: 'Mac', tip: 'Active source: the folders you picked on this Mac (files come from kDrive)' }
       : stObj.hasToken
       ? { key: 'kdrive', label: 'Kdrive', tip: 'Active source: kDrive' }
       : { key: 'none', label: 'No drive', tip: 'Not connected — Settings → Accounts' };
@@ -3029,13 +3057,14 @@
   // Settings → Folders, on top: which drive the library is shown from
   function sourceSwitch() {
     const st = S.status || {};
-    const onG = st.source === 'google';
+    const now = st.source || 'kdrive';
     const gOk = S.google && S.google.connected;
+    const noK = st.hasToken ? '' : 'Connect kDrive first (Accounts tab)';
+    const btn = (v, label, tip, off) => `<button class="seg-b wide sc-${v} ${now === v ? 'on' : ''}" data-action="set-source" data-source="${v}" aria-pressed="${now === v}" title="${off || tip}" ${off && now !== v ? 'disabled' : ''}>${label}</button>`;
     return `<div class="opt-row src-switch">
         <div class="opt-info"><b>Show my library from</b><span>Your tags and notes stay the same, whichever you choose.</span></div>
         <div class="seg big" role="group" aria-label="Show my library from">
-          <button class="seg-b wide ${!onG ? 'on' : ''}" data-action="set-source" data-source="kdrive" aria-pressed="${!onG}" ${onG && !st.hasToken ? 'disabled title="Connect kDrive first (Accounts tab)"' : ''}>kDrive</button>
-          <button class="seg-b wide ${onG ? 'on' : ''}" data-action="set-source" data-source="google" aria-pressed="${onG}" ${onG || gOk ? '' : 'disabled title="Sign in to Google first (Accounts tab)"'}>Google Drive</button>
+          ${btn('mac', 'Mac', 'Only the folders you picked on this Mac', noK)}${btn('kdrive', 'kDrive', 'All your kDrive folders', noK)}${btn('google', 'Google Drive', 'Your Google Drive folders', gOk ? '' : 'Sign in to Google first (Accounts tab)')}
         </div>
       </div>`;
   }
@@ -3074,13 +3103,30 @@
   }
 
   // after switching source or changing Google folders: reload everything, stay in Settings
-  // a kDrive folder was added. While Google Drive is showing you would not see it, so ask
+  // Finder: pick folders inside the kDrive folder of this Mac, then show them
+  async function pickOnMac(show) {
+    try {
+      const r = await api.addRootFromMac();
+      if (!r) return;
+      const msg = [];
+      if (r.added.length) msg.push(`Added ${plural(r.added.length, 'folder')}`);
+      if (r.failed.length) msg.push(`${r.failed.length} not found in kDrive: ${r.failed.map((x) => x.path.split('/').pop()).join(', ')}`);
+      toast(msg.join(' · '), r.failed.length > 0);
+      // kDrive shows all folders, so the new one is there already; from Google Drive we go to the Mac folders
+      if (r.added.length && (show || (S.status || {}).source === 'google')) await api.setSource('mac');
+      return reloadAfterSource();
+    } catch (err) {
+      return toast(err.message, true);
+    }
+  }
+  // kDrive folders were added. While something else is showing you would not see them, so ask
   async function kdriveAdded(n) {
-    if ((S.status || {}).source !== 'google') return reloadAfterSource();
+    const src = (S.status || {}).source;
+    if (src !== 'google' && src !== 'mac') return reloadAfterSource();
     S.status = await api.status();
     return askThen({
       title: 'Show kDrive now?',
-      body: `${plural(n, 'folder')} added from kDrive. You see Google Drive at the moment, so ${n === 1 ? 'it does' : 'they do'} not show yet. Your tags, notes and bags stay the same.`,
+      body: `${plural(n, 'folder')} added from kDrive. You see ${src === 'google' ? 'Google Drive' : 'only your Mac folders'} at the moment, so ${n === 1 ? 'it does' : 'they do'} not show yet. Your tags, notes and bags stay the same.`,
       yes: 'Show kDrive',
       run: async () => {
         await api.setSource('kdrive');
@@ -3259,7 +3305,7 @@
     const roots = st.roots || [];
     const tab = settingsTab();
     // which source the library is reading from right now (yellow frame)
-    const srcOn = st.source === 'google' ? { g: true } : { mac: roots.some((r) => r.mac), kd: roots.some((r) => !r.mac) || !roots.length };
+    const srcOn = st.source === 'google' ? { g: true } : st.source === 'mac' ? { mac: true } : { kd: !!st.hasToken };
     const folders = roots
       .map((r) => {
         const parts = String(r.path || r.id).split(' / ');
@@ -5401,7 +5447,7 @@
     try {
       await api.saveSetup({ driveId: st.driveId, driveName: st.driveName, rootId: here.id, rootPath: st.crumbs.slice(1).map((c) => c.name).join(' / '), mode: st.mode || 'replace' });
       S.kpick = false;
-      if ((S.status || {}).source === 'google') {
+      if (['google', 'mac'].includes((S.status || {}).source)) {
         S.mode = 'app';
         S.view = 'settings';
         return await kdriveAdded(1);
@@ -7779,10 +7825,11 @@
       case 'set-source': {
         const src = el.dataset.source;
         if ((S.status || {}).source === src) return;
+        if (src === 'mac' && !((S.status || {}).roots || []).some((r) => r.mac)) return pickOnMac(true); // nothing picked yet: Finder opens
         if (src === 'google' && !((S.status || {}).groots || []).length) return toast('Add a Google Drive folder first (below)', true);
         try {
           await api.setSource(src);
-          toast(src === 'google' ? 'Now showing Google Drive' : 'Back on kDrive — your changes are being saved to kDrive');
+          toast(src === 'google' ? 'Now showing Google Drive' : src === 'mac' ? 'Now showing the folders you picked on this Mac' : 'Now showing kDrive');
         } catch (err) {
           toast(err.message, true);
         }
@@ -8176,17 +8223,7 @@
         return setupBrowse();
       }
       case 'add-from-mac':
-        try {
-          const r = await api.addRootFromMac();
-          if (!r) return;
-          const msg = [];
-          if (r.added.length) msg.push(`Added ${plural(r.added.length, 'folder')}`);
-          if (r.failed.length) msg.push(`${r.failed.length} not found in kDrive: ${r.failed.map((x) => x.path.split('/').pop()).join(', ')}`);
-          toast(msg.join(' · '), r.failed.length > 0);
-          return r.added.length ? kdriveAdded(r.added.length) : reloadAfterSource();
-        } catch (err) {
-          return toast(err.message, true);
-        }
+        return pickOnMac();
       case 'root-remove': {
         const r = ((S.status || {}).roots || []).find((x) => x.id === id);
         const n = (S.snap.sessions || []).filter((x) => x.rootId === id).length;

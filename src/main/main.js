@@ -106,6 +106,14 @@ function makeClient(token, driveId) {
   return client;
 }
 
+// 'google', 'mac' (only the kDrive folders you picked on this Mac) or 'kdrive' (all kDrive folders)
+function sourceNow() {
+  if (config.source === 'google') return 'google';
+  const mac = config.roots.filter((r) => r.mac).length;
+  if (!mac) return 'kdrive';
+  if (config.source === 'mac') return 'mac';
+  return !config.source && mac === config.roots.length ? 'mac' : 'kdrive'; // from before you could choose
+}
 function startLibrary() {
   if (config.source === 'google') return startGoogleLibrary();
   const token = readToken();
@@ -137,8 +145,8 @@ function startLibrary() {
   lib = new Library({
     kd,
     store,
-    roots: config.roots.map((r) => ({ id: r.id, name: lastPart(r.path), path: r.path })),
-    indexFile: path.join(userDir(), `index-${config.driveId}.json`),
+    roots: config.roots.filter((r) => sourceNow() !== 'mac' || r.mac).map((r) => ({ id: r.id, name: lastPart(r.path), path: r.path })),
+    indexFile: path.join(userDir(), `index-${config.driveId}${sourceNow() === 'mac' ? '-mac' : ''}.json`),
   });
   lib.load();
   copyBeforeUpgrade(path.join(userDir(), `themes-${config.driveId}.json`));
@@ -150,7 +158,7 @@ function startLibrary() {
 function forgetIndex() {
   try {
     if (lib) lib.data = { sessions: [], files: {}, updatedAt: 0 };
-    for (const f of [`index-${config.driveId}.json`, 'index-google.json']) {
+    for (const f of [`index-${config.driveId}.json`, `index-${config.driveId}-mac.json`, 'index-google.json']) {
       const p = path.join(userDir(), f);
       if (fs.existsSync(p)) fs.unlinkSync(p);
     }
@@ -432,7 +440,7 @@ function needLib() {
 }
 
 handle('setup:status', async () => ({
-  source: config.source === 'google' ? 'google' : 'kdrive',
+  source: sourceNow(),
   groots: config.groots || [],
   configured: !!lib,
   hasToken: !!readToken(), // still signed in, even with no folder added
@@ -836,7 +844,7 @@ handle('folders:known', async () => {
   try {
     for (const f of fs.readdirSync(userDir()).filter((x) => /^index-.*\.json$/.test(x))) {
       try {
-        for (const s of JSON.parse(fs.readFileSync(path.join(userDir(), f), 'utf8')).sessions || []) out.push({ id: s.id, name: s.name, path: s.path || s.name });
+        for (const s of JSON.parse(fs.readFileSync(path.join(userDir(), f), 'utf8')).sessions || []) out.push({ id: s.id, name: s.name, path: s.path || s.name, drive: f === 'index-google.json' ? 'g' : 'k' + /^index-(\d+)/.exec(f)[1] });
       } catch (e) {
         /* the next one */
       }
@@ -987,7 +995,7 @@ handle('source:set', async ({ source }) => {
     if (g && g.tokens) await repairGoogleIds(g).catch(() => {});
   }
   prefetchGen++;
-  config.source = source === 'google' ? 'google' : 'kdrive';
+  config.source = ['google', 'mac'].includes(source) ? source : 'kdrive';
   saveConfig();
   const ok = startLibrary();
   return { ok };
