@@ -2689,6 +2689,28 @@ html[data-panelmono="1"] .dtab .note-box:focus {
   border: 1px solid var(--border) !important; padding: 4px 8px;
 }
 .tcat-empty { grid-column: 1 / -1; font-size: 11px; color: var(--text-muted); opacity: 0.7; padding: 4px 2px; }
+
+/* New theme: category colour suggestions + collapsible custom palette */
+.tcat-sug-wrap { display: flex; flex-direction: column; gap: 6px; }
+.tcat-sugs { display: flex; flex-wrap: wrap; gap: 5px; }
+.tcat-sug {
+  height: 24px; padding: 0 8px 0 6px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.tcat-sug i { width: 8px; height: 8px; border-radius: 50%; display: block; flex: none; }
+.tcat-sug:hover { border-color: var(--c, var(--accent)); }
+.tcat-sug.on {
+  border-color: var(--c, var(--accent));
+  background: color-mix(in srgb, var(--c, var(--accent)) 18%, var(--bg));
+  color: var(--c, var(--text));
+}
+.tcat-more-col { font-size: 11px; color: var(--text-muted); }
+.tcat-more-col summary { cursor: pointer; user-select: none; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.tcat-more-col summary::before { content: "▸"; font-size: 10px; }
+.tcat-more-col[open] summary::before { content: "▾"; }
+.tcat-more-col summary:hover { color: var(--text); }
 .snote-pop .nlock, .snote-pop .nlock.unlocked { width: auto; height: auto; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); }
 .snote-pop .nlock:hover { color: var(--text); }
 .jp-list { user-select: none; -webkit-user-select: none; }

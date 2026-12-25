@@ -125,6 +125,7 @@
     inspId: null, // active picture id in the hidable Picture Study Inspector
     skipDraft: { from: '', to: '', label: '' },
     newName: '',
+    newThemeCat: null,
     newCatName: '',
     newCatColor: '#e8b94a',
     tcatPickCol: null,
@@ -3041,6 +3042,18 @@
       mainBody = `<div class="tcat-wrap ${layout === 'shelves' ? 'is-shelves' : 'is-cards'}">${catBoxes}${looseBox}</div>`;
     }
 
+    const tcatsList = rand ? [] : themeCats();
+    const selCat = !rand && S.newThemeCat ? tcatsList.find((x) => x.id === S.newThemeCat) : null;
+    const newThemeColorHtml = !rand && tcatsList.length
+      ? `<div class="tcat-sug-wrap">
+          <div class="hint" style="font-size:11px;margin-bottom:5px">Category colour</div>
+          <div class="tcat-sugs">${tcatsList.map((tc) => {
+            const on = selCat ? selCat.id === tc.id : String(S.newColor || '').toLowerCase() === tc.color.toLowerCase();
+            return `<button class="tcat-sug ${on ? 'on' : ''}" data-action="new-theme-cat" data-id="${esc(tc.id)}" style="--c:${esc(tc.color)}" title="${esc(tc.name)}"><i style="background:${esc(tc.color)}"></i><span>${esc(tc.name.split(/[\/\s]+/)[0])}</span></button>`;
+          }).join('')}</div>
+          <details class="tcat-more-col"><summary>Custom colour</summary><div class="row" style="margin-top:6px">${sw}</div></details>
+        </div>`
+      : `<div class="row"><span class="hint" style="margin-right:4px">Color</span>${sw}</div>`;
     return `
     <div class="mg${wide ? ' mg-wide' : ''}">
       <div class="mg-list">
@@ -3064,7 +3077,7 @@
           <label class="field">New theme name
             <input id="newName" data-focus="newName" value="${esc(S.newName)}" placeholder="e.g. FVG, Order block, London open" autocomplete="off">
           </label>
-          <div class="row"><span class="hint" style="margin-right:4px">Color</span>${sw}</div>
+          ${newThemeColorHtml}
           <div class="row"><button class="btn primary" data-action="add-theme" ${S.busy ? 'disabled' : ''}>Add theme</button>${S.formError ? `<span class="err">${esc(S.formError)}</span>` : ''}</div>
         </div>
         ${!rand ? `<div class="panel">
@@ -7151,7 +7164,18 @@
       S.snap = await api.createTheme(name, S.newColor);
       reindex();
       const c = S.snap.categories.find((x) => x.name === name);
-      if (c) setVis(c.id, true);
+      if (c) {
+        setVis(c.id, true);
+        if (!themeRandOn()) {
+          const list = themeCats();
+          const target = (S.newThemeCat && list.find((x) => x.id === S.newThemeCat))
+            || list.find((x) => x.color.toLowerCase() === String(S.newColor || '').toLowerCase());
+          if (target && !target.ids.includes(String(c.id))) {
+            target.ids.push(String(c.id));
+            saveThemeCats(list);
+          }
+        }
+      }
       S.newName = '';
       const used = new Set(cats().map((c) => (c.color || '').toLowerCase()));
       S.newColor = PALETTE.find((c) => !used.has(c)) || PALETTE[(PALETTE.indexOf(S.newColor) + 1) % PALETTE.length];
@@ -7724,8 +7748,17 @@
       case 'refresh-full':
         return refresh(true);
       case 'new-color':
+        S.newThemeCat = null;
         S.newColor = el.dataset.color;
         return render();
+      case 'new-theme-cat': {
+        const tc = themeCats().find((x) => x.id === el.dataset.id);
+        if (tc) {
+          S.newThemeCat = tc.id;
+          S.newColor = tc.color;
+        }
+        return render();
+      }
       case 'add-theme':
         return addTheme();
       case 'tcat-layout':
