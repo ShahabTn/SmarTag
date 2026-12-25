@@ -465,7 +465,7 @@
     const blocks = [];
     const withSum = S.snap.sessions.filter((s) => sessSummaryPlain(s));
     if (withSum.length) {
-      blocks.push(`<div class="group-head"><b>Study Sheets</b><span>${plural(withSum.length, 'session')}</span></div>` +
+      blocks.push(`<div class="group-head"><b>Summaries</b><span>${plural(withSum.length, 'session')}</span></div>` +
         '<div class="sngrid">' + withSum.map((s) => {
           const txt = sessSummaryPlain(s);
           return `<button class="snote-hit" data-action="open-session-summary" data-id="${s.id}" title="${esc(txt.slice(0, 400))}"><b>${esc(s.name)}</b><span>≡ ${esc(txt.replace(/\s+/g, ' ').slice(0, 180))}</span></button>`;
@@ -1284,12 +1284,12 @@
       const allVid = s.count > 0 && s.videos === s.count;
       const note = sessNoteText(s);
       const hasSum = sessHasSummary(s);
-      const tip = note && sessNoteHoverOn() ? '' : s.name + (hasSum ? '\n≡ Has Study Sheet summary' : '') + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
+      const tip = note && sessNoteHoverOn() ? '' : s.name + (hasSum ? '\n≡ Has a summary' : '') + (note ? '\n✎ ' + note.split('\n').filter((l) => l.trim()).slice(0, 2).join(' · ').slice(0, 120) : '\nRight-click: note');
       const mp = [];
       if (s.asks) mp.push(`<span class="sm-q" aria-label="${s.asks} questions">?${s.asks}</span>`);
       if (s.stars) mp.push(`<span class="sm-s" aria-label="${s.stars} important">★${s.stars}</span>`);
       if (note) mp.push('<span class="sm-p" aria-label="has a note">✎</span>');
-      if (hasSum) mp.push(`<span class="sm-sum" data-action="open-session-summary" data-id="${s.id}" role="button" tabindex="0" title="Open Study Sheet summary" aria-label="Open Study Sheet summary">≡</span>`);
+      if (hasSum) mp.push(`<span class="sm-sum" data-action="open-session-summary" data-id="${s.id}" role="button" tabindex="0" title="Open the summary" aria-label="Open the summary">≡</span>`);
       return `<button class="nav sess sdrag ${allVid ? 'is-vid' : ''} ${on ? 'on' : ''} ${S.sessNote && S.sessNote.id === s.id ? 'rc' : ''}" data-action="open-session" data-id="${s.id}" draggable="true" data-ord="${esc(ordKey)}" style="--c:${col}"${tip ? ` title="${esc(tip)}"` : ''}><span class="sicon">${allVid ? ICON_VID : ICON_PIC}</span><span class="grow">${esc(s.name)}</span>${mp.length ? `<span class="smeta-pill">${mp.join('')}</span>` : ''}<span class="n">${s.count}</span></button>`;
     };
     // the folders of a bunch of sessions, as they really sit in the drive
@@ -1463,7 +1463,7 @@
       sub = `${plural(total, 'item')} in ${plural(groups.length, 'session')} · no theme yet`;
     } else if (S.view === 'notes') {
       title = 'All results for “' + esc(S.noteQ) + '”';
-      sub = (total ? `${plural(total, 'item')} from ${plural(groups.length, 'session')} · ` : '') + 'in notes, takeaways and names';
+      sub = (total ? `${plural(total, 'item')} from ${plural(groups.length, 'session')} · ` : '') + 'in notes, summaries, takeaways and names';
     } else {
       const cs = S.tids.map(cat).filter(Boolean);
       title = onlyNames(S).map((x) => x + ' <span class="hint">+</span> ').join('') + cs.map((c) => `<span class="dot" style="width:14px;height:14px;background:${esc(tagCol(c))}"></span>${esc(c.name)}`).join(' <span class="hint">+</span> ');
@@ -1626,7 +1626,7 @@
       }
       if (sumHits.length) {
         const slist = sumHits.map((s) => `<button class="snote-hit" data-action="open-session-summary" data-id="${s.id}"><b>${esc(s.name)}</b><span>≡ ${esc(sessSummaryPlain(s).replace(/\s+/g, ' ').slice(0, 160))}</span></button>`).join('');
-        pre += `<section><div class="group-head"><b>Study Sheets</b><span>${plural(sumHits.length, 'session')}</span></div>${slist}</section>`;
+        pre += `<section><div class="group-head"><b>Summaries</b><span>${plural(sumHits.length, 'session')}</span></div>${slist}</section>`;
       }
       if (hits.length) {
         const list = hits.map((s) => `<button class="snote-hit" data-action="open-session" data-id="${s.id}"><b>${esc(s.name)}</b><span>✎ ${esc((s.note || '').replace(/\s+/g, ' ').slice(0, 160))}</span></button>`).join('');
@@ -1780,7 +1780,8 @@
       ['an', 'All notes · with tags: an psp (these tags and a note)'],
       ['unt', 'Untagged'],
       ['str', 'Start page'],
-      ['fake smt', 'Your own words: ↵ opens a page with all results (notes, takeaways, names)'],
+      ['fake smt', 'Your own words: ↵ opens a page with all results (notes, summaries, takeaways, names)'],
+      ['Summaries', 'The tab with every summary you have written'],
       ['Mouse on a result', 'Its picture, small'],
       ['Shift + Enter', 'All results, also when the word is a tag'],
     ]],
@@ -1880,6 +1881,7 @@
       'کوتاه‌نویسی: imp مهم‌ها · Q سؤال‌ها · an همهٔ یادداشت‌ها · unt بدون برچسب · str صفحهٔ شروع. حرف بزرگ و کوچک فرقی ندارد.',
       'با برچسب هم کار می‌کند: imp psp smt یعنی عکس‌های مهمی که هر دو برچسب را دارند.',
       'کلمه‌های خودتان، مثلاً fake smt، و بعد Enter: صفحه‌ای با همهٔ نتیجه‌ها باز می‌شود (یادداشت‌ها، نکته‌ها و نام‌ها).',
+      'زبانهٔ Summaries همهٔ خلاصه‌هایی را که نوشته‌اید نشان می‌دهد.',
       'ماوس را روی یک نتیجه نگه دارید تا عکس کوچک آن را ببینید.',
       'اگر آن کلمه نام یک برچسب هم هست، برای همهٔ نتیجه‌ها Shift + Enter بزنید.',
     ]],
@@ -4936,6 +4938,17 @@
       if (!lq || x.name.toLowerCase().includes(lq)) sess.push({ g: 'Sessions', ic: '▤', label: x.name, hint: plural((S.snap.files[x.id] || []).length, 'picture'), run: () => { lockNotes(); S.sessNote = null; openView('session', { sid: x.id }); } });
     });
     sess.forEach((x) => out.push(x));
+    if (f === 'Summaries' || (f === 'All' && lq)) {
+      // every folder with a written summary
+      const sums = S.snap.sessions.map((x) => ({ x, txt: sessSummaryPlain(x) })).filter((o) => o.txt && (!lq || o.txt.toLowerCase().includes(lq) || (f === 'Summaries' && o.x.name.toLowerCase().includes(lq))));
+      sums.slice(0, f === 'Summaries' ? 200 : 20).forEach((o) => out.push({
+        g: 'Summaries',
+        ic: '≡',
+        label: o.txt.replace(/\s+/g, ' ').slice(0, 90),
+        hint: o.x.name,
+        run: () => { lockNotes(); flushSumSave(); S.sessNote = null; S.sessTab = 'summary'; S.sumEdit = false; openView('session', { sid: o.x.id }); },
+      }));
+    }
     if (f === 'Takeaways' || (f === 'All' && lq)) {
       const cap = f === 'Takeaways' ? 80 : 20;
       let added = 0;
@@ -4982,17 +4995,6 @@
       let added = 0;
       for (const s of S.snap.sessions) {
         if (added >= cap) break;
-        const sumTxt = sessSummaryPlain(s);
-        if (sumTxt && (!lq || sumTxt.toLowerCase().includes(lq) || s.name.toLowerCase().includes(lq))) {
-          out.push({
-            g: 'Notes',
-            ic: '≡',
-            label: sumTxt.replace(/\s+/g, ' ').slice(0, 90),
-            hint: 'Study Sheet · ' + s.name,
-            run: () => { lockNotes(); flushSumSave(); S.sessNote = null; S.sessTab = 'summary'; S.sumEdit = false; openView('session', { sid: s.id }); },
-          });
-          added++;
-        }
         const sn = (s.note || '').trim();
         if (sn && (!lq || sn.toLowerCase().includes(lq) || s.name.toLowerCase().includes(lq))) {
           out.push({
@@ -5033,8 +5035,8 @@
       const files = [];
       S.snap.sessions.forEach((x) => (S.snap.files[x.id] || []).forEach((y) => hasWords(y, lq) && files.push(y)));
       const other = S.snap.sessions.some((x) => (x.note || '').toLowerCase().includes(lq) || (sessSummaryPlain(x) || '').toLowerCase().includes(lq));
-      const all = { g: 'Search', ic: '▦', label: 'All results for “' + q + '”', hint: files.length ? countLabel(files) : 'notes, takeaways, names', q: true, all: true, run: () => runNotesSearch(q, true) };
-      const words_ = f === 'Notes' || f === 'Takeaways';
+      const all = { g: 'Search', ic: '▦', label: 'All results for “' + q + '”', hint: files.length ? countLabel(files) : 'notes, summaries, takeaways', q: true, all: true, run: () => runNotesSearch(q, true) };
+      const words_ = f === 'Notes' || f === 'Takeaways' || f === 'Summaries';
       const view = short || views.some((v) => v.label.toLowerCase() === lq);
       const first = words_ || (!themeIdsFor(q) && !view && sess.length !== 1 && (files.length > 0 || other || sess.length > 1));
       if (first) out.unshift(all);
@@ -5045,13 +5047,14 @@
     return out;
   }
 
-  const JUMP_PILLS = ['All', 'Themes', 'Sessions', 'Takeaways', 'Notes', 'Views'];
+  const JUMP_PILLS = ['All', 'Themes', 'Sessions', 'Summaries', 'Takeaways', 'Notes', 'Views'];
   function jumpPillsHtml() {
     return JUMP_PILLS.map((p) => `<button class="jp-pill ${p === (S.jump.f || 'All') ? 'on' : ''}" data-action="jump-pill" data-p="${p}" tabindex="-1">${p}</button>`).join('');
   }
 
   function jumpListHtml() {
     const items = jumpItems();
+    if (!items.length && S.jump.f === 'Summaries' && !S.jump.q.trim()) return '<div class="jp-none">No summary written yet. Open a picture folder and click ≡ Summary at the top to write one.</div>';
     if (!items.length) return '<div class="jp-none">Nothing found. Try a shorter word.</div>';
     let last = '';
     return items
@@ -5068,7 +5071,7 @@
     return `
     <div class="jump-back" data-action="jump-close"></div>
     <div class="jump" role="dialog" aria-label="Search">
-      <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jumpInput" data-focus="jump" value="${esc(S.jump.q)}" placeholder="Theme (psp · psp smt fvg), session, takeaway, or words in your notes" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
+      <div class="jp-in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jumpInput" data-focus="jump" value="${esc(S.jump.q)}" placeholder="Theme (psp smt), session, or your own words" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div>
       <div class="jp-pills" id="jumpPills">${jumpPillsHtml()}</div>
       <div class="jp-list" id="jumpList" role="listbox">${jumpListHtml()}</div>
       <div class="jp-ft">${jumpFootHtml()}</div>
@@ -5534,7 +5537,7 @@
   function jumpFootHtml() {
     const j = S.jump || {};
     const picked = j.picked || [];
-    if (!picked.length) return `↑ ↓ move · ↵ open · ⇧click several themes · Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ all results · Esc close`;
+    if (!picked.length) return `↑ ↓ move · ↵ open · ⇧click several themes · Tab next group · ⇧↵ all results · Esc close`;
     const names = picked.map((id) => (visCats().find((c) => c.id === id) || { name: '?' }).name);
     return `<b class="jp-picked">${esc(onlyNames(j).concat(names).join(' + '))}</b> · ${countLabel(jumpFiles(picked))} · ⇧click to add or remove · ↵ done`;
   }
