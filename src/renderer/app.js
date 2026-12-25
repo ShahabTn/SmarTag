@@ -2774,13 +2774,19 @@
       <div class="hint">SmarTag suggests a theme <b>only</b> when it finds one of that theme's words in a picture. Every theme already knows its own name and, for abbreviations, its Persian letter spelling (grey). Add every spelling you see, in Persian or English — several at once, separated by commas (for example for PSP: <span dir="rtl">پی اس پی، پی‌اس‌پی، بی‌پی‌اس</span>). Spaces, half-spaces and look-alike letters (پ/ب, ی/ي) are treated the same, so you rarely need more than one version. Your tags stay English. New words work at once, also for pictures already read.</div></div>
       <div class="brain-grid">${rows || '<div class="hint">No themes yet.</div>'}</div>`;
   }
+  // Your themes: the right side (new theme, colours) can be folded away; the list then has five columns
+  function mgSideHidden() {
+    try { return localStorage.getItem('smartag.mgSide') === 'off'; } catch (e) { return false; }
+  }
   function renderManage() {
+    const wide = mgSideHidden();
+    const nums = new Map(visCats().map((c, i) => [c.id, i + 1])); // the same numbers as the keys 1-9 and the left column
     const pal = activePalette();
     const sw = swatches(pal, S.newColor, 'new-color');
     const all = cats();
     const q = (S.mgFind || '').trim().toLowerCase();
     const shown = q
-      ? all.filter((c) => c.name.toLowerCase().includes(q) || (c.words || []).some((w) => String(w).toLowerCase().includes(q)))
+      ? all.filter((c) => c.name.toLowerCase().includes(q) || (c.words || []).some((w) => String(w).toLowerCase().includes(q)) || String(nums.get(c.id)) === q)
       : all;
     const cards = shown
       .map((c) => {
@@ -2791,6 +2797,7 @@
         <div class="theme-row tcard ${vis ? '' : 'off'} ${open ? 'tc-open' : ''}">
           <div class="tc-top">
             <button class="dotbtn" data-action="pick-color" data-id="${c.id}" aria-label="Change color" title="Change colour"><span style="background:${esc(c.color)}"></span></button>
+            <span class="tc-num" title="Number of this theme on the keyboard">${nums.get(c.id) || ''}</span>
             <input class="rename" data-id="${c.id}" data-focus="rename-${c.id}" value="${esc(c.name)}" aria-label="Theme name">
             <span class="tc-count" title="${plural(countTheme(c.id), 'picture')}">${countTheme(c.id)}</span>
             <span class="tc-act">
@@ -2806,19 +2813,19 @@
       })
       .join('');
     return `
-    <div class="mg">
+    <div class="mg${wide ? ' mg-wide' : ''}">
       <div class="mg-list">
         <div class="sec-head mg-head" style="padding:0">
           <span>YOUR THEMES · ${q ? `${shown.length} / ${all.length}` : all.length} · click the dot to change colour · type to rename</span>
-          <div class="mg-search">
+          <div class="mg-tools"><div class="mg-search">
             <input id="mgFind" data-focus="mgFind" value="${esc(S.mgFind || '')}" placeholder="Search tags…" autocomplete="off" aria-label="Search tags">
             ${S.mgFind ? '<button class="mg-search-x" data-action="mgfind-clear" title="Clear search" aria-label="Clear search">×</button>' : ''}
-          </div>
+          </div><button class="mg-fold" data-action="mg-side" aria-expanded="${!wide}" title="${wide ? 'Show the right side (new theme, colours)' : 'Hide the right side'}" aria-label="${wide ? 'Show the right side' : 'Hide the right side'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${wide ? '<path d="M11 17l-5-5 5-5"/><path d="M18 17l-5-5 5-5"/>' : '<path d="M13 17l5-5-5-5"/><path d="M6 17l5-5-5-5"/>'}</svg></button></div>
         </div>
         ${cards ? `<div class="tgrid">${cards}</div>` : `<div class="hint">${q ? `No tags match “${esc(S.mgFind)}”.` : 'No themes yet.'}</div>`}
         <div class="hint">The eye (shown when you point at a theme) hides a theme without deleting it. Delete removes the theme from the app and your themes file (a backup is saved first, and kDrive keeps older versions of the file). Your pictures and kDrive categories are never touched.</div>
       </div>
-      <aside class="mg-side">
+      ${wide ? '' : `<aside class="mg-side">
         <div class="panel">
           <label class="field">New theme name
             <input id="newName" data-focus="newName" value="${esc(S.newName)}" placeholder="e.g. FVG, Order block, London open" autocomplete="off">
@@ -2827,7 +2834,7 @@
           <div class="row"><button class="btn primary" data-action="add-theme" ${S.busy ? 'disabled' : ''}>Add theme</button>${S.formError ? `<span class="err">${esc(S.formError)}</span>` : ''}</div>
         </div>
         ${renderPaletteEditor()}
-      </aside>
+      </aside>`}
     </div>`;
   }
 
@@ -7369,6 +7376,9 @@
         applySkin();
         return render();
       }
+      case 'mg-side':
+        try { localStorage.setItem('smartag.mgSide', mgSideHidden() ? 'on' : 'off'); } catch (e2) { /* ignore */ }
+        return render();
       case 'mgfind-clear':
         S.mgFind = '';
         render();
