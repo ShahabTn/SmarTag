@@ -647,6 +647,8 @@
         <div class="row">
           <button class="btn primary" data-action="setup-connect" ${st.loading ? 'disabled' : ''}>${st.loading ? 'Checking…' : 'Connect'}</button>
           <button class="btn" data-action="open-web">Open kDrive in browser</button>
+          <span class="spacer"></span>
+          <button class="btn" data-action="setup-cancel">← Back to SmarTag</button>
         </div>
         ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
         <div class="hint">The app only reads your pictures. The one thing it writes to kDrive is its own themes file (_SmarTag-themes.json) — pictures, folders, comments and categories are never changed. The token stays on this Mac, encrypted in your Keychain.</div>
@@ -1035,7 +1037,9 @@
       ? { key: 'gdrive', label: 'G-Drive', tip: 'Active source: Google Drive' }
       : (stObj.roots || []).some((r) => r.mac)
       ? { key: 'mac', label: 'Mac', tip: 'Active source: Mac local folder' }
-      : { key: 'kdrive', label: 'Kdrive', tip: 'Active source: kDrive' };
+      : stObj.hasToken
+      ? { key: 'kdrive', label: 'Kdrive', tip: 'Active source: kDrive' }
+      : { key: 'none', label: 'No drive', tip: 'Not connected — Settings → Accounts' };
     return `
     <aside class="side" style="width:${sideWidth()}px">
       <div class="side-grip" id="sideGrip" title="Drag to make the column wider or narrower" aria-hidden="true"></div>
@@ -2815,6 +2819,11 @@
   }
 
   // after switching source or changing Google folders: reload everything, stay in Settings
+  async function afterLogout() {
+    S.status = await api.status();
+    toast('kDrive disconnected');
+    return S.status.configured ? reloadAfterSource() : openEmpty('accounts'); // Google Drive goes on without kDrive
+  }
   async function reloadAfterSource() {
     S.kpick = false; // the folder window is done
     S.status = await api.status();
@@ -2895,6 +2904,13 @@
   }
 
   function renderKdriveCard(st) {
+    if (!st.hasToken)
+      return `
+    <div class="panel acct">
+      <div class="p-head"><span class="p-title">kDrive</span><span class="chip none">not connected</span></div>
+      <div class="hint">You can use SmarTag without it. Connect it when you want your kDrive folders here.</div>
+      <div class="row"><button class="btn primary" data-action="connect-kdrive">Connect kDrive</button></div>
+    </div>`;
     return `
     <div class="panel acct">
       <div class="p-head"><span class="p-title">kDrive</span><span class="chip good">connected</span></div>
@@ -2997,7 +3013,7 @@
           </button>
           <button class="src-card ${srcOn.kd ? 'in-use' : ''}" data-action="add-folder">
             <span class="src-ic">🗂</span><b>In kDrive</b>
-            <span class="hint">Browse your drive and tick the folders you want.</span>
+            <span class="hint">${st.hasToken ? 'Browse your drive and tick the folders you want.' : 'Not connected. Click here to connect kDrive.'}</span>
           </button>
           <button class="src-card ${srcOn.g ? 'in-use' : ''}" data-action="groot-add" ${S.google && S.google.connected ? '' : 'disabled title="Sign in to Google first (Accounts tab)"'}>
             <span class="src-ic">☁️</span><b>Add Google Drive folder</b>
@@ -4383,6 +4399,7 @@
 
   let refreshGen = 0;
   async function refresh(full) {
+    if (!(S.status && S.status.configured)) return; // no folder yet: nothing to read
     const gen = ++refreshGen;
     try {
       S.progress = { step: 'themes' };
@@ -7828,6 +7845,11 @@
       }
       case 'add-folder': {
         const st0 = S.status || {};
+        if (!st0.hasToken || !st0.driveId) {
+          S.setup = { step: 1, token: '', drives: [], driveId: '', driveName: '', crumbs: [], dirs: [], error: '', loading: false };
+          S.mode = 'setup';
+          return render();
+        }
         S.setup = { step: 3, changing: true, mode: 'add', picked: {}, token: '', drives: [], driveId: String(st0.driveId), driveName: st0.driveName || '', crumbs: [{ id: 1, name: st0.driveName || 'kDrive' }], dirs: [], images: 0, error: '', loading: false };
         S.kpick = true; // a window over the app, like the Google Drive picker
         return setupBrowse();
@@ -7885,14 +7907,12 @@
       case 'ask-logout':
         return askThen({
           title: 'Disconnect kDrive?',
-          body: 'SmarTag forgets your kDrive token and shows the setup screen.<br>Nothing in kDrive is changed or deleted: your pictures, folders and <b>_SmarTag-themes.json</b> stay as they are, and the themes file on this Mac stays too. Connect again with the same drive and everything comes back.',
+          body: 'SmarTag forgets your kDrive token. The app stays open.<br>Nothing in kDrive is changed or deleted: your pictures, folders and <b>_SmarTag-themes.json</b> stay as they are, and the themes file on this Mac stays too. Connect again with the same drive and everything comes back.',
           yes: 'Disconnect kDrive',
           danger: true,
           run: async () => {
             await api.logout();
-            S.setup = { step: 1, token: '', drives: [], driveId: '', driveName: '', crumbs: [], dirs: [], error: '', loading: false };
-            S.mode = 'setup';
-            return render();
+            return afterLogout();
           },
         });
       case 'ask-glogout':
@@ -8302,6 +8322,8 @@
       }
       case 'logout':
         await api.logout();
+        return afterLogout();
+      case 'connect-kdrive':
         S.setup = { step: 1, token: '', drives: [], driveId: '', driveName: '', crumbs: [], dirs: [], error: '', loading: false };
         S.mode = 'setup';
         return render();
@@ -9173,6 +9195,26 @@
     else document.documentElement.style.removeProperty('--panel-uni');
   }
 
+  // nothing to show yet (no kDrive, no folder): the app opens anyway, in Settings → Folders
+  async function openEmpty(tab) {
+    S.mode = 'app';
+    S.snap = { sessions: [], files: {}, categories: [] };
+    S.sid = null;
+    S.sel = new Set();
+    S.viewer = null;
+    S.sync = null;
+    reindex();
+    try {
+      localStorage.setItem('settingsTab', tab || 'library');
+    } catch (e) {
+      /* ignore */
+    }
+    S.view = 'settings';
+    render();
+    await loadGoogle();
+    render();
+  }
+
   async function boot() {
     applyLook();
     applyFieldStyle();
@@ -9184,15 +9226,7 @@
       /* ignore */
     }
     S.status = await api.status();
-    if (!S.status.configured) {
-      S.mode = 'setup';
-      // still signed in, only without a folder: go straight to picking one
-      if (S.status.hasToken && S.status.driveId && S.status.source !== 'google') {
-        S.setup = { step: 3, changing: true, mode: 'add', picked: {}, token: '', drives: [], driveId: String(S.status.driveId), driveName: S.status.driveName || '', crumbs: [{ id: 1, name: S.status.driveName || 'kDrive' }], dirs: [], images: 0, error: '', loading: false };
-        return setupBrowse();
-      }
-      return render();
-    }
+    if (!S.status.configured) return openEmpty();
     S.mode = 'app';
     loadGoogle().then(() => S.google && S.google.syncOn && render());
     api.ocrState().then((st) => {

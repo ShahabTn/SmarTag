@@ -2633,3 +2633,5 @@ html[data-panelmono="1"] .dtab .note-box:focus {
 .bx-empty { height: 34px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line2); border-radius: 8px; color: var(--muted); font-size: 12px; }
 .tr-over > .bx-empty { border-color: var(--accent); color: var(--accent); }
 .tok-link { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.brand-drv.drv-none { color: var(--muted); border-color: var(--line2); background: transparent; }
+.brand-drv.drv-none .drv-dot { background: var(--muted); }

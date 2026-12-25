@@ -264,6 +264,30 @@ async function restartLibrary() {
 // Google Drive as the library (e.g. if kDrive is not available). Same themes and notes:
 // files are matched by session folder + file name. Changes stay on this Mac and are
 // uploaded to kDrive the next time you switch back.
+// Which tags file on this Mac Google Drive uses. With kDrive connected: the one of that drive. After
+// disconnecting kDrive: still that one, so your tags never seem to be gone.
+function themesKey() {
+  if (config.driveId) return config.driveId;
+  if (config.themesDrive) return config.themesDrive;
+  if (fs.existsSync(path.join(userDir(), 'themes-google.json'))) return 'google';
+  try {
+    const old = fs
+      .readdirSync(userDir())
+      .map((f) => /^themes-(\d+)\.json$/.exec(f))
+      .filter(Boolean)
+      .map((m) => ({ id: Number(m[1]), at: fs.statSync(path.join(userDir(), m[0])).mtimeMs }))
+      .sort((a, b) => b.at - a.at)[0];
+    if (old) {
+      config.themesDrive = old.id;
+      saveConfig();
+      return old.id;
+    }
+  } catch (e) {
+    /* a new file then */
+  }
+  return 'google';
+}
+
 function startGoogleLibrary() {
   const g = googleClient({ forLibrary: true });
   const groots = config.groots || [];
@@ -275,7 +299,7 @@ function startGoogleLibrary() {
   const ktoken = readToken();
   kd = ktoken && config.driveId ? makeClient(ktoken, config.driveId) : null; // for “On my Mac”: finds the folder in kDrive
   src = g;
-  store = new ThemeStore({ file: path.join(userDir(), `themes-${config.driveId || 'google'}.json`), backupDir: backupDir() }).load();
+  store = new ThemeStore({ file: path.join(userDir(), `themes-${themesKey()}.json`), backupDir: backupDir() }).load();
   const gs = makeGoogleSync();
   sync = gs ? new SyncSet(null, gs) : null;
   if (sync) sync.onMerged = themesChanged;
@@ -288,7 +312,7 @@ function startGoogleLibrary() {
   });
   lib = new Library({ kd: g, store, roots, matchByName: true, indexFile: path.join(userDir(), 'index-google.json') });
   lib.load();
-  copyBeforeUpgrade(path.join(userDir(), `themes-${config.driveId || 'google'}.json`));
+  copyBeforeUpgrade(path.join(userDir(), `themes-${themesKey()}.json`));
   makeOcr();
   return true;
 }
@@ -357,7 +381,7 @@ function makeGoogleSync() {
     store,
     folderId: null, // SmarTag's own folder in My Drive (made on first save)
     label: 'Google Drive',
-    baseFile: path.join(userDir(), `syncbase-google-${config.driveId || 'google'}.json`),
+    baseFile: path.join(userDir(), `syncbase-google-${themesKey()}.json`),
     getFileInfo: () => (config.gthemesFile && config.gthemesFile.email === (config.google || {}).email ? config.gthemesFile : null),
     setFileInfo: (fi) => {
       config.gthemesFile = Object.assign({ email: (config.google || {}).email }, fi);
@@ -403,7 +427,7 @@ function handle(name, fn) {
 }
 
 function needLib() {
-  if (!lib) throw new Error('Not connected to kDrive yet.');
+  if (!lib) throw new Error('Add a folder first (Settings → Folders).');
   return lib;
 }
 
@@ -525,13 +549,15 @@ handle('setup:logout', async () => {
   if (sync) await sync.flush();
   prefetchGen++;
   // automatic backup, Google sign-in and the other settings stay
-  for (const k of ['token', 'driveId', 'driveName', 'rootId', 'rootPath', 'source']) delete config[k];
+  if (config.driveId) config.themesDrive = config.driveId; // Google Drive goes on with the same tags
+  for (const k of ['token', 'driveId', 'driveName', 'rootId', 'rootPath']) delete config[k];
   config.roots = [];
   saveConfig();
   kd = null;
   lib = null;
   store = null; // the themes stay on this Mac and in kDrive
   sync = null;
+  if (config.source === 'google') startLibrary(); // shown from Google Drive: that needs no kDrive
   return true;
 });
 
