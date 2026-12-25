@@ -2666,15 +2666,23 @@ html[data-panelmono="1"] .dtab .note-box:focus {
   background: var(--bg);
 }
 .tcat-body {
-  padding: 8px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
-  gap: 5px; align-content: start; min-height: 44px;
+  padding: 6px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+  gap: 2px 6px; align-content: start; min-height: 38px;
 }
 .tcat-body .tcard {
-  width: 100%; min-width: 0; min-height: 28px; padding: 0 6px 0 4px;
-  cursor: grab; border-color: color-mix(in srgb, var(--tc, var(--border)) 36%, var(--border));
+  width: 100%; min-width: 0; min-height: 23px; padding: 1px 4px 1px 2px;
+  cursor: grab; border: 0 !important; background: transparent !important; border-radius: 5px;
+  box-shadow: none !important;
 }
+.tcat-body .tc-top .dotbtn { width: 18px; height: 18px; }
+.tcat-body .tc-top .dotbtn span { width: 9px; height: 9px; }
+.tcat-body .tcard:hover { background: rgba(255, 255, 255, 0.05) !important; }
+[data-theme="light"] .tcat-body .tcard:hover { background: rgba(0, 0, 0, 0.05) !important; }
 .tcat-body .tcard:active { cursor: grabbing; }
-.tcat-body .tcard.tc-open { grid-column: 1 / -1; }
+.tcat-body .tcard.tc-open {
+  grid-column: 1 / -1; background: var(--bg) !important;
+  border: 1px solid var(--border) !important; padding: 4px 8px;
+}
 .tcat-empty { grid-column: 1 / -1; font-size: 11px; color: var(--text-muted); opacity: 0.7; padding: 4px 2px; }
 .snote-pop .nlock, .snote-pop .nlock.unlocked { width: auto; height: auto; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); }
 .snote-pop .nlock:hover { color: var(--text); }

@@ -446,24 +446,29 @@
     'tc-struct': ['mark. str', 'hidden', 'efficiency', '(dis)respect', 'int-ext', 'str', 'str valid', 'expansion', 'consolidation', 'reverse', 'failure swing', 'order-flow'],
     'tc-time': ['true-open', 'indicator', 'stdev', 'smt-timing', 'cic', 'time', 'session', 'two cycle', 'ltf', 'tpd'],
   };
-  function seedThemeCats(list) {
+  function autoSortThemeCats(list, forceAll = false) {
     const all = cats();
     if (!all.length) return list;
-    const anyPlaced = list.some((tc) => tc.ids && tc.ids.length > 0);
-    if (anyPlaced) return list;
-    let changed = false;
-    for (const c of all) {
-      const nm = String(c.name || '').trim().toLowerCase();
+    const alreadyDone = !forceAll && localStorage.getItem('smartag.tcatAutoV2') === '1';
+    if (alreadyDone) return list;
+    if (forceAll || localStorage.getItem('smartag.tcatAutoV2') !== '1') {
       for (const tc of list) {
-        const preset = DEFAULT_TCAT_MAP[tc.id];
-        if (preset && preset.includes(nm)) {
-          tc.ids.push(String(c.id));
-          changed = true;
-          break;
+        if (DEFAULT_TCAT_MAP[tc.id]) tc.ids = [];
+      }
+      for (const c of all) {
+        const sid = String(c.id);
+        const nm = String(c.name || '').trim().toLowerCase();
+        for (const tc of list) {
+          const preset = DEFAULT_TCAT_MAP[tc.id];
+          if (preset && preset.includes(nm)) {
+            if (!tc.ids.includes(sid)) tc.ids.push(sid);
+            break;
+          }
         }
       }
+      saveThemeCats(list);
+      try { localStorage.setItem('smartag.tcatAutoV2', '1'); } catch (e) { /* ignore */ }
     }
-    if (changed) saveThemeCats(list);
     return list;
   }
   function themeCats() {
@@ -477,7 +482,7 @@
         }
       }
     } catch (e) { /* ignore */ }
-    return seedThemeCats(list);
+    return autoSortThemeCats(list, false);
   }
   function saveThemeCats(list) {
     try { localStorage.setItem('smartag.themeCats', JSON.stringify(list)); } catch (e) { /* ignore */ }
