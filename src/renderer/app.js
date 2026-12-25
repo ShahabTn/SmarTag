@@ -4819,8 +4819,8 @@
   // Important, Questions and notes can narrow a tag page; the search box keeps the same three switches
   const ONLY = [
     { key: 'onlyStar', re: /^(imp|important|★)$/i, name: '★ Important', ic: '★', fits: (f) => !!f.star, view: () => openView('star') },
-    { key: 'onlyAsk', re: /^(que|questions?|\?)$/i, name: '? Questions', ic: '?', fits: (f) => !!f.ask, view: () => openView('ask') },
-    { key: 'onlyNote', re: /^(not|notes?)$/i, name: '✎ Notes', ic: '✎', fits: (f) => !!(f.note || '').trim(), view: () => openAllNotes() },
+    { key: 'onlyAsk', re: /^(q|questions?|\?)$/i, name: '? Questions', ic: '?', fits: (f) => !!f.ask, view: () => openView('ask') },
+    { key: 'onlyNote', re: /^an$/i, name: '✎ Notes', ic: '✎', fits: (f) => !!(f.note || '').trim(), view: () => openAllNotes() },
   ];
   const onlyOf = (o) => ({ onlyStar: !!o.onlyStar, onlyAsk: !!o.onlyAsk, onlyNote: !!o.onlyNote });
   const onlyFits = (f, o) => ONLY.every((x) => !o[x.key] || x.fits(f));
@@ -4836,14 +4836,14 @@
     return files;
   }
   function jumpItems() {
-    // "imp psp smt", "que psp", "not psp smt": the short forms of the views, in front of or between tags
+    // "imp psp smt", "q psp", "an psp smt" (capital or small): the short forms of the views, in front of or between tags
     const typed = S.jump ? S.jump.q : '';
     const words = typed.trim().split(/[\s+]+/).filter(Boolean);
     const isTheme = (w) => visCats().some((c) => c.name.toLowerCase() === w.toLowerCase());
     const modOf = (w) => (isTheme(w) ? null : ONLY.find((x) => x.re.test(w)));
     let rest = words.filter((w) => !modOf(w));
     let mods = words.map(modOf).filter(Boolean);
-    // "not" is also an ordinary word: it counts as a short form only together with real tags
+    // "an" is also an ordinary word: it counts as a short form only together with real tags
     if (mods.some((m) => m.key === 'onlyNote') && !(rest.length && themeIdsFor(rest.join(' ')))) {
       const plain = (w) => !modOf(w) || modOf(w).key === 'onlyNote';
       rest = words.filter(plain);
@@ -4912,13 +4912,13 @@
     }
     const views = [
       { ic: '★', ab: 'imp', label: 'Important', words: 'star', hint: String(starCount()), run: () => openView('star') },
-      { ic: '?', ab: 'que', label: 'Questions', words: '', hint: String(askCount()), run: () => openView('ask') },
+      { ic: '?', ab: 'Q', label: 'Questions', words: '', hint: String(askCount()), run: () => openView('ask') },
       { ic: '◌', ab: 'unt', label: 'Untagged', words: '', hint: String(untaggedCount()), run: () => openView('untagged') },
-      { ic: '✎', ab: 'not', label: 'All notes', words: '', hint: plural(noteCount(), 'note'), run: () => openAllNotes() },
-      { ic: '⌂', ab: 'sta', label: 'Start page', words: 'home', hint: '', run: () => goHome() },
+      { ic: '✎', ab: 'an', label: 'All notes', words: '', hint: plural(noteCount(), 'note'), run: () => openAllNotes() },
+      { ic: '⌂', ab: 'str', label: 'Start page', words: 'home', hint: '', run: () => goHome() },
     ];
     const viewRow = (v) => ({ g: 'Views', ic: v.ic, label: `${v.label} (${v.ab})`, hint: v.hint, run: v.run });
-    const short = !star && views.find((v) => v.ab === lq && !isTheme(lq));
+    const short = !star && views.find((v) => v.ab.toLowerCase() === lq && !isTheme(lq));
     if (short) out.unshift(viewRow(short)); // its short form typed exactly: first, so Enter opens it
     else if (f === 'All' || f === 'Views') views.forEach((v) => {
       if (!lq || (v.label + ' ' + v.words).toLowerCase().includes(lq)) out.push(viewRow(v));
