@@ -1295,8 +1295,8 @@
             const own = rowsOf(list, 'bag:' + n.id);
             const kids = bagHtml(n.kids, depth + 1);
             if (!n.kids.some((k) => k.line)) return kids + own;
-            // folders that are in no line: before the lines, or at the end behind a plain rule
-            return n.ownLast && own ? `${kids}<div class="bl-end ${isHex(lineCols['end:' + n.id]) ? 'has-lc' : ''}"${isHex(lineCols['end:' + n.id]) ? ` style="--lc:${lineCols['end:' + n.id]}"` : ''}><i class="bl-rule"></i></div>${own}` : own + kids;
+            // folders that are in no line: before the lines, or at the end after a small gap
+            return n.ownLast && own ? `${kids}<div class="bl-end"></div>${own}` : own + kids;
           };
           if (n.line)
             return `<div class="sec line-sec">
@@ -2912,9 +2912,9 @@
       const move = has ? `<button class="bx-addline" data-action="bag-own-last" data-id="${esc(n.id)}" title="Folders that are in no line">${last ? '↑ to the top' : '↓ to the end'}</button>${sortBtn(n)}` : '';
       const ek = 'end:' + n.id;
       const ec = isHex(picked.b[ek]) ? picked.b[ek] : '';
-      const endLine = `<div class="bx-ln bx-endln ${ec ? 'has-lc' : ''}"${ec ? ` style="--lc:${ec}"` : ''}><i class="bx-rule"></i><span class="bx-tools">${symbolBtn('b:' + ek, ec, '●', 'line')}</span></div>${swatches('b:' + ek, ec, 0)}`;
+      const endCol = last ? `<span class="bx-endcol">${symbolBtn('b:' + ek, ec, '●', 'group')}</span>` : ''; // one colour for the folders at the end
       return `${last ? '' : `${chipsOf(n)}<div class="bx-foot">${move}</div>`}${kids}
-        <div class="bx-end bag-drop" data-bag="${esc(n.id)}" data-end="1">${last ? endLine + chipsOf(n) : '<div class="bx-fs"></div>'}<div class="bx-foot">${last ? move : ''}${add}</div></div>`;
+        <div class="bx-end bag-drop" data-bag="${esc(n.id)}" data-end="1">${last ? chipsOf(n) + swatches('b:' + ek, ec, 0) : '<div class="bx-fs"></div>'}<div class="bx-foot">${last ? endCol + move : ''}${add}</div></div>`;
     };
 
     // two columns; each box goes where there is more room
