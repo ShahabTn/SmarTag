@@ -1392,7 +1392,7 @@
         ? (f) => !f.categories.some((c) => vis.has(c))
         : S.view === 'notes'
           ? (f) => (f.note || '').toLowerCase().includes(nq) || (f.take || '').toLowerCase().includes(nq) || f.name.toLowerCase().includes(nq) || S.ocrHits.has(f.id)
-          : (f) => S.tids.length > 0 && S.tids.every((t) => f.categories.indexOf(t) >= 0);
+          : (f) => S.tids.length > 0 && (!S.onlyStar || f.star) && S.tids.every((t) => f.categories.indexOf(t) >= 0);
     return S.snap.sessions
       .map((s) => {
         const files = (S.snap.files[s.id] || []).filter(match);
@@ -1467,11 +1467,12 @@
       const cs = S.tids.map(cat).filter(Boolean);
       title = cs.map((c) => `<span class="dot" style="width:14px;height:14px;background:${esc(tagCol(c))}"></span>${esc(c.name)}`).join(' <span class="hint">+</span> ');
       sub = `${plural(total, 'item')} from ${plural(groups.length, 'session')} · oldest first`;
+      subPre = `<button class="chip chip-btn chip-star theme-star ${S.onlyStar ? 'on' : ''}" data-action="only-star" aria-pressed="${!!S.onlyStar}" title="${S.onlyStar ? 'Only your important ones — click to show all' : 'Show only your important ones with these tags'}">★ Important</button>`;
     }
 
     // big views (Untagged, a theme across all sessions…): build the first PAGE cards, more while scrolling.
     // Everything else (⌘A, ← → in the large view, shift-click) still works on all items.
-    const viewKey = [S.view, S.sid, S.tids.join('+'), S.noteQ].join('|');
+    const viewKey = [S.view, S.sid, S.tids.join('+'), S.noteQ, S.onlyStar].join('|');
     if (viewKey !== S.limitKey) {
       S.limitKey = viewKey;
       S.renderLimit = PAGE;
@@ -4782,6 +4783,7 @@
         return;
       }
       S.view = 'theme';
+      S.onlyStar = false;
       S.tids = found;
       S.sel = new Set();
     }
@@ -4812,7 +4814,14 @@
     return themeTermsFor(q);
   }
 
+  // what the picked themes would show, also when only the important ones count
+  function jumpFiles(ids) {
+    const files = [];
+    S.snap.sessions.forEach((s) => (S.snap.files[s.id] || []).forEach((f) => (!S.jump.star || f.star) && ids.every((t) => f.categories.indexOf(t) >= 0) && files.push(f)));
+    return files;
+  }
   function jumpItems() {
+    const star = !!(S.jump && S.jump.star);
     const q = (S.jump ? S.jump.q : '').trim();
     const lq = q.toLowerCase();
     const out = [];
@@ -4820,7 +4829,7 @@
       const ids = themeIdsFor(q);
       if (ids) {
         const names = ids.map((id) => (visCats().find((c) => c.id === id) || { name: '?' }).name);
-        out.push({ g: 'Search', ic: '▦', label: 'Pictures with ' + names.join(' + '), hint: 'themes', q: true, run: () => onSearch(q) });
+        out.push({ g: 'Search', ic: '▦', label: (S.jump.star ? '★ Important with ' : 'Pictures with ') + names.join(' + '), hint: S.jump.star ? countLabel(jumpFiles(ids)) : 'themes', q: true, run: S.jump.star ? () => openView('theme', { tids: ids, onlyStar: true }) : () => onSearch(q) });
       }
     }
     const f = S.jump.f || 'All';
@@ -4828,7 +4837,7 @@
       // every theme, in the same order as the left column (A→Z in the chips layout), each with its own number
       catsInView('').forEach((x) => {
         const c = x.c;
-        if (!lq || String(x.n) === lq || c.name.toLowerCase().includes(lq)) out.push({ g: 'Themes', tid: c.id, ic: String(x.n), dot: tagCol(c), label: c.name, hint: 'show its pictures', run: () => openView('theme', { tids: [c.id] }) });
+        if (!lq || String(x.n) === lq || c.name.toLowerCase().includes(lq)) out.push({ g: 'Themes', tid: c.id, ic: String(x.n), dot: tagCol(c), label: c.name, hint: S.jump.star ? '★ ' + jumpFiles([c.id]).length : 'show its pictures', run: () => openView('theme', { tids: [c.id], onlyStar: star }) });
       });
     }
     const sess = [];
@@ -4931,7 +4940,8 @@
 
   const JUMP_PILLS = ['All', 'Themes', 'Sessions', 'Takeaways', 'Notes', 'Views'];
   function jumpPillsHtml() {
-    return JUMP_PILLS.map((p) => `<button class="jp-pill ${p === (S.jump.f || 'All') ? 'on' : ''}" data-action="jump-pill" data-p="${p}" tabindex="-1">${p}</button>`).join('');
+    return JUMP_PILLS.map((p) => `<button class="jp-pill ${p === (S.jump.f || 'All') ? 'on' : ''}" data-action="jump-pill" data-p="${p}" tabindex="-1">${p}</button>`).join('') +
+      `<button class="jp-pill jp-star ${S.jump.star ? 'on' : ''}" data-action="jump-star" aria-pressed="${!!S.jump.star}" tabindex="-1" title="Search tags only in your important ones">★ Important</button>`;
   }
 
   function jumpListHtml() {
@@ -5344,7 +5354,7 @@
   function openJump() {
     if (S.mode !== 'app' || S.viewer) return;
     S.toolsOpen = false;
-    S.jump = { q: '', sel: 0, items: [], f: 'All', picked: [], before: null };
+    S.jump = { q: '', sel: 0, items: [], f: 'All', picked: [], before: null, star: S.view === 'star' || (S.view === 'theme' && S.onlyStar) }; // opened from your important ones: search stays in them
     render();
     const el = document.getElementById('jumpInput');
     if (el) el.focus();
@@ -5353,16 +5363,31 @@
   // ⇧click on themes in the search box: pick several; the page behind shows the pictures that have all of them
   function toggleJumpTheme(tid) {
     const j = S.jump;
-    if (!j.picked.length) j.before = { view: S.view, sid: S.sid, tids: (S.tids || []).slice(), sessTids: (S.sessTids || []).slice(), onlyStar: S.onlyStar, onlyAsk: S.onlyAsk, searchBack: S.searchBack };
+    keepJumpBefore();
     const i = j.picked.indexOf(tid);
     if (i < 0) j.picked.push(tid);
     else j.picked.splice(i, 1);
-    j.sel = -1; // nothing highlighted: ↵ just closes and keeps what you picked
+    showJumpPicks();
+  }
+  // ★ in the search box: the tags you pick or type count only inside your important ones
+  function toggleJumpStar() {
+    keepJumpBefore();
+    S.jump.star = !S.jump.star;
+    showJumpPicks();
+  }
+  function keepJumpBefore() {
+    if (!S.jump.before) S.jump.before = { view: S.view, sid: S.sid, tids: (S.tids || []).slice(), sessTids: (S.sessTids || []).slice(), onlyStar: S.onlyStar, onlyAsk: S.onlyAsk, searchBack: S.searchBack };
+  }
+  // the page behind the search box follows what you picked
+  function showJumpPicks() {
+    const j = S.jump;
+    j.sel = j.q.trim() ? 0 : -1; // nothing highlighted: ↵ just closes and keeps what you picked
     const list = document.getElementById('jumpList');
     const top = list ? list.scrollTop : 0;
     lockNotes();
     S.sessNote = null;
-    if (j.picked.length) openView('theme', { tids: j.picked.slice() });
+    if (j.picked.length) openView('theme', { tids: j.picked.slice(), onlyStar: j.star });
+    else if (j.star) openView('star');
     else {
       openView(j.before.view, { sid: j.before.sid, tids: j.before.tids });
       Object.assign(S, { sessTids: j.before.sessTids, onlyStar: j.before.onlyStar, onlyAsk: j.before.onlyAsk, searchBack: j.before.searchBack });
@@ -5374,12 +5399,11 @@
     if (inp) inp.focus();
   }
   function jumpFootHtml() {
-    const picked = (S.jump && S.jump.picked) || [];
-    if (!picked.length) return '↑ ↓ move · ↵ open · ⇧click several themes · Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ notes · Esc close';
+    const j = S.jump || {};
+    const picked = j.picked || [];
+    if (!picked.length) return `${j.star ? '<b class="jp-picked">★ only important</b> · ' : ''}↑ ↓ move · ↵ open · ⇧click several themes · ${j.star ? '' : 'Tab Themes / Sessions / Takeaways / Notes / Views · ⇧↵ notes · '}Esc close`;
     const names = picked.map((id) => (visCats().find((c) => c.id === id) || { name: '?' }).name);
-    const files = [];
-    S.snap.sessions.forEach((s) => (S.snap.files[s.id] || []).forEach((f) => picked.every((t) => f.categories.indexOf(t) >= 0) && files.push(f)));
-    return `<b class="jp-picked">${esc(names.join(' + '))}</b> · ${countLabel(files)} · ⇧click to add or remove · ↵ done`;
+    return `<b class="jp-picked">${j.star ? '★ ' : ''}${esc(names.join(' + '))}</b> · ${countLabel(jumpFiles(picked))} · ⇧click to add or remove · ↵ done`;
   }
 
   function closeJump() {
@@ -6970,10 +6994,11 @@
         S.searchBack = {
           view: S.view,
           tids: (S.tids || []).slice(),
+          onlyStar: S.view === 'theme' && S.onlyStar,
           noteQ: S.noteQ || '',
           noteKind: S.noteKind || 'all',
           q: S.q || '',
-          label: lbl,
+          label: S.view === 'theme' && S.onlyStar ? '★ ' + lbl : lbl,
           scroll: cEl ? cEl.scrollTop : 0,
         };
         return openView('session', { sid: id, _keepSearchBack: true });
@@ -6982,7 +7007,7 @@
         const b = S.searchBack;
         if (!b) return;
         S.searchBack = null;
-        openView(b.view, { tids: b.tids, noteQ: b.noteQ, noteKind: b.noteKind, q: b.q });
+        openView(b.view, { tids: b.tids, onlyStar: !!b.onlyStar, noteQ: b.noteQ, noteKind: b.noteKind, q: b.q });
         setTimeout(() => {
           const cEl = document.getElementById('content');
           if (cEl && b.scroll) cEl.scrollTop = b.scroll;
@@ -8342,6 +8367,8 @@
         return openJump();
       case 'jump-close':
         return closeJump();
+      case 'jump-star':
+        return toggleJumpStar();
       case 'jump-pill': {
         S.jump.f = el.dataset.p;
         S.jump.sel = 0;
